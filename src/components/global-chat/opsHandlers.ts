@@ -4,6 +4,7 @@ import type { PlanContextBinding } from '../../utils/autonomousPlanState';
 import type { WorkflowRunRecord, QualityGateReport, SecurityAuditReport, IntelligenceIncidentRecord, WorkflowId, WorkflowDefinition, GlobalSession, GlobalChatRun } from '../../types';
 import React from 'react';
 import type { SavedProviderRecord } from '../../utils/providerStorage';
+import type { AcceptedApplyFile, ApplyDiffFile } from './ApplyDiffReviewModal';
 
 export interface OpsHandlersDeps {
   displayedRunId: string;
@@ -47,10 +48,12 @@ export interface OpsHandlersDeps {
   setLiveSupervisorEvents: React.Dispatch<React.SetStateAction<{ incident: IntelligenceIncidentRecord; message: string; }[]>>;
   displayedSynthesis: string;
   onPrompt: (title: string, message: string, defaultValue?: string | undefined) => Promise<string | null>;
+  /** Fase 14: revisión de diff por archivo; null = cancelado. */
+  onReviewApplyDiff: (files: ApplyDiffFile[]) => Promise<AcceptedApplyFile[] | null>;
 }
 
 export function createOpsHandlers(deps: OpsHandlersDeps) {
-  const { displayedRunId, onStatusMessage, onAlert, selectedWorkflowId, opsBusy, running, workflowCatalog, allowWorkspaceWrite, instruction, boundProjectPath, boundProjectId, normalizedOwnerUid, activeSession, knownProjectIdentities, setOpsBusy, setInlineOpsResult, onRefreshWorkspace, applyingToLiveStudio, displayedHistoryRun, setApplyingToLiveStudio, setLiveTouchedFiles, onRefreshSessions, onOpenLiveStudio, currentPlanContextRef, onConfirm, abortRef, setRunning, onBusyChange, allowPaid, getSavedProvidersForSync, userCancelledRef, activeRunIdRef, lastEventIdRef, consumeGlobalRunStream, onRefreshTasks, repairingIncident, setRepairingIncident, resolvedRunProjectPath, setLiveSupervisorEvents, displayedSynthesis, onPrompt } = deps;
+  const { displayedRunId, onStatusMessage, onAlert, selectedWorkflowId, opsBusy, running, workflowCatalog, allowWorkspaceWrite, instruction, boundProjectPath, boundProjectId, normalizedOwnerUid, activeSession, knownProjectIdentities, setOpsBusy, setInlineOpsResult, onRefreshWorkspace, applyingToLiveStudio, displayedHistoryRun, setApplyingToLiveStudio, setLiveTouchedFiles, onRefreshSessions, onOpenLiveStudio, currentPlanContextRef, onConfirm, abortRef, setRunning, onBusyChange, allowPaid, getSavedProvidersForSync, userCancelledRef, activeRunIdRef, lastEventIdRef, consumeGlobalRunStream, onRefreshTasks, repairingIncident, setRepairingIncident, resolvedRunProjectPath, setLiveSupervisorEvents, displayedSynthesis, onPrompt, onReviewApplyDiff } = deps;
   const handleDownloadReport = async (format: 'markdown' | 'json' | 'html') => {
     if (!displayedRunId) return;
     try {
@@ -248,11 +251,32 @@ export function createOpsHandlers(deps: OpsHandlersDeps) {
     setApplyingToLiveStudio(true);
     try {
       const sessionId = activeSession?.id || '';
+      // Fase 14: primero el diff por archivo; nada se aplica a ciegas.
+      const previewRes = await apiFetch('/api/global-chat/apply-run/preview', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          runId,
+          sessionId: sessionId || undefined,
+          projectId: targetProjId || undefined,
+          projectPath: targetProj || undefined,
+        }),
+      });
+      const preview = await readJsonResponse<{ files?: ApplyDiffFile[] }>(
+        previewRes,
+        'No se pudo generar la vista previa de cambios.'
+      );
+      const acceptedFiles = await onReviewApplyDiff(preview.files || []);
+      if (!acceptedFiles || acceptedFiles.length === 0) {
+        onStatusMessage('Aplicación cancelada: no se aceptó ningún archivo.');
+        return;
+      }
       const approvalToken = await requestServerApproval('agent_apply_all', {
         runId,
         sessionId,
         projectId: targetProjId,
         projectPath: targetProj,
+        acceptedFiles,
       });
       const res = await apiFetch('/api/global-chat/apply-run', {
         method: 'POST',
@@ -263,12 +287,20 @@ export function createOpsHandlers(deps: OpsHandlersDeps) {
           projectId: targetProjId || undefined,
           projectPath: targetProj || undefined,
           approvalToken,
+          acceptedFiles,
         }),
       });
       const data = await readJsonResponse<{
         appliedFiles?: string[];
+        skippedFiles?: Array<{ path: string; reason: string }>;
         projectPath?: string;
       }>(res, 'No se pudo aplicar el código a Live Studio.');
+      if (data.skippedFiles && data.skippedFiles.length > 0) {
+        await onAlert(
+          'Archivos no aplicados',
+          data.skippedFiles.map((f) => `${f.path}: ${f.reason}`).join('\n')
+        );
+      }
       const applied = data.appliedFiles || [];
       setLiveTouchedFiles(applied);
       await Promise.all([

@@ -15,6 +15,7 @@ import type {
   RoutingAssignment,
 } from './types.ts';
 import type { UsageTracker } from './usageTracker.ts';
+import { applyCodeQualityFloor } from './orchestrator/sharedRunPlan.ts';
 
 export interface ComplexityAnalysis {
   level: 'simple' | 'moderate' | 'complex';
@@ -816,7 +817,18 @@ export class SmartModelRouter {
       const viable = options.strictAvailabilityOnly
         ? scored.filter((s) => s.score > -300)
         : scored.filter((s) => s.score > -700);
-      const best = viable[0] || (!options.strictAvailabilityOnly ? scored[0] : undefined);
+      // Fase 14: piso de calidad — la diversidad no empuja un modelo sin
+      // capacidad code (o muy por debajo) en tareas de código.
+      const floor = applyCodeQualityFloor({
+        scored: viable,
+        requiredCapabilities,
+        usedProviders,
+      });
+      const best =
+        floor.chosen || (!options.strictAvailabilityOnly ? scored[0] : undefined);
+      if (floor.floorApplied && floor.reason && best && !best.reasons.includes(floor.reason)) {
+        best.reasons.push(floor.reason);
+      }
       if (!best) {
         if (options.strictAvailabilityOnly) {
           assignments.push({

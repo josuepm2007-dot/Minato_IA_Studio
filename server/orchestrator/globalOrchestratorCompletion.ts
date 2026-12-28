@@ -10,6 +10,9 @@ import { detectPlaceholderOrStubContent, isStandaloneEllipsisPlaceholder, normal
 import { GlobalOrchestratorRunStreamLayer } from './globalOrchestratorRunStream.ts';
 import type { GlobalChatEvent } from './contracts.ts';
 import { compactTextForBudget, extractMinatoActions } from './actions.ts';
+import { createTwoFilesPatch } from 'diff';
+import { checkProtectedRepairPath } from '../engineering/incrementalRepair.ts';
+import { sha256OfContent } from './sharedRunPlan.ts';
 
 export class GlobalOrchestrator extends GlobalOrchestratorRunStreamLayer {
   async *resumeFromCheckpoint(
@@ -149,17 +152,14 @@ export class GlobalOrchestrator extends GlobalOrchestratorRunStreamLayer {
     }
   }
 
-  applyRunCodeToWorkspace(options: {
+  /** Fase 14: recolección común para preview de diff y aplicación revisada. */
+  private collectRunApplyFiles(options: {
     runId: string;
     sessionId?: string;
     projectPath?: string;
     projectId?: string;
     ownerUid?: string;
-  }): {
-    appliedFiles: string[];
-    projectPath: string;
-    run: GlobalChatRun;
-  } {
+  }) {
     const requestedOwner = options.ownerUid?.trim();
     const listScope = requestedOwner && requestedOwner !== '*' ? requestedOwner : '*';
     const sessions = this.studioStore.listGlobalSessions(listScope);
@@ -293,6 +293,118 @@ export class GlobalOrchestrator extends GlobalOrchestratorRunStreamLayer {
         'No se detectaron bloques de código con archivos aplicables en esta ejecución. Pide a los agentes que incluyan el código completo de index.html / archivos o activa "Escribir en Live Studio" antes de ejecutar.'
       );
     }
+    return {
+      targetRun,
+      targetSessionId,
+      targetOwnerUid,
+      effOwnerUid,
+      requestedProjectId,
+      resolvedProject,
+      folderSet,
+      fileMap,
+    };
+  }
+
+  /**
+   * Fase 14: diff por archivo ANTES de aplicar. No escribe nada; devuelve
+   * hash de contenido para ligar la aceptación a lo revisado.
+   */
+  previewRunCodeToWorkspace(options: {
+    runId: string;
+    sessionId?: string;
+    projectPath?: string;
+    projectId?: string;
+    ownerUid?: string;
+  }): {
+    projectPath: string;
+    files: Array<{
+      path: string;
+      action: 'create' | 'modify' | 'delete';
+      exists: boolean;
+      diff: string;
+      contentHash: string;
+      blockedReason?: string;
+    }>;
+  } {
+    const ctx = this.collectRunApplyFiles(options);
+    const files = Array.from(ctx.fileMap.values()).map((fileItem) => {
+      const protectedCheck = checkProtectedRepairPath(fileItem.path, ctx.resolvedProject);
+      let exists = false;
+      let current = '';
+      try {
+        const target = this.workspace.safePath(
+          fileItem.path,
+          ctx.resolvedProject,
+          false,
+          ctx.effOwnerUid
+        );
+        exists = fs.existsSync(target) && fs.statSync(target).isFile();
+        if (exists) current = this.workspace.readFile(fileItem.path, ctx.resolvedProject, ctx.effOwnerUid);
+      } catch {
+        exists = false;
+      }
+      const proposed = fileItem.action === 'delete' ? '' : fileItem.content;
+      return {
+        path: fileItem.path,
+        action: fileItem.action,
+        exists,
+        diff: createTwoFilesPatch(
+          `a/${fileItem.path}`,
+          `b/${fileItem.path}`,
+          current,
+          proposed,
+          exists ? 'actual' : 'nuevo',
+          fileItem.action === 'delete' ? 'eliminado' : 'propuesto'
+        ),
+        contentHash: sha256OfContent(`${fileItem.action}\n${fileItem.path}\n${proposed}`),
+        blockedReason: protectedCheck.blocked
+          ? protectedCheck.reason || 'Ruta protegida.'
+          : fileItem.action !== 'delete' && isBogusIdentifierFilename(fileItem.path)
+            ? 'Nombre de archivo inválido.'
+            : undefined,
+      };
+    });
+    return { projectPath: ctx.resolvedProject, files };
+  }
+
+  applyRunCodeToWorkspace(options: {
+    runId: string;
+    sessionId?: string;
+    projectPath?: string;
+    projectId?: string;
+    ownerUid?: string;
+    /**
+     * Fase 14: solo se aplica lo aceptado tras revisar el diff, ligado por
+     * hash al contenido revisado. Sin esta lista no se aplica nada.
+     */
+    acceptedFiles?: Array<{
+      path: string;
+      contentHash: string;
+      deleteConfirmed?: boolean;
+    }>;
+  }): {
+    appliedFiles: string[];
+    skippedFiles: Array<{ path: string; reason: string }>;
+    projectPath: string;
+    run: GlobalChatRun;
+  } {
+    if (!options.acceptedFiles || options.acceptedFiles.length === 0) {
+      throw new Error(
+        'Fase 14: aplicar desde Chat Global requiere revisar el diff y aceptar archivos; no se aplica nada a ciegas.'
+      );
+    }
+    const {
+      targetRun,
+      targetSessionId,
+      targetOwnerUid,
+      effOwnerUid,
+      requestedProjectId,
+      resolvedProject,
+      folderSet,
+      fileMap,
+    } = this.collectRunApplyFiles(options);
+    const acceptedByPath = new Map(options.acceptedFiles.map((a) => [a.path, a]));
+    const skippedFiles: Array<{ path: string; reason: string }> = [];
 
     const resolvedProjectId =
       requestedProjectId ||
@@ -324,7 +436,39 @@ export class GlobalOrchestrator extends GlobalOrchestratorRunStreamLayer {
 
     const appliedFiles: string[] = [];
     for (const fileItem of fileMap.values()) {
+      // Fase 14: solo lo aceptado en la revisión de diff, con el mismo hash.
+      const accepted = acceptedByPath.get(fileItem.path);
+      if (!accepted) {
+        skippedFiles.push({ path: fileItem.path, reason: 'No aceptado en la revisión de diff.' });
+        continue;
+      }
+      const expectedHash = sha256OfContent(
+        `${fileItem.action}\n${fileItem.path}\n${fileItem.action === 'delete' ? '' : fileItem.content}`
+      );
+      if (accepted.contentHash !== expectedHash) {
+        skippedFiles.push({
+          path: fileItem.path,
+          reason: 'El contenido cambió desde la revisión del diff (hash distinto); vuelve a revisar.',
+        });
+        continue;
+      }
+      const protectedCheck = checkProtectedRepairPath(fileItem.path, resolvedProject);
+      if (protectedCheck.blocked) {
+        skippedFiles.push({
+          path: fileItem.path,
+          reason: protectedCheck.reason || 'Ruta protegida bloqueada.',
+        });
+        continue;
+      }
+      if (fileItem.action === 'delete' && accepted.deleteConfirmed !== true) {
+        skippedFiles.push({
+          path: fileItem.path,
+          reason: 'El borrado requiere confirmación separada.',
+        });
+        continue;
+      }
       if (fileItem.action !== 'delete' && isBogusIdentifierFilename(fileItem.path)) {
+        skippedFiles.push({ path: fileItem.path, reason: 'Nombre de archivo inválido.' });
         continue;
       }
       const target = this.workspace.safePath(fileItem.path, resolvedProject, false, effOwnerUid);
@@ -355,11 +499,13 @@ export class GlobalOrchestrator extends GlobalOrchestratorRunStreamLayer {
         isStandaloneEllipsisPlaceholder(fileItem.content) ||
         detectPlaceholderOrStubContent(fileItem.path, fileItem.content).isPlaceholder
       ) {
+        skippedFiles.push({ path: fileItem.path, reason: 'Contenido placeholder/truncado bloqueado.' });
         continue;
       }
       if (/\.json$/i.test(fileItem.path)) {
         const jsonCheck = validateJsonContent(fileItem.path, fileItem.content);
         if (!jsonCheck.valid) {
+          skippedFiles.push({ path: fileItem.path, reason: `JSON inválido: ${jsonCheck.error || 'sin detalle'}` });
           continue;
         }
       }
@@ -439,6 +585,7 @@ export class GlobalOrchestrator extends GlobalOrchestratorRunStreamLayer {
 
     return {
       appliedFiles,
+      skippedFiles,
       projectPath: resolvedProject,
       run: updatedRun,
     };

@@ -207,7 +207,13 @@ describe('Autonomous Multi-Agent Chat Global (32+ Agents, Multi-Wave DAG & Mid-R
           tasks: {},
           dependencies: {},
         });
-      } else if (bodyStr.includes('Backend Developer') || bodyStr.includes('Full-Stack Developer')) {
+      } else if (
+        // Fase 14: el plan compartido lista todas las tareas; el mock se
+        // identifica por SU subtarea asignada, no por el plan completo.
+        bodyStr
+          .slice(bodyStr.indexOf('TU SUBTAREA ASIGNADA'), bodyStr.indexOf('TU SUBTAREA ASIGNADA') + 500)
+          .match(/Implementar servicios backend|Integrar código funcional/)
+      ) {
         reply = `Endpoint REST implementado.\n\`\`\`minato-actions\n${JSON.stringify({
           folders: ['server'],
           files: [
@@ -289,7 +295,7 @@ describe('Autonomous Multi-Agent Chat Global (32+ Agents, Multi-Wave DAG & Mid-R
           tasks: {},
           dependencies: {},
         });
-      } else if (bodyStr.includes('Frontend Developer')) {
+      } else if (bodyStr.includes('Construir interfaz React')) {
         reply = 'Propongo implementar la SPA usando React y autenticación JWT stateless.';
       } else if (bodyStr.includes('UI/UX') || bodyStr.includes('Diseñador')) {
         reply = 'Propongo implementar con Vue y cookies de sesión para el panel.';

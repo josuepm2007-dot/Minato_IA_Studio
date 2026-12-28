@@ -606,6 +606,8 @@ export abstract class GlobalOrchestratorCoreLayer {
       taskId?: string;
       projectId?: string;
       agentBaseSnapshots?: Map<string, { sha256: string | null; content: string | null }>;
+      /** Fase 14: plan compartido para hacer cumplir la propiedad de archivos. */
+      sharedPlan?: import('../types.ts').SharedRunPlan;
     }): {
     touched: string[];
     logs: AgentToolExecutionLog[];
@@ -622,6 +624,8 @@ export abstract class GlobalOrchestratorCoreLayer {
       taskId?: string;
       projectId?: string;
       agentBaseSnapshots?: Map<string, { sha256: string | null; content: string | null }>;
+      /** Fase 14: plan compartido para hacer cumplir la propiedad de archivos. */
+      sharedPlan?: import('../types.ts').SharedRunPlan;
     }): Promise<{
     touched: string[];
     logs: AgentToolExecutionLog[];
@@ -637,14 +641,33 @@ export abstract class GlobalOrchestratorCoreLayer {
       projectPath?: string;
       canonicalProjectRoot?: string;
     }, externalSignal?: AbortSignal): AsyncGenerator<GlobalChatEvent>;
-  abstract applyRunCodeToWorkspace(options: {
+  abstract previewRunCodeToWorkspace(options: {
     runId: string;
     sessionId?: string;
     projectPath?: string;
     projectId?: string;
     ownerUid?: string;
   }): {
+    projectPath: string;
+    files: Array<{
+      path: string;
+      action: 'create' | 'modify' | 'delete';
+      exists: boolean;
+      diff: string;
+      contentHash: string;
+      blockedReason?: string;
+    }>;
+  };
+  abstract applyRunCodeToWorkspace(options: {
+    runId: string;
+    sessionId?: string;
+    projectPath?: string;
+    projectId?: string;
+    ownerUid?: string;
+    acceptedFiles?: Array<{ path: string; contentHash: string; deleteConfirmed?: boolean }>;
+  }): {
     appliedFiles: string[];
+    skippedFiles: Array<{ path: string; reason: string }>;
     projectPath: string;
     run: GlobalChatRun;
   };

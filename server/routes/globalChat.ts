@@ -19,6 +19,7 @@ import type { StudioStore } from '../studioStore.ts';
 import {
   agentProfileUpsertSchema,
   globalChatApplyRunSchema,
+  globalChatApplyRunPreviewSchema,
   globalChatCancelSchema,
   globalChatContinuityNoteSchema,
   globalChatContinuityVerifySchema,
@@ -1199,6 +1200,26 @@ export function createGlobalChatRouter(
     }
   });
 
+  // Fase 14: diff por archivo antes de aplicar (no escribe nada).
+  router.post('/global-chat/apply-run/preview', (req, res) => {
+    try {
+      const ownerUid = resolveOwnerUid(req);
+      const parsed = parseWithSchema(globalChatApplyRunPreviewSchema, req.body || {});
+      const result = orchestrator.previewRunCodeToWorkspace({
+        runId: parsed.runId,
+        sessionId: parsed.sessionId,
+        projectId: parsed.projectId,
+        projectPath: parsed.projectPath,
+        ownerUid,
+      });
+      res.json({ ok: true, ...result });
+    } catch (err: unknown) {
+      res.status(400).json({
+        error: err instanceof Error ? err.message : String(err),
+      });
+    }
+  });
+
   router.post('/global-chat/apply-run', (req, res) => {
     try {
       const ownerUid = resolveOwnerUid(req);
@@ -1206,7 +1227,9 @@ export function createGlobalChatRouter(
       const expectedDigest = hashPayload({
         runId: parsed.runId,
         sessionId: parsed.sessionId || '',
+        projectId: parsed.projectId || '',
         projectPath: parsed.projectPath || '',
+        acceptedFiles: parsed.acceptedFiles || [],
       });
       if (
         !verifyApprovalToken(
@@ -1226,6 +1249,7 @@ export function createGlobalChatRouter(
         projectId: parsed.projectId,
         projectPath: parsed.projectPath,
         ownerUid,
+        acceptedFiles: parsed.acceptedFiles,
       });
       res.json({ ok: true, ...result });
     } catch (err: unknown) {

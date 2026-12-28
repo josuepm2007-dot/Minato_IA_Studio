@@ -41,6 +41,15 @@ import { GlobalOrchestratorWorkspaceActionsLayer } from './globalOrchestratorWor
 import type { GlobalChatEvent, GlobalChatRunInput } from './contracts.ts';
 import { compactTextForBudget, extractMinatoActions, isPayloadOrRateLimitError, roundContradictionsCount } from './actions.ts';
 import { ActiveRunControl, RunInspectionCache, stripThinkAndExtractJson, tryParseRelaxedJson } from './runSupport.ts';
+import {
+  buildHonestSynthesisHeader,
+  buildSharedRunPlan,
+  canCertifyDelivery,
+  evaluateCompletionEvidence,
+  formatSharedRunPlanForAgent,
+  sha256OfContent,
+  updateSharedPlanTask,
+} from './sharedRunPlan.ts';
 
 export abstract class GlobalOrchestratorRunStreamLayer extends GlobalOrchestratorWorkspaceActionsLayer {
   async *runStream(
@@ -1531,6 +1540,15 @@ export abstract class GlobalOrchestratorRunStreamLayer extends GlobalOrchestrato
       });
       run.structuredPlan = structuredPlan;
 
+      // Fase 14: plan compartido vivo creado ANTES de que ningún agente
+      // escriba; el mismo plan completo va a cada agente y a la UI.
+      const sharedPlan = buildSharedRunPlan({
+        runId,
+        objective: input.instruction,
+        members: structuredPlan.participatingAgents,
+      });
+      structuredPlan.sharedPlan = sharedPlan;
+
       const structuredSummaryText = formatStructuredPlanSummary(structuredPlan);
       this.messageBus.publish({
         runId,
@@ -2294,7 +2312,9 @@ REGLA DE HONESTIDAD: NUNCA afirmes que "los archivos fueron creados" o "guardado
               if (liveNotesText) {
                 parts.push(`INTERVENCIONES EN VIVO DEL USUARIO:\n${liveNotesText}`);
               }
-              return compactTextForBudget(parts.join('\n\n'), modelCharCap);
+              // Fase 14: el plan compartido va COMPLETO, fuera del recorte
+              // por presupuesto; el resto del contexto sí se compacta.
+              return `${formatSharedRunPlanForAgent(sharedPlan, agent.id)}\n\n${compactTextForBudget(parts.join('\n\n'), modelCharCap)}`;
             };
 
             const assignedSkillIdsForAgent = skillAssignmentsByAgent[agent.id] || [];
@@ -2386,6 +2406,26 @@ REGLA DE HONESTIDAD: NUNCA afirmes que "los archivos fueron creados" o "guardado
               status: 'running',
               durationMs: 0,
             });
+            // Fase 14: plan en curso + guarda anti-bucle antes de llamar.
+            // Si la corrida ya fue detenida (bucle/duración/delegación), el
+            // motivo queda visible y no se hace otra llamada.
+            updateSharedPlanTask(sharedPlan, agent.id, { status: 'en_curso' });
+            const loopGuardBefore = this.getAutonomousControls().budgetManager?.checkExecutionGuard({
+              identity: {
+                ownerUid,
+                projectId: verifiedProjectId || inputProjectId || existingSession?.projectId,
+                sessionId,
+                runId,
+                executionId: runId,
+                taskId,
+                agentId: agent.id,
+              },
+              callSignature: `agent-call:${agent.id}:r${roundNum}:${sha256OfContent(assignedTask).slice(0, 12)}`,
+              modeOverride: routingPlan.budgetMode,
+            });
+            if (loopGuardBefore && !loopGuardBefore.allowed) {
+              throw new Error(loopGuardBefore.reason);
+            }
             pushEvent({
               event: 'agent_status',
               runId,
@@ -2916,6 +2956,7 @@ REGLA DE HONESTIDAD: NUNCA afirmes que "los archivos fueron creados" o "guardado
               taskId,
               projectId: verifiedProjectId || projectLifecycle?.projectId || undefined,
               agentBaseSnapshots,
+              sharedPlan,
             };
             let applied = await this.applyWorkspaceActionsForAgentLocked(
               agent,
@@ -3090,12 +3131,118 @@ REGLA DE HONESTIDAD: NUNCA afirmes que "los archivos fueron creados" o "guardado
               }
             }
 
-            execObj.status = 'completed';
-            execObj.progress = 100;
+            // Fase 14: «completado» exige evidencia verificable.
+            const blockedWriteTargets = (execObj.toolLogs || [])
+              .filter((l) => l.status === 'blocked' && l.target)
+              .map((l) => l.target as string);
+            const writtenHashes: Record<string, string> = {};
+            if (projectPath) {
+              for (const f of execObj.touchedFiles || []) {
+                try {
+                  writtenHashes[f] = sha256OfContent(
+                    this.workspace.readFile(f, projectPath, ownerUid)
+                  );
+                } catch { /* hash no disponible; la escritura consta en toolLogs */ }
+              }
+            }
+            const evidenceVerdict = evaluateCompletionEvidence({
+              canWrite: canAgentWrite,
+              // Escritura esperada = rutas concretas asignadas o intento
+              // de escritura bloqueado; un patrón genérico sin archivo
+              // concreto no convierte un análisis en incumplimiento.
+              writeExpected: Boolean(
+                canAgentWrite &&
+                  ((memberPlan?.authorizedPaths?.length || 0) > 0 ||
+                    blockedWriteTargets.length > 0)
+              ),
+              touchedFiles: execObj.touchedFiles || [],
+              writtenHashes,
+              blockedWrites: blockedWriteTargets,
+              analysisOnlyDeclared:
+                /solo an[aá]lisis|sin escribir archivos|no escrib[ií] archivos|propuesta sin aplicar/i.test(
+                  execObj.output || ''
+                ),
+              output: execObj.output || '',
+            });
+            execObj.completionEvidence = evidenceVerdict.evidence;
+            if (!evidenceVerdict.evidenced) {
+              execObj.completionBlockReason = evidenceVerdict.reason;
+              execObj.toolLogs?.push({
+                id: `tool-${crypto.randomUUID().slice(0, 8)}`,
+                timestamp: new Date().toISOString(),
+                agentId: agent.id,
+                agentName: agent.name,
+                tool: 'completion_evidence_guard',
+                status: 'blocked',
+                summary: evidenceVerdict.reason || 'Sin evidencia de finalización.',
+              });
+            }
+            execObj.status = evidenceVerdict.status;
+            execObj.progress = evidenceVerdict.evidenced ? 100 : execObj.progress;
+            updateSharedPlanTask(sharedPlan, agent.id, {
+              status: evidenceVerdict.evidenced ? 'completada' : 'bloqueada',
+              evidence:
+                evidenceVerdict.evidence.join(' | ') ||
+                evidenceVerdict.reason ||
+                'Sin evidencia',
+            });
+            // Fase 14: guardas anti-bucle con datos reales del paso (salida y
+            // progreso verificable). UNLIMITED no añade tope de tokens.
+            const loopGuardAfter = this.getAutonomousControls().budgetManager?.checkExecutionGuard({
+              identity: {
+                ownerUid,
+                projectId: verifiedProjectId || inputProjectId || existingSession?.projectId,
+                sessionId,
+                runId,
+                executionId: runId,
+                taskId,
+                agentId: agent.id,
+              },
+              callSignature: `agent-step:${agent.id}:r${roundNum}:${sha256OfContent(assignedTask).slice(0, 12)}`,
+              outputSignature: sha256OfContent(execObj.output || ''),
+              // Progreso verificable = evidencia aceptada (archivos con
+              // hash o análisis declarado); un agente bloqueado no progresa.
+              progressMade:
+                evidenceVerdict.evidenced &&
+                ((execObj.touchedFiles?.length || 0) > 0 ||
+                  Boolean((execObj.output || '').trim())),
+              isDelegation: Boolean(memberPlan?.dynamicallyAdded),
+              delegationDepth: memberPlan?.dynamicallyAdded ? 1 : 0,
+              modeOverride: routingPlan.budgetMode,
+            });
+            if (loopGuardAfter && !loopGuardAfter.allowed) {
+              execObj.toolLogs?.push({
+                id: `tool-${crypto.randomUUID().slice(0, 8)}`,
+                timestamp: new Date().toISOString(),
+                agentId: agent.id,
+                agentName: agent.name,
+                tool: 'anti_loop_guard',
+                status: 'blocked',
+                summary: loopGuardAfter.reason,
+              });
+              updateSharedPlanTask(sharedPlan, agent.id, {
+                evidence: `Guarda anti-bucle: ${loopGuardAfter.reason}`,
+              });
+              pushEvent({
+                event: 'agent_tool',
+                runId,
+                roundNumber: roundNum,
+                agentId: agent.id,
+                log: {
+                  id: `tool-${crypto.randomUUID().slice(0, 8)}`,
+                  timestamp: new Date().toISOString(),
+                  agentId: agent.id,
+                  agentName: agent.name,
+                  tool: 'anti_loop_guard',
+                  status: 'blocked',
+                  summary: loopGuardAfter.reason,
+                },
+              });
+            }
             const agentDoneTiming = chronometer.finishAgentExecution({
               agentId: agent.id,
               round: roundNum,
-              status: 'completed',
+              status: evidenceVerdict.evidenced ? 'completed' : 'blocked',
             });
             execObj.finishedAt = agentDoneTiming?.finishedAt || new Date().toISOString();
             execObj.durationMs = agentDoneTiming?.durationMs ?? 0;
@@ -3186,8 +3333,8 @@ REGLA DE HONESTIDAD: NUNCA afirmes que "los archivos fueron creados" o "guardado
               dependsOnAgentIds: dependencyMap[agent.id] || [],
               selectionReason: memberPlan?.reason,
               dynamicallyAdded: memberPlan?.dynamicallyAdded,
-              status: 'completed',
-              progress: 100,
+              status: execObj.status,
+              progress: execObj.progress,
               providerName: execObj.providerName,
               modelId: execObj.modelId,
             });
@@ -3246,6 +3393,10 @@ REGLA DE HONESTIDAD: NUNCA afirmes que "los archivos fueron creados" o "guardado
                   ? 'internal_abort'
                   : classifyAiError(errMsg);
             execObj.status = isUserCancelled || isInternalAbort ? 'cancelled' : 'error';
+            updateSharedPlanTask(sharedPlan, agent.id, {
+              status: 'bloqueada',
+              evidence: `Error: ${errMsg.slice(0, 200)}`,
+            });
             execObj.progress = 100;
             const errAgentTiming = chronometer.finishAgentExecution({
               agentId: agent.id,
@@ -5367,6 +5518,38 @@ REGLA DE HONESTIDAD: NUNCA afirmes que "los archivos fueron creados" o "guardado
           }
           yield { event: 'progressive_repair_report', runId, report: repairReport };
 
+          // Fase 14: si la autorreparación progresiva resolvió y escribió,
+          // esa es la evidencia verificable del agente cuyo diagnóstico la
+          // disparó; deja de estar bloqueado por falta de evidencia.
+          if (repairReport.resolved) {
+            const repairTouched = Array.from(
+              new Set(repairReport.cycles.flatMap((c) => c.touchedFiles || []))
+            );
+            for (const round of run.rounds) {
+              for (const exec of round.executions) {
+                if (
+                  exec.status === 'blocked' &&
+                  exec.completionBlockReason &&
+                  (exec.toolLogs || []).some((l) => l.tool === 'completion_evidence_guard')
+                ) {
+                  exec.status = 'completed';
+                  exec.progress = 100;
+                  exec.completionEvidence = [
+                    ...(exec.completionEvidence || []),
+                    `Autorreparación progresiva resuelta (${repairReport.acceptedCycles} ciclo(s) aceptado(s)); archivos: ${repairTouched.join(', ') || 'sin archivos'}.`,
+                  ];
+                  exec.completionBlockReason = undefined;
+                  if (structuredPlan?.sharedPlan) {
+                    updateSharedPlanTask(structuredPlan.sharedPlan, exec.agentId, {
+                      status: 'completada',
+                      evidence: `Autorreparación resuelta; archivos: ${repairTouched.join(', ')}`,
+                    });
+                  }
+                }
+              }
+            }
+          }
+
           if (run.engineering) {
             run.engineering.progressiveRepair = {
               reportId: repairReport.reportId,
@@ -6323,6 +6506,12 @@ REGLA DE HONESTIDAD: NUNCA afirmes que "los archivos fueron creados" o "guardado
             });
 
             const compactTrace = compactTraceForRun(trace);
+            // Fase 14: los bloqueos de propiedad son conflictos reales de
+            // la corrida y deben verse en la traza coordinada.
+            for (const block of structuredPlan?.sharedPlan?.ownershipBlocks || []) {
+              const label = `${block.path}: ${block.reason}`;
+              if (!compactTrace.conflicts.includes(label)) compactTrace.conflicts.push(label);
+            }
             run.engineering.coordinatedTrace = compactTrace;
             run.engineering.lifecycleStates = { ...compactTrace.lifecycleStates };
             run.engineering.blueprintVersion = compactTrace.blueprintVersion;
@@ -6458,6 +6647,67 @@ REGLA DE HONESTIDAD: NUNCA afirmes que "los archivos fueron creados" o "guardado
         requireExecutionForSuccess: allowWorkspaceWrite,
         orchestratorCapabilitiesUsed: Array.from(usedCapabilityIds),
       });
+
+      // Fase 14: síntesis honesta arriba y nada CERTIFIED con escrituras
+      // bloqueadas o validación fallida/pendiente.
+      const fase14BlockedWrites = Array.from(
+        new Set([
+          ...previousRoundExecutions.flatMap((e) =>
+            (e.toolLogs || [])
+              .filter((l) => l.status === 'blocked' && l.target)
+              .map((l) => l.target as string)
+          ),
+          ...sharedPlan.ownershipBlocks.map((b) => b.path),
+        ])
+      );
+      const fase14Validation = {
+        ran: Boolean(validationSummary),
+        ok: validationSummary ? validationSummary.ok : null,
+        pending: Boolean(
+          allowWorkspaceWrite &&
+            (run.touchedFiles?.length || 0) > 0 &&
+            !validationSummary
+        ),
+      };
+      if (
+        certResult.certification.verdict === 'CERTIFIED' &&
+        !canCertifyDelivery({ blockedWrites: fase14BlockedWrites, validation: fase14Validation })
+      ) {
+        certResult.certification.verdict =
+          fase14BlockedWrites.length > 0 ? 'BLOCKED' : 'PENDING_VALIDATION';
+        certResult.certification.reasons = [
+          ...(certResult.certification.reasons || []),
+          fase14BlockedWrites.length > 0
+            ? `Fase 14: escrituras bloqueadas (${fase14BlockedWrites.join(', ')}); no se certifica.`
+            : 'Fase 14: validación pendiente/fallida; no se certifica.',
+        ];
+        // El veredicto se degrada (nada CERTIFIED con bloqueos); el estado
+        // de la corrida lo sigue decidiendo la certificación existente,
+        // porque un bloqueo correcto (ruta protegida) no invalida el resto.
+      }
+      const honestHeader = buildHonestSynthesisHeader({
+        blockedWrites: fase14BlockedWrites,
+        validation: fase14Validation,
+        certified: certResult.certification.verdict === 'CERTIFIED',
+        verifiedFacts: [
+          ...(run.touchedFiles?.length
+            ? [`Archivos escritos en workspace: ${run.touchedFiles.join(', ')}`]
+            : []),
+          ...previousRoundExecutions.flatMap((e) => e.completionEvidence || []),
+        ].slice(0, 12),
+        agentClaims: previousRoundExecutions
+          .filter((e) => e.status !== 'completed' || e.completionBlockReason)
+          .map(
+            (e) =>
+              `${e.agentName}: estado ${e.status}${e.completionBlockReason ? ` — ${e.completionBlockReason}` : ''}`
+          ),
+      });
+      if (run.finalSynthesis && !run.finalSynthesis.startsWith(honestHeader.slice(0, 40))) {
+        run.finalSynthesis = `${honestHeader}\n\n---\n\n${run.finalSynthesis}`;
+        if (run.rounds.length > 0) {
+          run.rounds[run.rounds.length - 1].synthesis = run.finalSynthesis;
+        }
+      }
 
       if (run.engineering) {
         run.engineering.executionTaskId = certResult.taskRecord.id;

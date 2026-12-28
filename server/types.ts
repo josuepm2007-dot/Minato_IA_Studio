@@ -1310,6 +1310,48 @@ export interface ExecutionWavePlan {
   agentIds: string[];
 }
 
+/** Fase 14 · Chat Global: tarea del plan compartido vivo de la corrida. */
+export interface SharedPlanTask {
+  agentId: string;
+  agentName: string;
+  specializedRole?: string;
+  waveIndex: number;
+  responsibility: string;
+  ownedPaths: string[];
+  proposalOnlyPaths: string[];
+  dependsOnAgentIds: string[];
+  produces: string;
+  expects: string;
+  status: 'pendiente' | 'en_curso' | 'completada' | 'bloqueada';
+  evidence: string[];
+}
+
+export interface SharedPlanContract {
+  fromAgentId: string;
+  toAgentId: string;
+  summary: string;
+}
+
+export interface SharedPlanOwnershipBlock {
+  agentId: string;
+  agentName: string;
+  path: string;
+  ownerName?: string;
+  reason: string;
+  at: string;
+}
+
+/** Fase 14: plan compartido creado antes de escribir, igual para todo el equipo. */
+export interface SharedRunPlan {
+  runId: string;
+  objective: string;
+  createdAt: string;
+  tasks: SharedPlanTask[];
+  contracts: SharedPlanContract[];
+  sharedFileOwners: Record<string, string>;
+  ownershipBlocks: SharedPlanOwnershipBlock[];
+}
+
 export interface StructuredExecutionPlan {
   objective: string;
   functionalRequirements: string[];
@@ -1334,6 +1376,8 @@ export interface StructuredExecutionPlan {
   coordinatorAgentId?: string;
   coordinatorAgentName?: string;
   scopeBoundaries?: string[];
+  /** Fase 14: plan compartido vivo con tareas, contratos y dueños. */
+  sharedPlan?: SharedRunPlan;
 }
 
 export interface TeamAdaptationEvent {
@@ -1395,6 +1439,9 @@ export interface GlobalAgentExecution {
   usage?: TokenUsageBreakdown;
   touchedFiles?: string[];
   generatedAssetUrls?: string[];
+  /** Fase 14: evidencia verificable de finalización (archivos+hash, validación). */
+  completionEvidence?: string[];
+  completionBlockReason?: string;
 }
 
 export interface GlobalChatRound {

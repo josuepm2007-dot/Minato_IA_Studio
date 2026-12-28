@@ -1431,6 +1431,45 @@ export interface ExecutionWavePlan {
   agentIds: string[];
 }
 
+/** Fase 14 · Chat Global: plan compartido vivo (espejo de server/types.ts). */
+export interface SharedPlanTask {
+  agentId: string;
+  agentName: string;
+  specializedRole?: string;
+  waveIndex: number;
+  responsibility: string;
+  ownedPaths: string[];
+  proposalOnlyPaths: string[];
+  dependsOnAgentIds: string[];
+  produces: string;
+  expects: string;
+  status: 'pendiente' | 'en_curso' | 'completada' | 'bloqueada';
+  evidence: string[];
+}
+
+export interface SharedPlanContract {
+  fromAgentId: string;
+  toAgentId: string;
+  summary: string;
+}
+
+export interface SharedRunPlan {
+  runId: string;
+  objective: string;
+  createdAt: string;
+  tasks: SharedPlanTask[];
+  contracts: SharedPlanContract[];
+  sharedFileOwners: Record<string, string>;
+  ownershipBlocks: Array<{
+    agentId: string;
+    agentName: string;
+    path: string;
+    ownerName?: string;
+    reason: string;
+    at: string;
+  }>;
+}
+
 export interface StructuredExecutionPlan {
   objective: string;
   functionalRequirements: string[];
@@ -1455,6 +1494,7 @@ export interface StructuredExecutionPlan {
   coordinatorAgentId?: string;
   coordinatorAgentName?: string;
   scopeBoundaries?: string[];
+  sharedPlan?: SharedRunPlan;
 }
 
 export interface TeamAdaptationEvent {

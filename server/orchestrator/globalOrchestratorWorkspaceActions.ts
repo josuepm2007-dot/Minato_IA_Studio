@@ -15,6 +15,7 @@ import { detectPlaceholderOrStubContent, isStandaloneEllipsisPlaceholder, normal
 import { detectRoundContradictions as detectStackContradictions } from './contradictions.ts';
 import { GlobalOrchestratorToolchainsLayer } from './globalOrchestratorToolchains.ts';
 import { extractMinatoActions } from './actions.ts';
+import { checkFileOwnership, recordOwnershipBlock } from './sharedRunPlan.ts';
 
 export abstract class GlobalOrchestratorWorkspaceActionsLayer extends GlobalOrchestratorToolchainsLayer {
   protected applyWorkspaceActionsForAgent(
@@ -36,6 +37,8 @@ export abstract class GlobalOrchestratorWorkspaceActionsLayer extends GlobalOrch
       taskId?: string;
       projectId?: string;
       agentBaseSnapshots?: Map<string, { sha256: string | null; content: string | null }>;
+      /** Fase 14: plan compartido para hacer cumplir la propiedad de archivos. */
+      sharedPlan?: import('../types.ts').SharedRunPlan;
     }
   ): {
     touched: string[];
@@ -202,6 +205,35 @@ export abstract class GlobalOrchestratorWorkspaceActionsLayer extends GlobalOrch
         }
 
         const normItemPath = fileItem.path.replace(/\\/g, '/').replace(/^\/+/, '').replace(/^\.\//, '');
+        // Fase 14: propiedad real de archivos según el plan compartido.
+        // Escribir en el archivo de otro dueño se bloquea y queda registrado.
+        if (incrementalOpts?.sharedPlan) {
+          const ownership = checkFileOwnership(
+            incrementalOpts.sharedPlan,
+            agent.id,
+            normItemPath
+          );
+          if (!ownership.allowed) {
+            recordOwnershipBlock(incrementalOpts.sharedPlan, {
+              agentId: agent.id,
+              agentName: agent.name,
+              path: normItemPath,
+              ownerName: ownership.ownerName,
+              reason: ownership.reason || 'Archivo de otro dueño.',
+            });
+            logs.push({
+              id: `tool-${crypto.randomUUID().slice(0, 8)}`,
+              timestamp: new Date().toISOString(),
+              agentId: agent.id,
+              agentName: agent.name,
+              tool: 'file_ownership_guard',
+              target: fileItem.path,
+              status: 'blocked',
+              summary: ownership.reason || `Archivo de otro dueño bloqueado: ${normItemPath}`,
+            });
+            continue;
+          }
+        }
         const preTarget = this.workspace.safePath(fileItem.path, projectPath, false, ownerUid);
         const preExists = fs.existsSync(preTarget) && fs.statSync(preTarget).isFile();
 
@@ -809,6 +841,8 @@ export abstract class GlobalOrchestratorWorkspaceActionsLayer extends GlobalOrch
       taskId?: string;
       projectId?: string;
       agentBaseSnapshots?: Map<string, { sha256: string | null; content: string | null }>;
+      /** Fase 14: plan compartido para hacer cumplir la propiedad de archivos. */
+      sharedPlan?: import('../types.ts').SharedRunPlan;
     }
   ): Promise<{
     touched: string[];

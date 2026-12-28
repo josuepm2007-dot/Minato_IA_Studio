@@ -288,9 +288,59 @@ function makeSimulatedScenarioResponder(handlers: {
       fullText.includes('```minato-actions')
     ) {
       const out = handlers.filesForPrompt(userText, systemText);
+      // Fase 14: un agente real recibe el plan compartido y escribe solo
+      // sus archivos propios; el mock filtra igual usando su línea del plan.
+      const ownLine = fullText
+        .split('\n')
+        .find((l) => l.includes('← TÚ'));
+      const ownIdx = ownLine ? fullText.split('\n').indexOf(ownLine) : -1;
+      const ownPathsLine =
+        ownIdx >= 0
+          ? fullText.split('\n').slice(ownIdx, ownIdx + 3).find((l) => l.includes('Propiedad exclusiva:'))
+          : undefined;
+      const ownPatterns = ownPathsLine
+        ? ownPathsLine
+            .split('Propiedad exclusiva:')[1]
+            .split('·')[0]
+            .split(',')
+            .map((x) => x.trim())
+            .filter(Boolean)
+        : [];
+      const allPatterns = fullText
+        .split('\n')
+        .filter((l) => l.includes('Propiedad exclusiva:'))
+        .flatMap((l) =>
+          l
+            .split('Propiedad exclusiva:')[1]
+            .split('·')[0]
+            .split(',')
+            .map((x) => x.trim())
+            .filter(Boolean)
+        );
+      const patternMatches = (pat: string, filePath: string) => {
+        if (pat.endsWith('/**')) return filePath.startsWith(pat.slice(0, -3) + '/');
+        if (pat.includes('*')) {
+          const re = new RegExp('^' + pat.replace(/[.+^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '[^/]*') + '$');
+          return re.test(filePath);
+        }
+        return pat === filePath;
+      };
+      const matchesOwn = (filePath: string) =>
+        ownPatterns.length === 0 ||
+        // Sin dueño en el plan: la guarda real lo permite.
+        !allPatterns.some((pat) => patternMatches(pat, filePath)) ||
+        ownPatterns.some((pat) => {
+          if (pat.endsWith('/**')) return filePath.startsWith(pat.slice(0, -3) + '/');
+          if (pat.includes('*')) {
+            const re = new RegExp('^' + pat.replace(/[.+^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '[^/]*') + '$');
+            return re.test(filePath);
+          }
+          return pat === filePath;
+        });
+      const ownFiles = out.files.filter((f) => matchesOwn(f.path));
       reply = `${out.summary}\n\`\`\`minato-actions\n${JSON.stringify({
         folders: out.folders || [],
-        files: out.files,
+        files: ownFiles,
       })}\n\`\`\``;
     } else {
       reply = 'Análisis técnico y arquitectura alineados con el blueprint del proyecto.';

@@ -350,7 +350,15 @@ describe('MINATO 4.8.0 — Global Chat Autonomous End-to-End Integration (15 Man
     expect(runDone?.event).toBe('run_done');
     if (runDone?.event === 'run_done') {
       const allLogs = runDone.run.rounds.flatMap((r) => r.executions.flatMap((e) => e.toolLogs || []));
-      expect(allLogs.some((l) => l.tool === 'patch_conflict_guard' && l.status === 'blocked')).toBe(true);
+      // Fase 14: la propiedad por corrida bloquea al segundo escritor
+      // antes del conflicto de parches; sigue bloqueado sin sobrescribir.
+      expect(
+        allLogs.some(
+          (l) =>
+            (l.tool === 'patch_conflict_guard' || l.tool === 'file_ownership_guard') &&
+            l.status === 'blocked'
+        )
+      ).toBe(true);
       expect(runDone.run.engineering?.coordinatedTrace?.conflicts.length).toBeGreaterThanOrEqual(1);
       expect(runDone.run.engineering?.coordinatedTrace?.finalStatus).not.toBe('DELIVERY_APPROVED');
     }

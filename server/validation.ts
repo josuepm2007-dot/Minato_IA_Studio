@@ -756,6 +756,24 @@ export const globalChatApplyRunSchema = z.object({
   projectId: z.string().trim().max(120).optional(),
   projectPath: z.string().max(500).optional(),
   approvalToken: z.string().min(10, 'Token de aprobación requerido.'),
+  // Fase 14: aceptación por archivo tras revisar el diff, ligada por hash.
+  acceptedFiles: z
+    .array(
+      z.object({
+        path: z.string().trim().min(1).max(500),
+        contentHash: z.string().trim().min(16).max(128),
+        deleteConfirmed: z.boolean().optional(),
+      })
+    )
+    .max(200)
+    .optional(),
+});
+
+export const globalChatApplyRunPreviewSchema = z.object({
+  sessionId: z.string().trim().max(100).optional(),
+  runId: z.string().trim().min(1).max(100),
+  projectId: z.string().trim().max(120).optional(),
+  projectPath: z.string().max(500).optional(),
 });
 
 export const globalChatResumeSchema = z.object({

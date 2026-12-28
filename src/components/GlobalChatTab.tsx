@@ -87,6 +87,11 @@ import {
   createSelectionHandlers,
 } from './global-chat/runHandlers';
 import { createOpsHandlers } from './global-chat/opsHandlers';
+import {
+  ApplyDiffReviewModal,
+  type AcceptedApplyFile,
+  type ApplyDiffFile,
+} from './global-chat/ApplyDiffReviewModal';
 import { createConsumeGlobalRunStream } from './global-chat/runStream';
 import { createLoadInlineLivePreview } from './global-chat/livePreview';
 import { useGlobalChatRunEffects } from './global-chat/useGlobalChatRunEffects';
@@ -350,6 +355,10 @@ export function GlobalChatTab({
   const [livePlan, setLivePlan] = useState<string>('');
   const [liveStructuredPlan, setLiveStructuredPlan] =
     useState<StructuredExecutionPlan | null>(null);
+  const [applyDiffReview, setApplyDiffReview] = useState<{
+    files: ApplyDiffFile[];
+    resolve: (accepted: AcceptedApplyFile[] | null) => void;
+  } | null>(null);
   const [liveTeamAdaptations, setLiveTeamAdaptations] = useState<
     TeamAdaptationEvent[]
   >([]);
@@ -1377,6 +1386,10 @@ export function GlobalChatTab({
     setLiveSupervisorEvents,
     displayedSynthesis,
     onPrompt,
+    onReviewApplyDiff: (files) =>
+      new Promise<AcceptedApplyFile[] | null>((resolve) =>
+        setApplyDiffReview({ files, resolve })
+      ),
   });
   return (
     <div className="surface-canvas flex h-full min-h-0 flex-col">
@@ -2289,6 +2302,20 @@ export function GlobalChatTab({
         creatingProjectBusy={creatingProjectBusy}
         handleConfirmCreateNewProject={handleConfirmCreateNewProject}
       />
+
+      {applyDiffReview && (
+        <ApplyDiffReviewModal
+          files={applyDiffReview.files}
+          onCancel={() => {
+            applyDiffReview.resolve(null);
+            setApplyDiffReview(null);
+          }}
+          onConfirm={(accepted) => {
+            applyDiffReview.resolve(accepted);
+            setApplyDiffReview(null);
+          }}
+        />
+      )}
 
       <SelectProjectModal
         selectProjectModalOpen={selectProjectModalOpen}

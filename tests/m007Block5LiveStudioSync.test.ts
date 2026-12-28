@@ -898,12 +898,23 @@ describe('M-007 Block 5: Intelligent Sync Global Chat <-> Live Studio', () => {
     };
     h.studioStore.saveGlobalSessionRun(sess.id, run, owner);
 
+    const preview = h.orchestrator.previewRunCodeToWorkspace({
+      sessionId: sess.id,
+      runId: run.id,
+      projectPath: rec.path,
+      projectId: rec.projectId,
+      ownerUid: owner,
+    });
     const applied = h.orchestrator.applyRunCodeToWorkspace({
       sessionId: sess.id,
       runId: run.id,
       projectPath: rec.path,
       projectId: rec.projectId,
       ownerUid: owner,
+      acceptedFiles: preview.files.map((f) => ({
+        path: f.path,
+        contentHash: f.contentHash,
+      })),
     });
     expect(applied.appliedFiles).toContain('src/components/Card.tsx');
 

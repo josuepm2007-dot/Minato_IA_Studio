@@ -830,10 +830,20 @@ console.log('ready');
         ],
       });
 
+      // Fase 14: aplicar exige revisar el diff y aceptar por archivo.
+      const preview = orchestrator.previewRunCodeToWorkspace({
+        sessionId: 'sess-apply-test',
+        runId: 'run-readonly-1',
+        projectPath: wsDir,
+      });
       const applied = orchestrator.applyRunCodeToWorkspace({
         sessionId: 'sess-apply-test',
         runId: 'run-readonly-1',
         projectPath: wsDir,
+        acceptedFiles: preview.files.map((f) => ({
+          path: f.path,
+          contentHash: f.contentHash,
+        })),
       });
       expect(applied.appliedFiles).toEqual(['index.html', 'styles.css', 'app.js']);
       expect(ws.readFile('index.html', wsDir)).toContain('ROI Calc');

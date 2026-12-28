@@ -602,3 +602,26 @@ esta capacidad: `runCommand` sigue bloqueando npm. Pruebas en
 `tests/fase13Terminal.test.ts`. Fuera de alcance: salida en streaming en vivo
 y botón de detener (la arquitectura actual es petición/respuesta; se muestra
 «Ejecutando…» y el resultado con su código real al completar).
+
+## Fase 14 · Chat Global — módulo 3 de 17 (local, sin publicar, 2026-12-28)
+
+El equipo trabaja con un plan común: `server/orchestrator/sharedRunPlan.ts`
+construye antes de escribir el plan compartido (tareas por agente, contratos
+produce/espera, dueño por ruta y por archivo compartido, estado con
+evidencia), reutilizando el plan estructurado, el DAG y los patrones de
+propiedad existentes en vez de un sistema paralelo. El plan completo va a
+cada agente fuera del recorte por presupuesto y se ve en la sección del plan
+del orquestador. La propiedad se hace cumplir en la escritura real
+(`file_ownership_guard`, con registro de pisadas bloqueadas) y los patrones
+de dominio ya cubren `backend/**`, `frontend/**`, `client/**` y `web/**`.
+Aplicar código manualmente exige revisar el diff por archivo
+(`POST /api/global-chat/apply-run/preview`, 383 rutas): aceptación ligada por
+hash, rechazo respetado, borrado con confirmación separada y guardas fuertes
+(protegidas, placeholder, JSON) con motivos de omisión. «Completado» exige
+evidencia verificable; la síntesis abre con «ENTREGA BLOQUEADA» cuando hay
+escrituras bloqueadas o validación fallida/pendiente, separa hechos de
+afirmaciones y degrada cualquier CERTIFIED en ese estado. Las guardas
+anti-bucle/delegación/duración de Fase 10 se evalúan antes y después de cada
+agente con datos reales; UNLIMITED sigue sin tope interno de tokens. El
+router aplica piso de calidad para código sobre la penalización por
+diversidad. Pruebas en `tests/fase14ChatGlobal.test.ts`.

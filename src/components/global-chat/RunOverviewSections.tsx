@@ -217,6 +217,42 @@ export function OrchestratorPlanSection({ displayedPlan, effectiveStructuredPlan
             </div>
           )}
 
+          {effectiveStructuredPlan?.sharedPlan && (
+            <div className="border-t border-[var(--border-hairline)] pt-2.5 text-[11.5px]">
+              <div className="font-semibold text-sky-300">
+                Plan compartido del equipo (dueños y contratos)
+              </div>
+              <ul className="mt-1 space-y-1 text-slate-300">
+                {effectiveStructuredPlan.sharedPlan.tasks.map((t) => (
+                  <li key={t.agentId}>
+                    <span className="font-semibold text-slate-100">
+                      [{t.status}] {t.agentName}
+                    </span>{' '}
+                    · propiedad: {t.ownedPaths.length ? t.ownedPaths.join(', ') : 'solo análisis'}
+                    {t.evidence.length > 0 && (
+                      <span className="text-slate-400"> · evidencia: {t.evidence.join(' | ')}</span>
+                    )}
+                  </li>
+                ))}
+              </ul>
+              {effectiveStructuredPlan.sharedPlan.contracts.length > 0 && (
+                <ul className="mt-1 list-inside list-disc text-slate-400">
+                  {effectiveStructuredPlan.sharedPlan.contracts.map((c, i) => (
+                    <li key={i}>{c.summary}</li>
+                  ))}
+                </ul>
+              )}
+              {effectiveStructuredPlan.sharedPlan.ownershipBlocks.length > 0 && (
+                <div className="mt-1 text-rose-300">
+                  Pisadas bloqueadas:{' '}
+                  {effectiveStructuredPlan.sharedPlan.ownershipBlocks
+                    .map((b) => `${b.agentName} → ${b.path} (dueño: ${b.ownerName || 'otro'})`)
+                    .join('; ')}
+                </div>
+              )}
+            </div>
+          )}
+
           {effectiveTeamAdaptations.length > 0 && (
             <div className="flex flex-wrap items-center gap-2 border-t border-[var(--border-hairline)] pt-2.5 text-[11.5px]">
               <span className="font-semibold text-emerald-300">Adaptación dinámica en vivo:</span>

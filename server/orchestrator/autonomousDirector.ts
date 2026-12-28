@@ -1997,11 +1997,11 @@ export function assignCentralizedFileOwnership(
       for (const filePath of affectedList) {
         const lowerFile = filePath.toLowerCase();
         let owner = writers[0];
-        if (/\.(tsx|jsx|css|scss|html)$/i.test(lowerFile) || /(components?|pages?|views?|styles?)\//.test(lowerFile)) {
+        if (/\.(tsx|jsx|css|scss|html)$/i.test(lowerFile) || /(^|\/)(frontend|client|web|src)\//.test(lowerFile) || /(components?|pages?|views?|styles?)\//.test(lowerFile)) {
           owner =
             writers.find((w) => ['frontend_developer', 'fullstack_developer'].includes(w.specializedRole || '')) ||
             owner;
-        } else if (/(^|\/)(server|api|routes?|controllers?|middleware|services?)\//.test(lowerFile)) {
+        } else if (/(^|\/)(backend|server|api|routes?|controllers?|middlewares?|services?)\//.test(lowerFile)) {
           owner =
             writers.find((w) => ['backend_developer', 'api_developer', 'fullstack_developer'].includes(w.specializedRole || '')) ||
             owner;
@@ -2059,16 +2059,20 @@ export function assignCentralizedFileOwnership(
       ownedPathPatterns = [...TOOLING_PATTERNS];
       proposalOnlyPaths = ['index.html', 'src/**'];
     } else if (spec === 'database_engineer') {
-      ownedPathPatterns = ['db/**', 'prisma/**', 'drizzle/**', 'migrations/**', '*.sql'];
-      proposalOnlyPaths = ['package.json', 'server/**', 'src/types/index.ts'];
+      ownedPathPatterns = ['db/**', 'backend/db/**', 'backend/prisma/**', 'prisma/**', 'drizzle/**', 'migrations/**', 'backend/migrations/**', '*.sql'];
+      proposalOnlyPaths = ['package.json', 'backend/**', 'server/**', 'src/types/index.ts'];
     } else if (spec === 'backend_developer' || spec === 'api_developer') {
-      ownedPathPatterns = ['server/**', 'api/**', 'routes/**', 'controllers/**', 'middleware/**'];
+      // Fase 14: backend/** faltaba; un proyecto frontend/ + backend/ quedaba sin dueño.
+      ownedPathPatterns = ['backend/**', 'server/**', 'api/**', 'routes/**', 'controllers/**', 'middleware/**', 'middlewares/**'];
       proposalOnlyPaths = ['package.json', 'tsconfig.json', 'src/types/index.ts'];
     } else if (ag.role === 'designer' && hasFrontendWriter) {
       ownedPathPatterns = ['src/styles/**', 'src/index.css', 'src/App.css', 'public/assets/**'];
       proposalOnlyPaths = ['index.html', 'src/components/**', 'tailwind.config.*'];
     } else if (spec === 'frontend_developer') {
       ownedPathPatterns = [
+        'frontend/**',
+        'client/**',
+        'web/**',
         'index.html',
         'src/main.*',
         'src/App.*',
@@ -2086,8 +2090,8 @@ export function assignCentralizedFileOwnership(
       ownedPathPatterns = hasFrontendWriter && hasBackendWriter
         ? ['src/services/**', 'src/lib/**', 'shared/**']
         : hasFrontendWriter
-          ? ['server/**', 'api/**', 'src/services/**']
-          : ['src/**', 'index.html'];
+          ? ['backend/**', 'server/**', 'api/**', 'src/services/**']
+          : ['frontend/**', 'src/**', 'index.html'];
       proposalOnlyPaths = SHARED_FILES;
     } else if (spec === 'testing_specialist' || spec === 'e2e_automation_engineer') {
       ownedPathPatterns = ['tests/**', 'test/**', '*.test.*', '*.spec.*'];
