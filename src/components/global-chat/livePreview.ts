@@ -58,6 +58,44 @@ export function createLoadInlineLivePreview(deps: LoadInlineLivePreviewDeps) {
         if (valData.esbuildBundleOk === false && valData.esbuildBundleError) {
           setInlinePreviewError(valData.esbuildBundleError);
         }
+        // Fase 14.2: la preview integrada usa el mismo backend aislado de
+        // Live Studio. Antes solo pedía el token y el frontend mostraba
+        // «Error al conectar con la API REST» porque nadie lo levantaba.
+        // Si el proyecto tiene backend, se arranca (o se reutiliza el que
+        // ya corre) antes de cargar la preview; si no arranca, se muestra
+        // el error exacto en vez de un error de red falso.
+        try {
+          const archRes = await apiFetch(
+            `/api/live-studio/architecture?projectPath=${encodeURIComponent(targetProj)}`
+          );
+          const archData = await readJsonResponse<{
+            architecture?: { hasBackendEntry?: boolean; backendCandidate?: unknown };
+            backend?: { state?: string; error?: string };
+          }>(archRes, 'No se pudo analizar la arquitectura del proyecto.');
+          if (archData.architecture?.hasBackendEntry && archData.backend?.state !== 'running') {
+            const startRes = await apiFetch('/api/live-studio/backend/start', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ projectPath: targetProj }),
+            });
+            const startData = (await startRes.json().catch(() => ({}))) as {
+              backend?: { state?: string; error?: string };
+              error?: string;
+            };
+            if (startData.backend?.state !== 'running') {
+              const exact =
+                startData.backend?.error ||
+                startData.error ||
+                'El backend del proyecto no arrancó.';
+              setInlinePreviewError(
+                `Backend no disponible para la vista previa: ${exact} Acción sugerida: instala las dependencias del proyecto (botón «Instalar dependencias» en Live Studio) y recarga la vista previa.`
+              );
+            }
+          }
+        } catch {
+          // Sin análisis de arquitectura se sigue con la preview frontend;
+          // el token y el puente siguen siendo la ruta de siempre.
+        }
         const tokRes = await apiFetch('/api/live-studio/preview-token', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },

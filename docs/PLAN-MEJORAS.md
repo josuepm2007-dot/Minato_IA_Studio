@@ -646,3 +646,35 @@ con 1; `backend/src/...` ya no se asigna al frontend) y contexto con el
 contenido actual completo de los archivos en propiedad/autorizados antes de
 reescribir (límite por archivo y aviso de truncado). Pruebas en
 `tests/fase14Arreglo.test.ts`. Sin rutas nuevas (inventario sigue en 383).
+
+## Fase 14.2 · Reclutamiento en reparación y validación HTTP real (local, sin publicar, 2026-12-28)
+
+La segunda prueba real repitió la tarea del buscador con la frase «Conecta el
+buscador de TaskFlow con el backend: el frontend debe pedir las tareas usando
+el parámetro ?search= del endpoint de tareas… y el backend debe verificar…».
+Se clasificó «Diagnóstico y reparación técnica» y reclutó 1 solo Backend
+Developer, dueño también de `TasksView.tsx`. Causa raíz: la señal
+`crossLayerFeature` de la Fase 14.1 exigía `buildIntent` (verbos de
+construcción: crea/implementa/añade/arregla…) y la frase usa verbos de
+conexión («conecta», «debe pedir», «debe verificar») que no estaban en esa
+lista; con alcance simple el techo era 1. Arreglo en la raíz de la decisión:
+acción cruzada = buildIntent o verbos de conexión/verificación, solo con
+trabajo real sobre el proyecto (modo incremental, escritura habilitada o
+buildIntent), y ranuras Backend + Frontend con dueños separados también
+fuera de `bugfix_build` (sin relleno amplio posterior). Una capa sigue con
+1 agente y una pregunta de cómo se conecta algo no recluta constructores.
+
+Validación HTTP: la etapa I ya levantaba un backend efímero aislado, pero
+extraía rutas sin prefijo de montaje (`router.get('/')` en
+`backend/src/routes/tasks.ts` se probaba como `GET /` → 404 → entrega
+bloqueada) y la preview integrada de Chat Global nunca levantaba el backend
+(error de red falso). Ahora `extractStaticGetRoutes` resuelve imports y
+montajes `app.use('/api/tasks', router)` (incl. anidados), añade las
+llamadas `/api/...` del frontend, sin rutas detectadas un 404 en `/` solo
+prueba servidor vivo, y el backend que no arranca bloquea con el error
+exacto (módulo/`tsx` faltante) y acción sugerida («Instalar dependencias»).
+La preview integrada arranca el mismo backend aislado de Live Studio
+(`/api/live-studio/backend/start`) cuando el proyecto tiene backend, o
+muestra el error exacto. El proceso de validación se apaga siempre
+(finally), también si la validación falla. Pruebas en
+`tests/fase14Arreglo2.test.ts`. Sin rutas nuevas (inventario sigue en 383).

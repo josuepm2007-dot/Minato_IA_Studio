@@ -353,8 +353,22 @@ export function analyzeAutonomousRequest(
   const mentionsBackendLayer =
     /(backend|servidor|endpoint|api\b|ruta|controller|servicio)/i.test(lower) ||
     affectedFiles.some((f) => /(?:^|\/)(?:server|api|routes?|controllers?|backend|middleware)/i.test(f));
+  // Fase 14.2: en reparación la acción cruzada suele venir con verbos de
+  // conexión («Conecta el buscador con el backend: el frontend debe pedir…
+  // y el backend debe verificar…»), que no están en la lista de buildIntent
+  // de construcción. La corrida real del 2026-12-28 se clasificó reparación
+  // y reclutó 1 solo backend por eso. La señal cruzada acepta también esos
+  // verbos, pero solo cuando hay trabajo real sobre el proyecto (modo
+  // incremental, escritura habilitada o intención de construir): una
+  // pregunta de cómo se conecta algo no recluta constructores.
+  const crossLayerAction =
+    buildIntent ||
+    /(conecta|conectar|enlaza|vincula|sincroniza|cablea|une\s+el|une\s+la|wire|connect|hook\s*up|debe\s+(?:pedir|usar|llamar|consultar|verificar|filtrar|mostrar|enviar|recibir)|verifica\s+que|comprueba\s+que|haz\s+que)/i.test(
+      lower
+    );
   const crossLayerFeature =
-    buildIntent &&
+    crossLayerAction &&
+    (buildIntent || Boolean(options.incrementalMode) || Boolean(options.allowWorkspaceWrite)) &&
     detectedDomains.has('frontend') &&
     (detectedDomains.has('backend') || detectedDomains.has('api')) &&
     mentionsFrontendLayer &&
@@ -521,7 +535,9 @@ export function analyzeAutonomousRequest(
                   : requestKind === 'security_audit'
                     ? 'Auditoría técnica y de seguridad: auditor principal más revisión y solo las superficies pedidas, máximo 4.'
                     : requestKind === 'bugfix_build'
-                      ? 'Diagnóstico y reparación técnica: 1–3 especialistas de la capa afectada, sin auditores por menciones incidentales.'
+                      ? crossLayerFeature
+                        ? 'Reparación front+back: un constructor por capa (Backend + Frontend) con dueños de archivos separados, sin auditores por menciones incidentales.'
+                        : 'Diagnóstico y reparación técnica: 1–3 especialistas de la capa afectada, sin auditores por menciones incidentales.'
                       : 'Análisis multi-especialidad adaptado dinámicamente a los dominios de la solicitud.';
 
   return {
@@ -1714,6 +1730,25 @@ export function selectAutonomousTeam(options: {
   ];
 
   const buildSlots = (): TeamSlot[] => {
+    // Fase 14.2: trabajo cruzado front+back = un constructor por capa con
+    // dueños separados, también en reparación y en clasificaciones que no
+    // son bugfix_build (p. ej. la frase «Conecta…» sin verbo de construcción
+    // caía en análisis focalizado). Sin pisos: son exactamente esas 2
+    // ranuras; auditorías, enterprise, fullstack y 3D conservan su equipo.
+    if (
+      analysis.crossLayerFeature &&
+      hasBackendEvidence &&
+      hasFrontendEvidence &&
+      !['enterprise_platform', 'fullstack_app', 'security_audit', 'app_3d', 'simple_question', 'specific_technical'].includes(
+        analysis.requestKind
+      ) &&
+      options.incrementalScope !== 'architectural'
+    ) {
+      return [
+        { roles: ['backend_developer', 'api_developer'], required: true },
+        { roles: ['frontend_developer'], required: true },
+      ];
+    }
     switch (analysis.requestKind) {
       case 'simple_question':
         return [{ any: true, required: true }];
@@ -1872,9 +1907,10 @@ export function selectAutonomousTeam(options: {
     // amplias donde otra capa con evidencia fuerte todavía cabe en el techo.
     const wantsExactFill = explicitCount.exact !== undefined;
     const wantsBroadFill =
-      analysis.requestKind === 'enterprise_platform' ||
-      analysis.requestKind === 'focused_analysis' ||
-      analysis.requestKind === 'research_docs';
+      !analysis.crossLayerFeature &&
+      (analysis.requestKind === 'enterprise_platform' ||
+        analysis.requestKind === 'focused_analysis' ||
+        analysis.requestKind === 'research_docs');
     if (wantsExactFill || wantsBroadFill) {
       for (const cand of scored) {
         if (selectedScored.length >= teamCap) break;

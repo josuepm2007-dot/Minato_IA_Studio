@@ -983,46 +983,152 @@ function checkTcpPortOpen(port: number, timeoutMs = 300): Promise<boolean> {
   });
 }
 
-function extractStaticGetRoutes(projectRoot: string, files: string[]): string[] {
+// Fase 14.2: rutas GET reales con prefijo de montaje. Antes, un
+// `router.get('/')` en backend/src/routes/tasks.ts montado con
+// `app.use('/api/tasks', tasksRouter)` se probaba como GET / y devolvía
+// 404, bloqueando la entrega aunque el backend estuviera bien. Ahora se
+// resuelven imports y montajes `app.use('/prefijo', router)` (también
+// router.use anidado) y se prueban los endpoints reales del proyecto.
+// Como red extra se añaden las llamadas `/api/...` que hace el frontend.
+export function extractStaticGetRoutes(projectRoot: string, files: string[]): string[] {
   const routes = new Set<string>();
-  const getRe = /\b(?:app|router|server|fastify)\.(?:get)\s*\(\s*["'](\/[^"']*)["']/g;
-  const rawHttpRouteRe = /req\.url\s*===?\s*["'](\/[^"']*)["']/g;
+  const texts = new Map<string, string>();
   for (const rel of files) {
     if (UNIT_TEST_FILE_RE.test(rel)) continue;
-    if (!/\.(?:[cm]?[jt]s)$/i.test(rel)) continue;
-    const abs = path.join(projectRoot, rel);
+    if (!/\.(?:[cm]?[jt]sx?)$/i.test(rel)) continue;
     try {
-      const text = fs.readFileSync(abs, 'utf-8');
-      for (const m of text.matchAll(getRe)) {
-        const route = m[1].trim();
-        if (route && !route.includes(':') && !route.includes('*')) {
-          routes.add(route);
-        }
-      }
-      for (const m of text.matchAll(rawHttpRouteRe)) {
-        const route = m[1].trim();
-        if (route && !route.includes(':') && !route.includes('*')) {
-          routes.add(route);
-        }
-      }
+      texts.set(rel.replace(/\\/g, '/'), fs.readFileSync(path.join(projectRoot, rel), 'utf-8'));
     } catch {
       // ignore unreadable
     }
   }
-  // Prefer health/status routes first, cap at 8
-  const sorted = Array.from(routes).sort((a, b) => {
-    const aHealth = /health|status|ping/i.test(a) ? 0 : 1;
-    const bHealth = /health|status|ping/i.test(b) ? 0 : 1;
-    if (aHealth !== bHealth) return aHealth - bHealth;
-    return a.localeCompare(b);
-  });
+
+  const resolveImport = (fromRel: string, spec: string): string | null => {
+    if (!spec.startsWith('.')) return null;
+    const base = path.posix.normalize(path.posix.join(path.posix.dirname(fromRel), spec));
+    const candidates = [
+      base,
+      `${base}.ts`,
+      `${base}.tsx`,
+      `${base}.js`,
+      `${base}.mjs`,
+      `${base}.cjs`,
+      `${base}/index.ts`,
+      `${base}/index.js`,
+      `${base}/index.mjs`,
+    ];
+    for (const cand of candidates) {
+      if (texts.has(cand)) return cand;
+    }
+    return null;
+  };
+
+  // Identificador importado -> archivo, por archivo que importa.
+  const importsByFile = new Map<string, Map<string, string>>();
+  for (const [rel, text] of texts) {
+    const map = new Map<string, string>();
+    const importRe =
+      /import\s+(?:type\s+)?(?:([A-Za-z_$][\w$]*)\s*(?:,\s*\{[^}]*\})?|\{([^}]*)\}|\*\s+as\s+([A-Za-z_$][\w$]*))\s+from\s+["']([^"']+)["']/g;
+    for (const m of text.matchAll(importRe)) {
+      const target = resolveImport(rel, m[4]);
+      if (!target) continue;
+      if (m[1]) map.set(m[1], target);
+      if (m[3]) map.set(m[3], target);
+      if (m[2]) {
+        for (const part of m[2].split(',')) {
+          const name = part.trim().split(/\s+as\s+/).pop()?.trim();
+          if (name) map.set(name, target);
+        }
+      }
+    }
+    const requireRe =
+      /(?:const|let|var)\s+([A-Za-z_$][\w$]*)\s*=\s*require\(\s*["']([^"']+)["']\s*\)/g;
+    for (const m of text.matchAll(requireRe)) {
+      const target = resolveImport(rel, m[2]);
+      if (target) map.set(m[1], target);
+    }
+    importsByFile.set(rel, map);
+  }
+
+  // Prefijos de montaje por archivo de rutas (iterativo para anidados).
+  const prefixesByFile = new Map<string, Set<string>>();
+  const addPrefix = (file: string, prefix: string): boolean => {
+    const clean = prefix === '/' ? '' : prefix.replace(/\/+$/, '');
+    const set = prefixesByFile.get(file) || new Set<string>();
+    if (set.has(clean)) return false;
+    set.add(clean);
+    prefixesByFile.set(file, set);
+    return true;
+  };
+  const mountRe =
+    /\b(?:app|router|server|fastify)\.use\s*\(\s*(?:["'](\/[^"']*)["']\s*,\s*)?([A-Za-z_$][\w$]*)\s*\)/g;
+  for (let pass = 0; pass < 4; pass += 1) {
+    let changed = false;
+    for (const [rel, text] of texts) {
+      const imports = importsByFile.get(rel);
+      if (!imports) continue;
+      const ownPrefixes = prefixesByFile.get(rel);
+      for (const m of text.matchAll(mountRe)) {
+        const target = imports.get(m[2]);
+        if (!target) continue;
+        const mountPrefix = m[1] || '';
+        if (ownPrefixes && ownPrefixes.size > 0) {
+          for (const own of ownPrefixes) {
+            if (addPrefix(target, `${own}${mountPrefix}`)) changed = true;
+          }
+        } else if (addPrefix(target, mountPrefix)) {
+          changed = true;
+        }
+      }
+    }
+    if (!changed) break;
+  }
+
+  const getRe = /\b(app|router|server|fastify)\.get\s*\(\s*["'](\/[^"']*)["']/g;
+  const rawHttpRouteRe = /req\.url\s*===?\s*["'](\/[^"']*)["']/g;
+  const joinRoute = (prefix: string, route: string): string => {
+    if (!prefix) return route;
+    if (route === '/') return prefix;
+    return `${prefix}${route}`;
+  };
+  for (const [rel, text] of texts) {
+    for (const m of text.matchAll(getRe)) {
+      const receiver = m[1];
+      const route = m[2].trim();
+      if (!route || route.includes(':') || route.includes('*')) continue;
+      const prefixes = prefixesByFile.get(rel);
+      if (prefixes && prefixes.size > 0) {
+        for (const prefix of prefixes) routes.add(joinRoute(prefix, route));
+      } else if (receiver === 'router' && route === '/') {
+        // Router sin montaje conocido: su raíz no es GET / del servidor.
+        continue;
+      } else {
+        routes.add(route);
+      }
+    }
+    for (const m of text.matchAll(rawHttpRouteRe)) {
+      const route = m[1].trim();
+      if (route && !route.includes(':') && !route.includes('*')) routes.add(route);
+    }
+    // Llamadas reales del frontend a la API (sin plantillas con ${}).
+    const fetchRe = /(?:fetch|axios\.get|apiFetch)\s*\(\s*["'`](\/api\/[^"'`\s]+)["'`]/g;
+    for (const m of text.matchAll(fetchRe)) {
+      const route = m[1].trim().split(/[?#]/)[0];
+      if (route && !route.includes('${') && !route.includes(':')) routes.add(route);
+    }
+  }
+  // Health primero, luego /api/..., raíz al final; máximo 8.
+  const rank = (r: string): number =>
+    /health|status|ping/i.test(r) ? 0 : r.startsWith('/api/') ? 1 : r === '/' ? 3 : 2;
+  const sorted = Array.from(routes).sort((a, b) => rank(a) - rank(b) || a.localeCompare(b));
   return sorted.slice(0, 8);
 }
 
 async function probeGetEndpoint(
   port: number,
   endpointPath: string,
-  timeoutMs: number
+  timeoutMs: number,
+  opts: { acceptNotFound?: boolean } = {}
 ): Promise<HttpEndpointProbeResult> {
   const started = performance.now();
   const safePath = endpointPath.startsWith('/') ? endpointPath : `/${endpointPath}`;
@@ -1052,7 +1158,11 @@ async function probeGetEndpoint(
       }
     }
 
-    const statusOk = res.status >= 200 && res.status < 400;
+    // Fase 14.2: sin rutas GET detectadas, GET / solo prueba que el
+    // servidor responde; un 404 ahí es normal en una API y no bloquea.
+    const statusOk =
+      (res.status >= 200 && res.status < 400) ||
+      (Boolean(opts.acceptNotFound) && res.status === 404);
     const ok = statusOk && jsonValid !== false;
     if (!statusOk && !error) {
       error = `HTTP ${res.status} inesperado en GET ${safePath}`;
@@ -1209,7 +1319,8 @@ export async function runHttpTestsStage(
           ? hostTsx
           : '';
       if (!tsxCli) {
-        const reason = 'El servidor TypeScript requiere `tsx` instalado en node_modules del workspace para ejecutarse en pruebas HTTP.';
+        const reason =
+          'El backend TypeScript no arrancó para las pruebas HTTP: falta `tsx` en node_modules del proyecto. Acción sugerida: instala las dependencias del proyecto (botón «Instalar dependencias» en Live Studio o `npm install` en tu terminal) y reintenta.';
         return makeBase({
           entryFile: safeEntry.rel,
           runtime,
@@ -1326,11 +1437,20 @@ export async function runHttpTestsStage(
           });
         }
 
+        // Fase 14.2: el bloqueo dice el error exacto y la acción sugerida,
+        // no un genérico «HTTP falló».
+        const firstErrLine =
+          cleanErr
+            .split(/\r?\n/)
+            .map((l) => l.trim())
+            .find((l) => l.length > 0) || '';
+        const missingModuleName =
+          cleanErr.match(/Cannot find (?:module|package) ['"]([^'"]+)['"]/)?.[1] || '';
         const failMsg = missingModule
-          ? `El servidor falló al iniciar por módulo faltante: ${cleanErr.slice(0, 400)}`
+          ? `El backend no arrancó para las pruebas HTTP: falta el módulo${missingModuleName ? ` '${missingModuleName}'` : ''} (${firstErrLine.slice(0, 300)}). Acción sugerida: instala las dependencias del proyecto (botón «Instalar dependencias» en Live Studio o \`npm install\` en tu terminal) y reintenta.`
           : earlyExit
-            ? `El servidor terminó antes de abrir el puerto ${port} (exit=${exitCode ?? 'null'}).`
-            : `Tiempo de espera agotado (${Math.round(startupTimeoutMs / 1000)}s) esperando al servidor en 127.0.0.1:${port}.`;
+            ? `El backend no arrancó para las pruebas HTTP: terminó antes de abrir el puerto ${port} (exit=${exitCode ?? 'null'})${firstErrLine ? `: ${firstErrLine.slice(0, 300)}` : ''}.`
+            : `El backend no respondió para las pruebas HTTP en ${Math.round(startupTimeoutMs / 1000)}s (127.0.0.1:${port})${firstErrLine ? `: ${firstErrLine.slice(0, 300)}` : ''}.`;
         return makeBase({
           executed: true,
           ok: false,
@@ -1353,7 +1473,11 @@ export async function runHttpTestsStage(
       );
       const endpointsTested: HttpEndpointProbeResult[] = [];
       for (const ep of endpointsToProbe) {
-        endpointsTested.push(await probeGetEndpoint(port, ep, requestTimeoutMs));
+        endpointsTested.push(
+          await probeGetEndpoint(port, ep, requestTimeoutMs, {
+            acceptNotFound: detectedGetRoutes.length === 0,
+          })
+        );
       }
 
       const failedEndpoints = endpointsTested.filter((e) => !e.ok);
