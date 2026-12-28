@@ -10,6 +10,7 @@ import { redactSecrets } from '../../cryptoVault.ts';
 import { isSensitiveSecretPath } from '../../autonomous/executionPolicy.ts';
 import { detectProjectArchitecture } from '../../capabilities/previewArchitectureDetector.ts';
 import { resolveCompatibleModuleRoot } from '../../capabilities/livePreviewValidator.ts';
+import { formatBackendStartError } from '../../capabilities/backendErrorCause.ts';
 import { inspectFileCompleteness } from '../incrementalBuilder.ts';
 import {
   extractNpmPackageName,
@@ -1437,20 +1438,16 @@ export async function runHttpTestsStage(
           });
         }
 
-        // Fase 14.2: el bloqueo dice el error exacto y la acción sugerida,
-        // no un genérico «HTTP falló».
-        const firstErrLine =
-          cleanErr
-            .split(/\r?\n/)
-            .map((l) => l.trim())
-            .find((l) => l.length > 0) || '';
-        const missingModuleName =
-          cleanErr.match(/Cannot find (?:module|package) ['"]([^'"]+)['"]/)?.[1] || '';
+        // Fase 14.2/14.4: el bloqueo dice la causa útil con archivo:línea
+        // y la acción según la causa, no la cola del stack ni un genérico
+        // «instala dependencias» cuando la causa es otra (p. ej. __dirname
+        // en ESM).
+        const cause = formatBackendStartError(cleanErr, { projectRoot: root });
         const failMsg = missingModule
-          ? `El backend no arrancó para las pruebas HTTP: falta el módulo${missingModuleName ? ` '${missingModuleName}'` : ''} (${firstErrLine.slice(0, 300)}). Acción sugerida: instala las dependencias del proyecto (botón «Instalar dependencias» en Live Studio o \`npm install\` en tu terminal) y reintenta.`
+          ? `El backend no arrancó para las pruebas HTTP: ${cause.message}`
           : earlyExit
-            ? `El backend no arrancó para las pruebas HTTP: terminó antes de abrir el puerto ${port} (exit=${exitCode ?? 'null'})${firstErrLine ? `: ${firstErrLine.slice(0, 300)}` : ''}.`
-            : `El backend no respondió para las pruebas HTTP en ${Math.round(startupTimeoutMs / 1000)}s (127.0.0.1:${port})${firstErrLine ? `: ${firstErrLine.slice(0, 300)}` : ''}.`;
+            ? `El backend no arrancó para las pruebas HTTP: terminó antes de abrir el puerto ${port} (exit=${exitCode ?? 'null'}): ${cause.message}`
+            : `El backend no respondió para las pruebas HTTP en ${Math.round(startupTimeoutMs / 1000)}s (127.0.0.1:${port}): ${cause.message}`;
         return makeBase({
           executed: true,
           ok: false,
@@ -1463,7 +1460,7 @@ export async function runHttpTestsStage(
           stdout: sanitizeOutput(stdout),
           stderr: cleanErr,
           summary: failMsg,
-          issues: [failMsg, ...(cleanErr ? [cleanErr.slice(0, 500)] : [])],
+          issues: [failMsg],
         });
       }
 

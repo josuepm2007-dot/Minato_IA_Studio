@@ -6,6 +6,7 @@ import path from 'node:path';
 import { hashPayload } from '../security.ts';
 import { detectProjectArchitecture } from './previewArchitectureDetector.ts';
 import { resolveCompatibleModuleRoot } from './livePreviewValidator.ts';
+import { formatBackendStartError } from './backendErrorCause.ts';
 
 export type PreviewBackendState =
   | 'stopped'
@@ -462,12 +463,14 @@ class PreviewBackendRunner {
       if (inst.state === 'starting' || inst.state === 'running') {
         inst.state = code === 0 ? 'stopped' : 'error';
         if (code !== 0) {
-          const lastErr = inst.logs
+          // Fase 14.4: causa útil con archivo:línea, no la cola del stack.
+          const errText = inst.logs
             .filter((l) => l.stream === 'stderr')
-            .slice(-3)
             .map((l) => l.text)
-            .join(' | ');
-          inst.error = lastErr || `El backend terminó con código ${code}.`;
+            .join('\n');
+          inst.error = errText
+            ? formatBackendStartError(errText, { projectRoot: inst.projectPath }).message
+            : `El backend terminó con código ${code}.`;
         }
       }
       inst.proc = null;
@@ -492,14 +495,13 @@ class PreviewBackendRunner {
 
     if (inst.state === 'starting') {
       inst.state = 'error';
-      const lastErr = inst.logs
+      const errText = inst.logs
         .filter((l) => l.stream === 'stderr' || l.stream === 'stdout')
-        .slice(-3)
         .map((l) => l.text)
-        .join(' | ');
-      inst.error =
-        lastErr ||
-        `Tiempo de espera agotado (${Math.round(STARTUP_TIMEOUT_MS / 1000)}s) esperando al backend en puerto ${port}.`;
+        .join('\n');
+      inst.error = errText
+        ? formatBackendStartError(errText, { projectRoot: inst.projectPath }).message
+        : `Tiempo de espera agotado (${Math.round(STARTUP_TIMEOUT_MS / 1000)}s) esperando al backend en puerto ${port}.`;
       await this.stopByKey(key);
       inst.state = 'error';
     }

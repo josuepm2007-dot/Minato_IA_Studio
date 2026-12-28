@@ -52,6 +52,7 @@ import {
 } from './sharedRunPlan.ts';
 import {
   decidePlaceholderRetry,
+  decideRewriteConversionRetry,
   isPlaceholderFileContent,
   sanitizeSynthesis,
 } from './minimalScopeGuards.ts';
@@ -3059,6 +3060,10 @@ REGLA DE HONESTIDAD: NUNCA afirmes que "los archivos fueron creados" o "guardado
                     applied = {
                       touched: Array.from(new Set([...applied.touched, ...reApplied.touched])),
                       logs: [...applied.logs, ...reApplied.logs],
+                      rewriteConversionFailures: [
+                        ...(applied.rewriteConversionFailures || []),
+                        ...(reApplied.rewriteConversionFailures || []),
+                      ],
                       incompleteFiles: applied.incompleteFiles.filter(
                         (item) =>
                           item.path !== targetInc.path ||
@@ -3190,6 +3195,10 @@ REGLA DE HONESTIDAD: NUNCA afirmes que "los archivos fueron creados" o "guardado
                     applied = {
                       touched: Array.from(new Set([...applied.touched, ...retryApplied.touched])),
                       logs: [...applied.logs, ...retryApplied.logs],
+                      rewriteConversionFailures: [
+                        ...(applied.rewriteConversionFailures || []),
+                        ...(retryApplied.rewriteConversionFailures || []),
+                      ],
                       incompleteFiles: applied.incompleteFiles.filter(
                         (item) =>
                           !retryApplied.touched.includes(item.path) &&
@@ -3225,6 +3234,158 @@ REGLA DE HONESTIDAD: NUNCA afirmes que "los archivos fueron creados" o "guardado
                   target: placeholderPaths.join(', '),
                   status: 'blocked',
                   summary: `Reintento por placeholder detenido por guarda anti-bucle: ${loopGuardRetry.reason}`,
+                });
+              }
+            }
+
+            // Fase 14.4: si la conversión de una reescritura rechazada a
+            // edits no fue segura, el agente recibe el motivo exacto y
+            // reintenta UNA vez, como el reintento de placeholder. Respeta
+            // cancelación y guarda anti-bucle; UNLIMITED sin tope nuevo.
+            // Solo bloquea por evidencia si el reintento también falla.
+            const rewriteFailures = (applied.rewriteConversionFailures || []).filter(
+              (f) => !applied.touched.includes(f.path)
+            );
+            const rewriteDecision = decideRewriteConversionRetry({
+              failures: rewriteFailures,
+              alreadyRetried: (execObj.toolLogs || []).some(
+                (l) => l.tool === 'rewrite_conversion_retry'
+              ),
+              currentProvider: execObj.providerName || assignedProvider,
+              currentModel: execObj.modelId || assignedModel,
+              fallbackCandidates: assignment?.fallbackCandidates,
+              cancelled: Boolean(
+                ctrl.userCancelledRun || masterAbort.signal.aborted || !allowWorkspaceWrite
+              ),
+            });
+            if (rewriteDecision.shouldRetry && rewriteDecision.candidate) {
+              const loopGuardRewrite = this.getAutonomousControls().budgetManager?.checkExecutionGuard({
+                identity: {
+                  ownerUid,
+                  projectId: verifiedProjectId || inputProjectId || existingSession?.projectId,
+                  sessionId,
+                  runId,
+                  executionId: runId,
+                  taskId,
+                  agentId: agent.id,
+                },
+                callSignature: `rewrite-conversion-retry:${agent.id}:r${roundNum}:${rewriteFailures.map((f) => f.path).join(',')}`,
+                modeOverride: routingPlan.budgetMode,
+              });
+              if (!loopGuardRewrite || loopGuardRewrite.allowed) {
+                applied.logs.push({
+                  id: `tool-${crypto.randomUUID().slice(0, 8)}`,
+                  timestamp: new Date().toISOString(),
+                  agentId: agent.id,
+                  agentName: agent.name,
+                  tool: 'rewrite_conversion_retry',
+                  target: rewriteFailures.map((f) => f.path).join(', '),
+                  status: 'ok' as const,
+                  summary: `Reintento único por conversión a edits no segura (Fase 14.4): ${rewriteDecision.reason}`,
+                });
+                let rewriteRetryOutput = '';
+                try {
+                  for await (const rev of this.executionBridge.askStreamManaged(
+                    [
+                      { role: 'system', content: sysPrompt },
+                      {
+                        role: 'user',
+                        content:
+                          `${buildUserPrompt(true)}\n\nREINTENTO POR CONVERSIÓN A EDITS NO SEGURA: ` +
+                          `tu reescritura completa fue rechazada y no pudo convertirse automáticamente a edits. Motivo exacto:\n` +
+                          rewriteFailures.map((f) => `- ${f.path}: ${f.reason}`).join('\n') +
+                          `\nEntrega ahora el cambio como edits puntuales search/replace con contexto único ` +
+                          `(campo "edits" por archivo, sin "content" completo), sin símbolos inventados y sin tocar archivos fuera de tu propiedad.`,
+                      },
+                    ],
+                    rewriteDecision.candidate.providerName,
+                    {
+                      modelOverride: rewriteDecision.candidate.modelId,
+                      freeModeOnly,
+                      allowPaid,
+                      allowProviderFallback: false,
+                      candidateOrder: [rewriteDecision.candidate],
+                      signal: agentAbort.signal,
+                      scope: {
+                        ownerUid,
+                        projectId: verifiedProjectId || inputProjectId || existingSession?.projectId || 'global-chat',
+                        sessionId,
+                        runId,
+                        executionId: runId,
+                        taskId,
+                        agentId: agent.id,
+                        agentName: agent.name,
+                        taskType: 'rewrite_conversion_retry',
+                        budgetMode: routingPlan.budgetMode,
+                        role: agent.role,
+                        requestId: `${runId}:${agent.id}:r${roundNum}:rewrite-conversion-retry`,
+                      },
+                    }
+                  )) {
+                    if (rev.event === 'chunk' && rev.delta) rewriteRetryOutput += rev.delta;
+                    else if (rev.event === 'done' && rev.response) rewriteRetryOutput = rev.response;
+                    if (
+                      (rev.event === 'start' || rev.event === 'chunk' || rev.event === 'done') &&
+                      rev.provider
+                    ) {
+                      execObj.providerName = rev.provider;
+                    }
+                    if (
+                      (rev.event === 'start' || rev.event === 'chunk' || rev.event === 'done') &&
+                      rev.model
+                    ) {
+                      execObj.modelId = rev.model;
+                    }
+                  }
+                  if (rewriteRetryOutput.trim()) {
+                    execObj.output += `\n\n[Reintento por conversión a edits con ${rewriteDecision.candidate.providerName}/${rewriteDecision.candidate.modelId}]\n${rewriteRetryOutput}`;
+                    const rewriteRetryApplied = await this.applyWorkspaceActionsForAgentLocked(
+                      agent,
+                      rewriteRetryOutput,
+                      projectPath,
+                      allowWorkspaceWrite,
+                      override,
+                      ownerUid,
+                      runPatchManager,
+                      `${runId}:${agent.id}:r${roundNum}`,
+                      agentIncrementalOpts
+                    );
+                    applied = {
+                      touched: Array.from(
+                        new Set([...applied.touched, ...rewriteRetryApplied.touched])
+                      ),
+                      logs: [...applied.logs, ...rewriteRetryApplied.logs],
+                      incompleteFiles: applied.incompleteFiles.filter(
+                        (item) => !rewriteRetryApplied.touched.includes(item.path)
+                      ),
+                      rewriteConversionFailures: [
+                        ...(applied.rewriteConversionFailures || []),
+                        ...(rewriteRetryApplied.rewriteConversionFailures || []),
+                      ],
+                    };
+                  }
+                } catch (retryErr: unknown) {
+                  applied.logs.push({
+                    id: `tool-${crypto.randomUUID().slice(0, 8)}`,
+                    timestamp: new Date().toISOString(),
+                    agentId: agent.id,
+                    agentName: agent.name,
+                    tool: 'rewrite_conversion_retry',
+                    target: rewriteFailures.map((f) => f.path).join(', '),
+                    status: 'error',
+                    summary: `El reintento por conversión a edits con ${rewriteDecision.candidate.providerName}/${rewriteDecision.candidate.modelId} falló: ${retryErr instanceof Error ? retryErr.message : String(retryErr)}. El agente queda bloqueado por evidencia si no escribió.`,
+                  });
+                }
+              } else {
+                applied.logs.push({
+                  id: `tool-${crypto.randomUUID().slice(0, 8)}`,
+                  timestamp: new Date().toISOString(),
+                  agentId: agent.id,
+                  agentName: agent.name,
+                  tool: 'rewrite_conversion_retry',
+                  target: rewriteFailures.map((f) => f.path).join(', '),
+                  status: 'blocked',
+                  summary: `Reintento por conversión a edits detenido por guarda anti-bucle: ${loopGuardRewrite.reason}`,
                 });
               }
             }
@@ -5580,6 +5741,10 @@ REGLA DE HONESTIDAD: NUNCA afirmes que "los archivos fueron creados" o "guardado
                           touched: fallbackApplied.touched,
                           logs: [...repairApplied.logs, ...fallbackApplied.logs],
                           incompleteFiles: fallbackApplied.incompleteFiles,
+                          rewriteConversionFailures: [
+                            ...(repairApplied.rewriteConversionFailures || []),
+                            ...(fallbackApplied.rewriteConversionFailures || []),
+                          ],
                         };
                       }
                     }

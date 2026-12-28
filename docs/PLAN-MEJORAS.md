@@ -719,3 +719,44 @@ anti-bucle y sin tope de tokens nuevo en UNLIMITED), y solo bloquea por
 evidencia si el reintento también falla. Pruebas en
 `tests/fase14Alcance.test.ts`. Sin rutas nuevas (inventario sigue en 383).
 Siguiente módulo en orden de menú: Chat IA (4 de 17).
+
+## Fase 14.4 · La guarda convierte, no mata (local, sin publicar, 2026-12-28)
+
+Pruebas reales: el backend de TaskFlow no arrancaba por
+`ReferenceError: __dirname is not defined in ES module scope` en
+`backend/src/services/taskService.ts:5`. Dos corridas «Solo backend»
+reclutaron 1 Backend Developer con el arreglo correcto como reescritura
+completa; `minimal_scope_rewrite_guard` (14.3) la rechazó pidiendo edits
+(`database.js` 48% y luego 17% de líneas, `taskService.ts` 4%), el agente
+ignoró el formato incluso pedido explícito, no escribió nada y quedó
+Bloqueado por evidencia. El aviso de preview mostraba la cola del stack
+(`onImport.tracePromise`, `asyncRunEntryPointWithESMLoader`,
+`Node.js v22.24.0`) y sugería instalar dependencias, cuando la causa era
+`__dirname` en ESM. Causas raíz: la guarda rechazaba sin convertir ni
+reintentar, y el error de backend se formateaba con las últimas líneas del
+log más una sugerencia genérica.
+
+Arreglos: conversión automática a edits en
+`server/orchestrator/minimalScopeGuards.ts`
+(`convertRewriteToEdits`: diff por líneas LCS, hunks con contexto único
+expandido hasta desambiguar, tope de edits y de tamaño de search,
+verificación de resultado idéntico al propuesto; ambiguo o no convertible
+devuelve motivo exacto) cableada en
+`globalOrchestratorWorkspaceActions.ts` (la conversión sigue por propiedad,
+alcance, símbolos, reconstrucción, staging y escritura con respaldo
+automático; registrada como `minimal_scope_rewrite_converted` con
+porcentaje y número de edits; el fallo de conversión viaja en
+`rewriteConversionFailures`). Reintento único con el motivo exacto en
+`globalOrchestratorRunStream.ts` (`rewrite_conversion_retry`, otro modelo
+si hay candidato, guarda anti-bucle, cancelación y UNLIMITED sin tope
+nuevo; solo bloquea por evidencia si también falla). Error de backend con
+causa en `server/capabilities/backendErrorCause.ts`
+(`formatBackendStartError`: primera línea útil con archivo:línea, sin cola
+de stack; acción según causa — módulo/`tsx` faltante → instalar
+dependencias, `__dirname`/`require` en ESM → import/`fileURLToPath`,
+`EADDRINUSE` → cerrar el proceso, sintaxis → corregir archivo:línea,
+genérico solo si no se reconoce) usado por `previewBackendRunner.ts` y la
+validación HTTP de `stageValidators.ts`; la preview integrada
+(`livePreview.ts`) ya no añade la sugerencia genérica de instalar.
+Pruebas en `tests/fase14Convierte.test.ts`. Sin rutas nuevas (inventario
+sigue en 383). Siguiente módulo en orden de menú: Chat IA (4 de 17).

@@ -825,3 +825,260 @@ export function sanitizeSynthesis(input: {
   }
   return { text, removed };
 }
+
+// ---------------------------------------------------------------------------
+// Fase 14.4 · La guarda convierte, no mata
+//
+// Prueba real 2026-12-28: dos corridas «Solo backend» traían el arreglo
+// correcto como reescritura completa; la guarda de 14.3 la rechazó pidiendo
+// edits (database.js 48%/17%, taskService.ts 4%), el agente ignoró el
+// formato incluso pedido explícito y la tarea murió bloqueada. Pedirle
+// edits a un modelo débil no basta: el sistema convierte la reescritura
+// rechazada en edits puntuales equivalentes y los aplica por el mismo
+// camino seguro. Si la conversión no es limpia, el agente reintenta una
+// vez con el motivo exacto, como el reintento de placeholder.
+// ---------------------------------------------------------------------------
+
+export interface ConvertedEdit {
+  search: string;
+  replace: string;
+}
+
+export interface RewriteConversionResult {
+  ok: boolean;
+  edits: ConvertedEdit[];
+  changedRatio: number;
+  reason?: string;
+}
+
+/** Tope de edits por conversión; más que esto ya no es un cambio puntual. */
+export const REWRITE_CONVERSION_MAX_EDITS = 40;
+
+type DiffOp = { type: 'same' | 'del' | 'add'; line: string };
+
+function diffLines(a: string[], b: string[]): DiffOp[] | null {
+  if (a.length * b.length > 4_000_000) return null;
+  const dp: Uint32Array[] = Array.from({ length: a.length + 1 }, () =>
+    new Uint32Array(b.length + 1)
+  );
+  for (let i = a.length - 1; i >= 0; i--) {
+    for (let j = b.length - 1; j >= 0; j--) {
+      dp[i][j] =
+        a[i] === b[j]
+          ? dp[i + 1][j + 1] + 1
+          : Math.max(dp[i + 1][j], dp[i][j + 1]);
+    }
+  }
+  const ops: DiffOp[] = [];
+  let i = 0;
+  let j = 0;
+  while (i < a.length && j < b.length) {
+    if (a[i] === b[j]) {
+      ops.push({ type: 'same', line: a[i] });
+      i++;
+      j++;
+    } else if (dp[i + 1][j] >= dp[i][j + 1]) {
+      ops.push({ type: 'del', line: a[i] });
+      i++;
+    } else {
+      ops.push({ type: 'add', line: b[j] });
+      j++;
+    }
+  }
+  while (i < a.length) ops.push({ type: 'del', line: a[i++] });
+  while (j < b.length) ops.push({ type: 'add', line: b[j++] });
+  return ops;
+}
+
+function countOccurrences(haystack: string, needle: string): number {
+  if (!needle) return 0;
+  let count = 0;
+  let idx = haystack.indexOf(needle);
+  while (idx !== -1) {
+    count++;
+    idx = haystack.indexOf(needle, idx + 1);
+  }
+  return count;
+}
+
+/**
+ * Convierte una reescritura completa rechazada por cambio chico en edits
+ * search/replace equivalentes, con contexto único por edit. El resultado
+ * de aplicar los edits en orden sobre `original` es idéntico a `proposed`
+ * (verificado aquí antes de devolver ok). Si el contexto no desambigua sin
+ * abarcar casi todo el archivo, o el diff no es convertible limpio,
+ * devuelve ok=false con el motivo exacto para el reintento del agente.
+ */
+export function convertRewriteToEdits(
+  original: string,
+  proposed: string
+): RewriteConversionResult {
+  const changedRatio = changedLineRatio(original, proposed);
+  const fail = (reason: string): RewriteConversionResult => ({
+    ok: false,
+    edits: [],
+    changedRatio,
+    reason,
+  });
+  if (original === proposed) return { ok: true, edits: [], changedRatio };
+  if (/\r\n/.test(original) !== /\r\n/.test(proposed)) {
+    return fail(
+      'los saltos de línea cambian (CRLF/LF) entre el archivo actual y el propuesto; la conversión a edits no sería idéntica'
+    );
+  }
+  const a = splitLines(original);
+  const b = splitLines(proposed);
+  const ops = diffLines(a, b);
+  if (!ops) {
+    return fail('el archivo es demasiado grande para convertir la reescritura a edits de forma segura');
+  }
+  // Agrupa ops en hunks: cambios separados por líneas iguales.
+  interface Hunk {
+    /** Índice en `a` donde empieza el bloque cambiado. */
+    aStart: number;
+    removed: string[];
+    added: string[];
+  }
+  const hunks: Hunk[] = [];
+  let aIdx = 0;
+  let current: Hunk | null = null;
+  for (const op of ops) {
+    if (op.type === 'same') {
+      if (current) {
+        hunks.push(current);
+        current = null;
+      }
+      aIdx++;
+    } else {
+      if (!current) current = { aStart: aIdx, removed: [], added: [] };
+      if (op.type === 'del') {
+        current.removed.push(op.line);
+        aIdx++;
+      } else {
+        current.added.push(op.line);
+      }
+    }
+  }
+  if (current) hunks.push(current);
+  if (hunks.length === 0) return { ok: true, edits: [], changedRatio };
+  if (hunks.length > REWRITE_CONVERSION_MAX_EDITS) {
+    return fail(
+      `la reescritura toca ${hunks.length} bloques separados (máximo ${REWRITE_CONVERSION_MAX_EDITS} edits convertibles); no es un cambio puntual`
+    );
+  }
+
+  // Aplica hunk a hunk sobre el texto intermedio, expandiendo el contexto
+  // (líneas iguales vecinas) hasta que el search sea único. Si el search
+  // tuviera que abarcar casi todo el archivo, es ambiguo: no se convierte.
+  const maxSearchLines = Math.max(40, Math.ceil(a.length * 0.6));
+  let intermediate = original;
+  // Desplazamiento de líneas acumulado por hunks ya aplicados.
+  let lineShift = 0;
+  const edits: ConvertedEdit[] = [];
+  for (const hunk of hunks) {
+    const start = hunk.aStart + lineShift;
+    let context = 1;
+    let applied = false;
+    while (!applied) {
+      const from = Math.max(0, start - context);
+      const to = Math.min(
+        splitLines(intermediate).length,
+        start + hunk.removed.length + context
+      );
+      const currentLines = splitLines(intermediate);
+      const searchLines = currentLines.slice(from, to);
+      if (searchLines.length > maxSearchLines) {
+        return fail(
+          `el bloque cambiado en la línea ${hunk.aStart + 1} es ambiguo: desambiguarlo exigiría un search de ${searchLines.length} líneas sobre ${a.length}; no se convierte en silencio`
+        );
+      }
+      const search = searchLines.join('\n');
+      const occurrences = countOccurrences(intermediate, search);
+      if (occurrences === 1) {
+        const before = currentLines.slice(from, start);
+        const after = currentLines.slice(
+          start + hunk.removed.length,
+          to
+        );
+        const replace = [...before, ...hunk.added, ...after].join('\n');
+        edits.push({ search, replace });
+        intermediate = intermediate.replace(search, replace);
+        applied = true;
+      } else if (occurrences === 0) {
+        return fail(
+          `el bloque cambiado en la línea ${hunk.aStart + 1} ya no coincide con el archivo actual (¿cambió entre la lectura y la escritura?); no se convierte`
+        );
+      } else {
+        // Ambiguo con este contexto: expande. Si ya abarca todo el
+        // archivo y sigue ambiguo, el tope de arriba lo corta.
+        if (from === 0 && to === currentLines.length) {
+          return fail(
+            `el bloque cambiado en la línea ${hunk.aStart + 1} es ambiguo incluso con todo el archivo como contexto; no se convierte en silencio`
+          );
+        }
+        context = context * 2 + 1;
+      }
+    }
+    lineShift += hunk.added.length - hunk.removed.length;
+  }
+  if (intermediate !== proposed) {
+    return fail(
+      'la conversión a edits no reproduce exactamente el contenido propuesto; no se aplica'
+    );
+  }
+  return { ok: true, edits, changedRatio };
+}
+
+export interface RewriteRetryDecision {
+  shouldRetry: boolean;
+  candidate?: { providerName: string; modelId: string };
+  reason?: string;
+}
+
+/**
+ * Si la conversión no es segura, el agente recibe el motivo exacto y
+ * reintenta UNA vez (con otro modelo si hay candidato, como placeholder;
+ * si no, con el mismo, porque el fallo fue de formato, no del modelo).
+ * Solo bloquea por evidencia si el reintento también falla.
+ */
+export function decideRewriteConversionRetry(input: {
+  failures: Array<{ path: string; reason: string }>;
+  alreadyRetried: boolean;
+  currentProvider?: string;
+  currentModel?: string;
+  fallbackCandidates?: Array<{ providerName: string; modelId: string }>;
+  cancelled?: boolean;
+}): RewriteRetryDecision {
+  if (input.cancelled) return { shouldRetry: false, reason: 'corrida cancelada' };
+  if (input.failures.length === 0) {
+    return { shouldRetry: false, reason: 'sin fallos de conversión' };
+  }
+  if (input.alreadyRetried) {
+    return {
+      shouldRetry: false,
+      reason: 'ya se reintentó una vez con el motivo exacto; la conversión sigue sin ser segura',
+    };
+  }
+  const candidate =
+    (input.fallbackCandidates || []).find(
+      (c) =>
+        c.providerName !== input.currentProvider ||
+        c.modelId !== input.currentModel
+    ) ||
+    (input.currentProvider && input.currentModel
+      ? { providerName: input.currentProvider, modelId: input.currentModel }
+      : undefined);
+  if (!candidate) {
+    return {
+      shouldRetry: false,
+      reason: 'no hay modelo candidato para reintentar',
+    };
+  }
+  return {
+    shouldRetry: true,
+    candidate,
+    reason:
+      `conversión a edits no segura en ${input.failures.map((f) => f.path).join(', ')}: ` +
+      `reintento único con ${candidate.providerName}/${candidate.modelId} recibiendo el motivo exacto.`,
+  };
+}

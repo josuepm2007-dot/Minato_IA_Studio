@@ -87,8 +87,12 @@ export function createLoadInlineLivePreview(deps: LoadInlineLivePreviewDeps) {
                 startData.backend?.error ||
                 startData.error ||
                 'El backend del proyecto no arrancó.';
+              // Fase 14.4: el servidor ya devuelve la causa útil con
+              // archivo:línea y la acción según la causa (módulo faltante,
+              // __dirname en ESM, puerto en uso…). No se añade una
+              // sugerencia genérica de instalar dependencias.
               setInlinePreviewError(
-                `Backend no disponible para la vista previa: ${exact} Acción sugerida: instala las dependencias del proyecto (botón «Instalar dependencias» en Live Studio) y recarga la vista previa.`
+                `Backend no disponible para la vista previa: ${exact}`
               );
             }
           }

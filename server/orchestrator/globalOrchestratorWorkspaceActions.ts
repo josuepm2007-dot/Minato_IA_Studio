@@ -19,6 +19,7 @@ import { checkFileOwnership, recordOwnershipBlock } from './sharedRunPlan.ts';
 import {
   assessFullRewrite,
   checkLayerRestrictionWrite,
+  convertRewriteToEdits,
   detectLayerRestriction,
   extractRewriteJustification,
   findUnknownSymbols,
@@ -52,6 +53,8 @@ export abstract class GlobalOrchestratorWorkspaceActionsLayer extends GlobalOrch
     touched: string[];
     logs: AgentToolExecutionLog[];
     incompleteFiles: Array<{ path: string; report: FileCompletenessReport; content: string }>;
+    /** Fase 14.4: reescrituras rechazadas cuya conversión a edits no fue segura. */
+    rewriteConversionFailures: Array<{ path: string; reason: string }>;
   } {
     const touched: string[] = [];
     const logs: AgentToolExecutionLog[] = [];
@@ -60,6 +63,7 @@ export abstract class GlobalOrchestratorWorkspaceActionsLayer extends GlobalOrch
       report: FileCompletenessReport;
       content: string;
     }> = [];
+    const rewriteConversionFailures: Array<{ path: string; reason: string }> = [];
     const permCheck = validateAgentActionPermission(agent, 'write_workspace');
     const canWrite =
       allowWorkspaceWrite &&
@@ -75,7 +79,7 @@ export abstract class GlobalOrchestratorWorkspaceActionsLayer extends GlobalOrch
       outputText,
       canWrite && !incrementalOpts?.incrementalMode
     );
-    if (!actions) return { touched, logs, incompleteFiles };
+    if (!actions) return { touched, logs, incompleteFiles, rewriteConversionFailures };
 
     if (actions.memory && agent.allowedTools.includes('memory_rw')) {
       this.studioStore.addMemory({
@@ -111,10 +115,10 @@ export abstract class GlobalOrchestratorWorkspaceActionsLayer extends GlobalOrch
         summary:
           'Escritura directa deshabilitada para esta ejecución/agente; los cambios quedaron solo como propuesta.',
       });
-      return { touched, logs, incompleteFiles };
+      return { touched, logs, incompleteFiles, rewriteConversionFailures };
     }
 
-    if (!projectPath) return { touched, logs, incompleteFiles };
+    if (!projectPath) return { touched, logs, incompleteFiles, rewriteConversionFailures };
 
     for (const folder of actions.folders) {
       try {
@@ -337,6 +341,7 @@ export abstract class GlobalOrchestratorWorkspaceActionsLayer extends GlobalOrch
 
         let resolvedFileContent = fileItem.content;
         let usedPatchMode = false;
+        let convertedEdits: Array<{ search: string; replace: string }> | undefined;
         if (
           fileItem.action !== 'delete' &&
           ((fileItem.edits && fileItem.edits.length > 0) || Boolean(fileItem.diff))
@@ -419,17 +424,67 @@ export abstract class GlobalOrchestratorWorkspaceActionsLayer extends GlobalOrch
             justification: extractRewriteJustification(outputText),
           });
           if (!rewriteDecision.allowed) {
-            logs.push({
-              id: `tool-${crypto.randomUUID().slice(0, 8)}`,
-              timestamp: new Date().toISOString(),
-              agentId: agent.id,
-              agentName: agent.name,
-              tool: 'minimal_scope_rewrite_guard',
-              target: fileItem.path,
-              status: 'blocked',
-              summary: rewriteDecision.reason || `Reescritura completa rechazada para "${normItemPath}".`,
-            });
-            continue;
+            // Fase 14.4: la guarda convierte, no mata. La reescritura
+            // rechazada por cambio chico se convierte en edits puntuales
+            // equivalentes y sigue por el mismo camino seguro (propiedad,
+            // alcance y símbolos se verifican sobre el resultado; la
+            // escritura usa respaldo automático y es atómica). Solo si la
+            // conversión no es segura se bloquea y el agente reintenta una
+            // vez con el motivo exacto (globalOrchestratorRunStream).
+            const conversion = convertRewriteToEdits(
+              originalForGuards,
+              resolvedFileContent
+            );
+            let convertedOk = false;
+            if (conversion.ok && conversion.edits.length > 0) {
+              try {
+                const appliedConverted = applyIncrementalEditsToText(
+                  originalForGuards,
+                  conversion.edits
+                );
+                convertedOk = appliedConverted === resolvedFileContent;
+              } catch {
+                convertedOk = false;
+              }
+            }
+            if (convertedOk) {
+              convertedEdits = conversion.edits;
+              usedPatchMode = true;
+              logs.push({
+                id: `tool-${crypto.randomUUID().slice(0, 8)}`,
+                timestamp: new Date().toISOString(),
+                agentId: agent.id,
+                agentName: agent.name,
+                tool: 'minimal_scope_rewrite_converted',
+                target: fileItem.path,
+                status: 'ok',
+                summary:
+                  `Reescritura completa de "${normItemPath}" convertida automáticamente a ` +
+                  `${conversion.edits.length} edit(s) puntual(es) (Fase 14.4): el cambio era solo ` +
+                  `${Math.round(rewriteDecision.changedRatio * 100)}% de líneas y el resultado es ` +
+                  `idéntico al contenido propuesto. Se aplica como parche incremental con respaldo automático.`,
+              });
+            } else {
+              const failureReason =
+                `${rewriteDecision.reason || `Reescritura completa rechazada para "${normItemPath}".`} ` +
+                `Conversión automática a edits no segura: ${conversion.reason || 'los edits convertidos no reproducen el contenido propuesto'}. ` +
+                `No se escribió nada en "${normItemPath}".`;
+              rewriteConversionFailures.push({
+                path: normItemPath,
+                reason: failureReason,
+              });
+              logs.push({
+                id: `tool-${crypto.randomUUID().slice(0, 8)}`,
+                timestamp: new Date().toISOString(),
+                agentId: agent.id,
+                agentName: agent.name,
+                tool: 'minimal_scope_rewrite_guard',
+                target: fileItem.path,
+                status: 'blocked',
+                summary: failureReason,
+              });
+              continue;
+            }
           }
           if (rewriteDecision.registeredRewrite && rewriteDecision.reason) {
             logs.push({
@@ -653,8 +708,8 @@ export abstract class GlobalOrchestratorWorkspaceActionsLayer extends GlobalOrch
                 : undefined,
             expectedBaseSha256: expectedBaseSha,
             baseContent: baseContentForMerge ?? undefined,
-            edits: fileItem.edits,
-            diff: fileItem.diff,
+            edits: convertedEdits ?? fileItem.edits,
+            diff: convertedEdits ? undefined : fileItem.diff,
             authorityRootPath: projectPath,
             coordinateProposals: true,
           });
@@ -964,7 +1019,7 @@ export abstract class GlobalOrchestratorWorkspaceActionsLayer extends GlobalOrch
       }
     }
 
-    return { touched, logs, incompleteFiles };
+    return { touched, logs, incompleteFiles, rewriteConversionFailures };
   }
 
   protected async withFileWriteLock<T>(
@@ -1015,6 +1070,7 @@ export abstract class GlobalOrchestratorWorkspaceActionsLayer extends GlobalOrch
     touched: string[];
     logs: AgentToolExecutionLog[];
     incompleteFiles: Array<{ path: string; report: FileCompletenessReport; content: string }>;
+    rewriteConversionFailures: Array<{ path: string; reason: string }>;
   }> {
     const permCheck = validateAgentActionPermission(agent, 'write_workspace');
     const canWrite =
