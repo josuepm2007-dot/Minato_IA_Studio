@@ -550,3 +550,21 @@ Respaldos verificables en `~/workspace/backups/minato-ia-stude/`
 (`2026-12-28-fase11-pre/` y `2026-12-28-fase11/`). Versión sigue 5.2.0.
 Ejecutada en local el 2026-12-28 y publicada en GitHub el 2026-12-28 con
 la aprobación explícita de Josué.
+## Fase 12 · Dashboard — módulo 1 de 17 (local, sin publicar, 2026-12-28)
+
+Josué eligió arreglar los 17 módulos uno por uno en orden del menú
+(Dashboard, Live Studio, Chat Global, Chat IA, Agentes IA, Proveedores,
+Modelos, Multimedia, Documentos, Repositorios, Centro de tareas, System
+Intelligence, Engineering Core, Autonomous Control, Proyectos, Historial,
+Configuración), una fase por módulo en local con publicación aparte.
+
+Dashboard dejó de fingir tiempo real: refresca uso/Engineering/cuota al
+volver a la pestaña con hora visible y errores por fuente, KPI clicables
+con definición y ventana, tareas activas alineadas con Centro de tareas,
+aritmética de éxito de runs consistente, equipo solo habilitado, textos
+sin cifras de marketing falsas y confirmación al permitir modelos de pago.
+Definiciones puras en `src/components/dashboard/dashboardMetrics.ts`,
+pruebas en `tests/fase12Dashboard.test.ts`. Queda fuera, por alcance: abrir
+la corrida concreta desde «Últimas ejecuciones» (no hay cableado de
+selección de sesión en App/Chat Global; se atiende en Chat Global) y el
+punto ciego de tareas autónomas (Centro de tareas/Autonomous Control).

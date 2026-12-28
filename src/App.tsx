@@ -940,6 +940,7 @@ export function App() {
                 documents={documents}
                 repos={repos}
                 settings={studioSettings}
+                isActive={activeTab === 'dashboard'}
                 onNavigate={(tab) => setActiveTab(tab)}
                 onToggleFreeMode={(freeOnly) =>
                   handleUpdateStudioSettings({ freeModeOnly: freeOnly })

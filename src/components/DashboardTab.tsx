@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import {
   Activity,
   ArrowRight,
@@ -34,6 +34,13 @@ import type {
 } from '../types';
 import { MINATO_VERSION_TAG } from '../../shared/version';
 import { apiFetch, readJsonResponse } from '../utils/http';
+import {
+  DASHBOARD_WINDOWS,
+  countActiveTasks,
+  requiresPaidModeConfirmation,
+  selectDashboardTeam,
+  summarizeRunSuccess,
+} from './dashboard/dashboardMetrics';
 
 interface DashboardTabProps {
   activeProjectPath: string;
@@ -46,6 +53,8 @@ interface DashboardTabProps {
   documents: StoredDocumentItem[];
   repos: RepoSource[];
   settings: StudioSettings;
+  /** Fase 12: true cuando Dashboard es la pestaña visible (refresco al volver). */
+  isActive?: boolean;
   onNavigate: (tab: TabId) => void;
   onToggleFreeMode: (freeOnly: boolean) => Promise<void>;
   onOpenMemoryManager: () => void;
@@ -62,6 +71,7 @@ export function DashboardTab({
   documents,
   repos,
   settings,
+  isActive = true,
   onNavigate,
   onToggleFreeMode,
   onOpenMemoryManager,
@@ -71,45 +81,76 @@ export function DashboardTab({
     useState<EngineeringDashboardOverview | null>(null);
   const [communityQuota, setCommunityQuota] =
     useState<CommunityQuotaSnapshot | null>(null);
+  const [sourceErrors, setSourceErrors] = useState<{
+    usage?: string;
+    engineering?: string;
+    quota?: string;
+  }>({});
+  const [lastUpdatedAt, setLastUpdatedAt] = useState<Date | null>(null);
+  const [refreshing, setRefreshing] = useState(false);
 
-  useEffect(() => {
-    let active = true;
-    apiFetch('/api/studio/usage')
-      .then(async (res) => {
-        if (!res.ok) return;
-        const data = await readJsonResponse<UsageSummarySnapshot>(res, '');
-        if (active) setUsage(data);
-      })
-      .catch(() => {});
-    apiFetch('/api/engineering/overview')
-      .then(async (res) => {
-        if (!res.ok) return;
-        const data = await readJsonResponse<{
-          overview?: EngineeringDashboardOverview;
-        }>(res, '');
-        if (active && data.overview) setEngOverview(data.overview);
-      })
-      .catch(() => {});
-    apiFetch('/api/studio/community-quota')
-      .then(async (res) => {
-        if (!res.ok) return;
-        const data = await readJsonResponse<{
-          communityQuota?: CommunityQuotaSnapshot;
-        }>(res, '');
-        if (active && data.communityQuota) {
-          setCommunityQuota(data.communityQuota);
-        }
-      })
-      .catch(() => {});
-    return () => {
-      active = false;
+  // Fase 12: refresco al entrar/volver a la pestaña (antes: una sola vez al
+  // montar, con la pestaña oculta mostrando cifras viejas como «tiempo real»).
+  // Un fallo por fuente se muestra en su sección, no desaparece en silencio.
+  const refreshDashboard = useCallback(async () => {
+    setRefreshing(true);
+    const errors: typeof sourceErrors = {};
+    const load = async <T,>(
+      url: string,
+      pick: (data: T) => void,
+      failKey: keyof typeof sourceErrors,
+      failLabel: string
+    ) => {
+      try {
+        const res = await apiFetch(url);
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const data = await readJsonResponse<T>(res, '');
+        pick(data);
+      } catch {
+        errors[failKey] =
+          `No se pudo cargar ${failLabel}. Revisa que el servidor responda y pulsa Actualizar.`;
+      }
     };
+    await Promise.all([
+      load<UsageSummarySnapshot>(
+        '/api/studio/usage',
+        (data) => setUsage(data),
+        'usage',
+        'el uso'
+      ),
+      load<{ overview?: EngineeringDashboardOverview }>(
+        '/api/engineering/overview',
+        (data) => {
+          if (data.overview) setEngOverview(data.overview);
+        },
+        'engineering',
+        'Engineering Core'
+      ),
+      load<{ communityQuota?: CommunityQuotaSnapshot }>(
+        '/api/studio/community-quota',
+        (data) => {
+          if (data.communityQuota) setCommunityQuota(data.communityQuota);
+        },
+        'quota',
+        'la cuota comunitaria'
+      ),
+    ]);
+    setSourceErrors(errors);
+    setLastUpdatedAt(new Date());
+    setRefreshing(false);
   }, []);
 
+  useEffect(() => {
+    if (isActive) void refreshDashboard();
+  }, [isActive, refreshDashboard]);
+
   const enabledAgents = agents.filter((a) => a.enabled);
-  const runningTasks = tasks.filter(
-    (t) => t.status === 'running' || t.status === 'queued'
-  );
+  // Misma definición que Centro de tareas: incluye pending y planned.
+  const activeTaskCount = countActiveTasks(tasks);
+  const teamAgents = selectDashboardTeam(agents, 6);
+  const runSuccess = engOverview
+    ? summarizeRunSuccess(engOverview.runs)
+    : null;
   const recentRuns = globalSessions
     .flatMap((s) => s.runs.map((r) => ({ ...r, sessionTitle: s.title })))
     .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
@@ -121,6 +162,8 @@ export function DashboardTab({
 
   const kpiCards: Array<{
     label: string;
+    detail: string;
+    tab: TabId;
     value: number;
     suffix?: string;
     icon: React.ComponentType<{ size?: number; className?: string }>;
@@ -129,7 +172,9 @@ export function DashboardTab({
     accentBar: string;
   }> = [
     {
-      label: 'Proveedores activos',
+      label: 'Proveedores utilizables',
+      detail: 'Configuración válida; no prueba conexión ni cuota',
+      tab: 'providers',
       value: availableProviders.length,
       suffix: `/ ${providers.length}`,
       icon: Plug,
@@ -138,7 +183,9 @@ export function DashboardTab({
       accentBar: 'from-[#00BFFF] to-[#3B82F6]',
     },
     {
-      label: 'Agentes listos',
+      label: 'Agentes habilitados',
+      detail: 'Perfil activo; no garantiza proveedor ni cuota',
+      tab: 'agents',
       value: enabledAgents.length,
       suffix: `/ ${agents.length}`,
       icon: Bot,
@@ -147,15 +194,19 @@ export function DashboardTab({
       accentBar: 'from-[#8B5CF6] to-[#EC4899]',
     },
     {
-      label: 'Tareas en curso',
-      value: runningTasks.length,
+      label: 'Tareas activas',
+      detail: 'En curso, en cola, pendientes y planificadas',
+      tab: 'tasks',
+      value: activeTaskCount,
       icon: Activity,
       iconBg: 'bg-[#22C55E]/12 ring-[#22C55E]/25',
       iconColor: 'text-[#22C55E]',
       accentBar: 'from-[#22C55E] to-[#00BFFF]',
     },
     {
-      label: 'Documentos',
+      label: 'Documentos retenidos',
+      detail: `Biblioteca local, máx. ${DASHBOARD_WINDOWS.documentsRetainedMax}`,
+      tab: 'documents',
       value: documents.length,
       icon: FileText,
       iconBg: 'bg-[#3B82F6]/14 ring-[#3B82F6]/28',
@@ -163,7 +214,9 @@ export function DashboardTab({
       accentBar: 'from-[#3B82F6] to-[#8B5CF6]',
     },
     {
-      label: 'Multimedia',
+      label: 'Multimedia retenida',
+      detail: `Galería local, máx. ${DASHBOARD_WINDOWS.mediaRetainedMax}`,
+      tab: 'media',
       value: mediaAssets.length,
       icon: ImageIcon,
       iconBg: 'bg-[#EC4899]/12 ring-[#EC4899]/25',
@@ -171,7 +224,9 @@ export function DashboardTab({
       accentBar: 'from-[#EC4899] to-[#A78BFA]',
     },
     {
-      label: 'Repositorios',
+      label: 'Repositorios retenidos',
+      detail: `Registro local, máx. ${DASHBOARD_WINDOWS.reposRetainedMax}`,
+      tab: 'repos',
       value: repos.length,
       icon: FolderTree,
       iconBg: 'bg-[#F59E0B]/12 ring-[#F59E0B]/25',
@@ -192,7 +247,7 @@ export function DashboardTab({
     {
       tab: 'global-chat',
       title: 'Chat Global Multi-Agente',
-      subtitle: 'Ejecuta 4, 8 o más IAs en paralelo con síntesis central y DAG.',
+      subtitle: 'Equipo según la tarea: 1–5 agentes en lo normal, más solo si lo pides.',
       icon: Network,
       tileBg: 'from-[#00BFFF]/22 to-[#3B82F6]/14 ring-[#00BFFF]/30',
       iconColor: 'text-[#00BFFF]',
@@ -237,7 +292,9 @@ export function DashboardTab({
     {
       tab: 'engineering',
       title: 'Engineering Core',
-      subtitle: '15 workflows, 24 categorías de skills, evals y 10 quality gates.',
+      subtitle: engOverview
+        ? `${engOverview.workflows.catalogCount} workflows · skills ${engOverview.skills.active}/${engOverview.skills.total} activas · quality gates y evals.`
+        : 'Workflows, skills, evals y quality gates.',
       icon: ShieldCheck,
       tileBg: 'from-[#22C55E]/20 to-[#00BFFF]/12 ring-[#22C55E]/30',
       iconColor: 'text-[#4ADE80]',
@@ -304,7 +361,7 @@ export function DashboardTab({
                   MINATO Beta
                 </h1>
                 <p className="mt-1.5 max-w-2xl text-[13.5px] leading-relaxed text-[#CBD5E1]">
-                  Estudio de ingeniería multi-agente con persistencia híbrida, continuidad Chat Global ↔ Live Studio, recuperación inteligente y diagnóstico unificado en tiempo real.
+                  Estudio de ingeniería multi-agente con persistencia híbrida, continuidad Chat Global ↔ Live Studio, recuperación inteligente y diagnóstico que se refresca al entrar a esta pestaña.
                 </p>
               </div>
 
@@ -313,6 +370,16 @@ export function DashboardTab({
                   {communityQuota.guidance}
                 </p>
               )}
+              {sourceErrors.quota && (
+                <p className="max-w-2xl text-[12px] text-[#FCA5A5]">
+                  {sourceErrors.quota}
+                </p>
+              )}
+              <p className="text-[11px] text-[#64759B]">
+                {lastUpdatedAt
+                  ? `Actualizado a las ${lastUpdatedAt.toLocaleTimeString('es-ES')}`
+                  : 'Cargando datos del panel…'}
+              </p>
             </div>
 
             <div className="flex shrink-0 flex-wrap items-center gap-2.5 lg:max-w-[340px] lg:justify-end">
@@ -341,7 +408,29 @@ export function DashboardTab({
               </button>
               <button
                 type="button"
-                onClick={() => onToggleFreeMode(!settings.freeModeOnly)}
+                onClick={() => void refreshDashboard()}
+                disabled={refreshing}
+                className="btn-base px-3.5 py-2 text-[12.5px] text-[#7DD3FC] disabled:opacity-60"
+              >
+                {refreshing ? 'Actualizando…' : 'Actualizar'}
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  const nextFreeOnly = !settings.freeModeOnly;
+                  if (
+                    requiresPaidModeConfirmation(
+                      settings.freeModeOnly,
+                      nextFreeOnly
+                    ) &&
+                    !window.confirm(
+                      'Vas a permitir modelos de pago. Las llamadas podrán consumir saldo de tus proveedores de pago. ¿Continuar?'
+                    )
+                  ) {
+                    return;
+                  }
+                  void onToggleFreeMode(nextFreeOnly);
+                }}
                 className="btn-base px-3.5 py-2 text-[12.5px] text-[#98A8CA]"
               >
                 {settings.freeModeOnly
@@ -357,7 +446,13 @@ export function DashboardTab({
           {kpiCards.map((card) => {
             const Icon = card.icon;
             return (
-              <div key={card.label} className="tahoe-kpi rounded-2xl p-4">
+              <button
+                key={card.label}
+                type="button"
+                onClick={() => onNavigate(card.tab)}
+                title={`Abrir ${card.label}`}
+                className="tahoe-kpi rounded-2xl p-4 text-left transition-colors hover:border-[#00BFFF]/38"
+              >
                 <div
                   className={`pointer-events-none absolute inset-x-0 top-0 h-[2px] bg-gradient-to-r opacity-75 ${card.accentBar}`}
                 />
@@ -379,13 +474,16 @@ export function DashboardTab({
                     </span>
                   )}
                 </div>
-              </div>
+                <div className="mt-1.5 text-[10.5px] leading-snug text-[#64759B]">
+                  {card.detail}
+                </div>
+              </button>
             );
           })}
         </section>
 
         {/* Live Telemetry Strip */}
-        {usage && (
+        {(usage || sourceErrors.usage) && (
           <section className="glass-card rounded-2xl p-4 sm:p-5">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div className="flex items-center gap-2.5">
@@ -394,13 +492,14 @@ export function DashboardTab({
                 </div>
                 <div>
                   <h2 className="text-[13.5px] font-semibold text-[#F1F5FF]">
-                    Observabilidad en Tiempo Real
+                    Uso reciente
                   </h2>
                   <p className="text-[11px] text-[#64759B]">
-                    Consumo consolidado y tasa de éxito actual
+                    Últimas {DASHBOARD_WINDOWS.usageCalls} llamadas registradas; coste estimado, no factura ni cuota restante
                   </p>
                 </div>
               </div>
+              {usage && (
               <div className="flex flex-wrap items-center gap-2 font-mono text-[11.5px] tabular-nums">
                 <span className="tahoe-chip border border-[var(--border-hairline)] bg-[rgba(8,12,26,0.72)] text-[#E2E8F0]">
                   Tokens {new Intl.NumberFormat('es-ES').format(usage.totals.totalTokens)}
@@ -418,15 +517,19 @@ export function DashboardTab({
                     : '—'}
                 </span>
               </div>
+              )}
             </div>
+            {sourceErrors.usage && (
+              <p className="mt-3 text-[12px] text-[#FCA5A5]">{sourceErrors.usage}</p>
+            )}
 
-            {usage.byProvider.some((p) => p.requests > 0) && (
+            {usage && usage.byProvider.some((p) => p.requests > 0) && (
               <div className="mt-4 overflow-x-auto">
                 <svg
                   viewBox="0 0 640 42"
                   className="h-auto w-full min-w-[420px]"
                   role="img"
-                  aria-label="Resumen de disponibilidad por proveedor"
+                  aria-label="Tasa de éxito histórica por proveedor en la ventana de uso"
                 >
                   {usage.byProvider
                     .filter((p) => p.requests > 0)
@@ -459,7 +562,7 @@ export function DashboardTab({
         )}
 
         {/* Engineering Core Health Matrix */}
-        {engOverview && (
+        {(engOverview || sourceErrors.engineering) && (
           <section className="glass-card rounded-2xl p-4 sm:p-5">
             <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-2.5">
@@ -485,16 +588,20 @@ export function DashboardTab({
               </button>
             </div>
 
+            {sourceErrors.engineering && (
+              <p className="mb-3 text-[12px] text-[#FCA5A5]">
+                {sourceErrors.engineering}
+              </p>
+            )}
+            {engOverview && runSuccess && (
             <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
               <div className="rounded-xl border border-[var(--border-hairline)] bg-[rgba(8,12,26,0.68)] p-3">
                 <div className="text-[11px] text-[#98A8CA]">Éxito de Runs</div>
                 <div className="font-mono tabular-nums mt-1.5 text-[14px] font-semibold text-[#F1F5FF]">
-                  {engOverview.runs.successRatePct !== null
-                    ? `${engOverview.runs.successRatePct}%`
-                    : 'Sin datos'}
+                  {runSuccess.pct !== null ? `${runSuccess.pct}%` : 'Sin datos'}
                 </div>
                 <div className="mt-0.5 text-[10.5px] text-[#64759B]">
-                  {engOverview.runs.completedRuns}/{engOverview.runs.totalRuns} ok
+                  {runSuccess.label}
                 </div>
               </div>
               <div className="rounded-xl border border-[var(--border-hairline)] bg-[rgba(8,12,26,0.68)] p-3">
@@ -552,7 +659,8 @@ export function DashboardTab({
               </div>
             </div>
 
-            {(engOverview.latestQualityGate || engOverview.latestWorkflowRun) && (
+            )}
+            {engOverview && (engOverview.latestQualityGate || engOverview.latestWorkflowRun) && (
               <div className="mt-3 grid grid-cols-1 gap-2.5 text-[11px] sm:grid-cols-2">
                 {engOverview.latestQualityGate && (
                   <div className="rounded-xl border border-[var(--border-hairline)] bg-[rgba(8,12,26,0.58)] px-3.5 py-2 font-mono text-[#CBD5E1]">
@@ -578,6 +686,7 @@ export function DashboardTab({
               </div>
             )}
 
+            {engOverview && (
             <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-[11px] text-[#64759B]">
               <span>
                 Dominios: Arq {engOverview.agents.byDomain.architecture} · Dev{' '}
@@ -588,6 +697,7 @@ export function DashboardTab({
               </span>
               <span>{engOverview.usage.costNotice}</span>
             </div>
+            )}
           </section>
         )}
 
@@ -665,7 +775,12 @@ export function DashboardTab({
               </button>
             </div>
             <div className="space-y-2">
-              {agents.slice(0, 6).map((ag) => (
+              {teamAgents.length === 0 && (
+                <div className="rounded-xl border border-dashed border-[rgba(167,139,250,0.22)] bg-[rgba(8,12,26,0.42)] p-4 text-center text-[12px] text-[#98A8CA]">
+                  No hay agentes habilitados. Activa alguno en Agentes IA.
+                </div>
+              )}
+              {teamAgents.map((ag) => (
                 <div
                   key={ag.id}
                   className="flex items-center justify-between gap-3 rounded-xl border border-[var(--border-hairline)] bg-[rgba(8,12,26,0.58)] px-3.5 py-2.5 text-[12px]"
