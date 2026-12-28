@@ -74,11 +74,12 @@ export interface DashboardSnapshot {
     };
   };
   budgetSnapshot?: {
-    mode: 'ECONOMY' | 'BALANCED' | 'QUALITY' | 'CUSTOM';
+    mode: 'ECONOMY' | 'BALANCED' | 'QUALITY' | 'CUSTOM' | 'UNLIMITED';
     limits: {
       maxAgentTokens: number;
       maxExecutionTokens: number;
       maxProjectTokens: number;
+      unlimitedTokens?: boolean;
     };
     totals: {
       confirmedTokens: number;

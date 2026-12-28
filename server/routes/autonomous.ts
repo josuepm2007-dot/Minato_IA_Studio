@@ -1156,7 +1156,7 @@ export function createAutonomousRouter(hub: AutonomousControlHub): Router {
   });
 
   const budgetConfigSchema = z.object({
-    mode: z.enum(['ECONOMY', 'BALANCED', 'QUALITY', 'CUSTOM']),
+    mode: z.enum(['ECONOMY', 'BALANCED', 'QUALITY', 'CUSTOM', 'UNLIMITED']),
     projectId: z.string().max(160).optional(),
     customLimits: z
       .object({

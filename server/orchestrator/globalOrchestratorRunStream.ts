@@ -1413,6 +1413,7 @@ export abstract class GlobalOrchestratorRunStreamLayer extends GlobalOrchestrato
                 agentId: 'orchestrator',
                 agentName: 'Orquestador Central',
                 taskType: 'global_plan',
+                budgetMode: routingPlan.budgetMode,
                 requestId: `${runId}:plan`,
               },
             }
@@ -2455,6 +2456,7 @@ REGLA DE HONESTIDAD: NUNCA afirmes que "los archivos fueron creados" o "guardado
                       agentId: agent.id,
                       agentName: agent.name,
                       taskType: `global_${agent.role}`,
+                      budgetMode: routingPlan.budgetMode,
                       role: agent.role,
                       requestId: `${runId}:${agent.id}:r${roundNum}:${continuationPrefix.trim() ? 'cont' : compactMode ? 'cmp' : forceFallback ? 'fb' : 'init'}`,
                     },
@@ -2885,6 +2887,7 @@ REGLA DE HONESTIDAD: NUNCA afirmes que "los archivos fueron creados" o "guardado
                         agentId: agent.id,
                         agentName: agent.name,
                         taskType: 'anti_truncation_continuation',
+                        budgetMode: routingPlan.budgetMode,
                         role: agent.role,
                         requestId: `${runId}:${agent.id}:r${roundNum}:cont:${sha256Text(targetInc.path).slice(0, 8)}`,
                       },
@@ -3029,7 +3032,8 @@ REGLA DE HONESTIDAD: NUNCA afirmes que "los archivos fueron creados" o "guardado
             const budgetStatus = checkAgentBudgetExceeded(
               agent,
               execObj.usage?.totalTokens || 0,
-              execObj.durationMs
+              execObj.durationMs,
+              { unlimitedTokens: routingPlan.budgetMode === 'UNLIMITED' }
             );
             if (budgetStatus.exceeded && budgetStatus.reason) {
               execObj.toolLogs?.push({
@@ -4919,6 +4923,7 @@ REGLA DE HONESTIDAD: NUNCA afirmes que "los archivos fueron creados" o "guardado
                   agentId: ctx.agent.id,
                   agentName: ctx.agent.name,
                   taskType: 'post_validation_repair',
+                  budgetMode: routingPlan.budgetMode,
                 },
               });
               if (!repairBudgetCheck.allowed) {
@@ -5035,6 +5040,7 @@ REGLA DE HONESTIDAD: NUNCA afirmes que "los archivos fueron creados" o "guardado
                       agentId: ctx.agent.id,
                       agentName: ctx.agent.name,
                       taskType: 'post_validation_repair',
+                      budgetMode: routingPlan.budgetMode,
                       role: ctx.agent.role,
                       requestId: `${runId}:repair:${ctx.cycleNumber}`,
                     },
@@ -5509,6 +5515,7 @@ REGLA DE HONESTIDAD: NUNCA afirmes que "los archivos fueron creados" o "guardado
                   agentId: 'orchestrator',
                   agentName: 'Orquestador Central',
                   taskType: 'global_synthesis',
+                  budgetMode: routingPlan.budgetMode,
                   requestId: `${runId}:synth:p${passIdx}`,
                 },
               }

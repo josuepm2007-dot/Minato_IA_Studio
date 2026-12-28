@@ -17,9 +17,18 @@ import type { UnifiedPipelineState } from './pipelineSemantics.ts';
  * - Concurrency-safe TTL reservations without double counting
  * - Loop / repeated-call / no-progress / excessive-delegation prevention
  * - Hard safety ceilings that even QUALITY or CUSTOM modes cannot bypass
+ * - Fase 10: only the explicitly selected UNLIMITED mode bypasses token
+ *   ceilings; call, duration and loop guards still apply.
  */
 
-export type BudgetMode = 'ECONOMY' | 'BALANCED' | 'QUALITY' | 'CUSTOM';
+export type BudgetMode = 'ECONOMY' | 'BALANCED' | 'QUALITY' | 'CUSTOM' | 'UNLIMITED';
+
+/**
+ * Finite sentinel used only so numeric limit fields stay JSON-safe in
+ * UNLIMITED mode. Enforcement checks `unlimitedTokens`, never this value;
+ * the UI renders the mode as “Sin límite” instead of exposing the sentinel.
+ */
+export const UNLIMITED_TOKEN_LIMIT = Number.MAX_SAFE_INTEGER;
 
 export type BudgetScopeLevel =
   | 'agent'
@@ -102,12 +111,16 @@ export interface HierarchicalBudgetLimits {
   maxDelegationDepth: number;
   maxDelegationsPerExecution: number;
   zeroProgressTokenBurnLimit: number;
+  /** Fase 10: true only for the explicitly selected UNLIMITED preset. */
+  unlimitedTokens: boolean;
   preferFreeProviders: boolean;
   allowSecondaryAgents: boolean;
 }
 
 /**
- * Absolute non-negotiable safety ceilings. Neither QUALITY nor CUSTOM can exceed these.
+ * Safety ceilings for every mode except explicitly selected UNLIMITED tokens.
+ * Neither QUALITY nor CUSTOM can exceed these; UNLIMITED still respects the
+ * call, duration and anti-loop ceilings below.
  */
 export const BUDGET_HARD_SAFETY_CEILINGS: Readonly<HierarchicalBudgetLimits> = Object.freeze({
   maxAgentTokens: 200_000,
@@ -130,6 +143,7 @@ export const BUDGET_HARD_SAFETY_CEILINGS: Readonly<HierarchicalBudgetLimits> = O
   maxDelegationsPerExecution: 60,
   zeroProgressTokenBurnLimit: 80_000,
   preferFreeProviders: false,
+  unlimitedTokens: false,
   allowSecondaryAgents: true,
 });
 
@@ -155,6 +169,7 @@ export const BUDGET_MODE_PRESETS: Record<Exclude<BudgetMode, 'CUSTOM'>, Readonly
     maxDelegationsPerExecution: 6,
     zeroProgressTokenBurnLimit: 8_000,
     preferFreeProviders: true,
+    unlimitedTokens: false,
     allowSecondaryAgents: false,
   }),
   BALANCED: Object.freeze({
@@ -178,6 +193,7 @@ export const BUDGET_MODE_PRESETS: Record<Exclude<BudgetMode, 'CUSTOM'>, Readonly
     maxDelegationsPerExecution: 18,
     zeroProgressTokenBurnLimit: 20_000,
     preferFreeProviders: false,
+    unlimitedTokens: false,
     allowSecondaryAgents: true,
   }),
   QUALITY: Object.freeze({
@@ -200,6 +216,31 @@ export const BUDGET_MODE_PRESETS: Record<Exclude<BudgetMode, 'CUSTOM'>, Readonly
     maxDelegationDepth: 3,
     maxDelegationsPerExecution: 36,
     zeroProgressTokenBurnLimit: 40_000,
+    preferFreeProviders: false,
+    unlimitedTokens: false,
+    allowSecondaryAgents: true,
+  }),
+  UNLIMITED: Object.freeze({
+    maxAgentTokens: UNLIMITED_TOKEN_LIMIT,
+    maxAgentCalls: 80,
+    maxExecutionTokens: UNLIMITED_TOKEN_LIMIT,
+    maxExecutionCalls: 160,
+    maxTaskTokens: UNLIMITED_TOKEN_LIMIT,
+    maxTaskCalls: 250,
+    maxWorkflowTokens: UNLIMITED_TOKEN_LIMIT,
+    maxWorkflowCalls: 400,
+    maxSessionTokens: UNLIMITED_TOKEN_LIMIT,
+    maxSessionCalls: 800,
+    maxProjectTokens: UNLIMITED_TOKEN_LIMIT,
+    maxProjectCalls: 2_500,
+    maxDurationSec: 600,
+    maxRepeatedCalls: 5,
+    maxNoProgressSteps: 6,
+    maxRepairCyclesWithoutProgress: 4,
+    maxDelegationDepth: 5,
+    maxDelegationsPerExecution: 60,
+    zeroProgressTokenBurnLimit: UNLIMITED_TOKEN_LIMIT,
+    unlimitedTokens: true,
     preferFreeProviders: false,
     allowSecondaryAgents: true,
   }),
@@ -435,24 +476,38 @@ function clampLimit(val: unknown, fallback: number, ceiling: number, min = 1): n
   return Math.max(min, Math.min(ceiling, Math.round(val)));
 }
 
+function isTokenStopReason(reason?: string): boolean {
+  return Boolean(
+    reason &&
+      (/presupuesto de (agent|execution|task|workflow|session|project) agotado/i.test(reason) ||
+        /reserva de cierre m-004 alcanzada \([\d.]+ > [\d.]+ tokens/i.test(reason) ||
+        /consumo sin progreso excedido/i.test(reason))
+  );
+}
+
 function clampLimitsToSafetyCeilings(
   base: HierarchicalBudgetLimits,
   override?: Partial<HierarchicalBudgetLimits>
 ): HierarchicalBudgetLimits {
   const c = BUDGET_HARD_SAFETY_CEILINGS;
   const src = { ...base, ...(override || {}) };
+  // Only an UNLIMITED base can carry the flag; a CUSTOM override asking for
+  // unlimitedTokens is ignored so CUSTOM cannot bypass token ceilings.
+  const unlimitedTokens = base.unlimitedTokens === true;
+  const tokenLimit = (val: unknown, fallback: number, ceiling: number) =>
+    unlimitedTokens ? UNLIMITED_TOKEN_LIMIT : clampLimit(val, fallback, ceiling, 256);
   return {
-    maxAgentTokens: clampLimit(src.maxAgentTokens, base.maxAgentTokens, c.maxAgentTokens, 256),
+    maxAgentTokens: tokenLimit(src.maxAgentTokens, base.maxAgentTokens, c.maxAgentTokens),
     maxAgentCalls: clampLimit(src.maxAgentCalls, base.maxAgentCalls, c.maxAgentCalls, 1),
-    maxExecutionTokens: clampLimit(src.maxExecutionTokens, base.maxExecutionTokens, c.maxExecutionTokens, 256),
+    maxExecutionTokens: tokenLimit(src.maxExecutionTokens, base.maxExecutionTokens, c.maxExecutionTokens),
     maxExecutionCalls: clampLimit(src.maxExecutionCalls, base.maxExecutionCalls, c.maxExecutionCalls, 1),
-    maxTaskTokens: clampLimit(src.maxTaskTokens, base.maxTaskTokens, c.maxTaskTokens, 256),
+    maxTaskTokens: tokenLimit(src.maxTaskTokens, base.maxTaskTokens, c.maxTaskTokens),
     maxTaskCalls: clampLimit(src.maxTaskCalls, base.maxTaskCalls, c.maxTaskCalls, 1),
-    maxWorkflowTokens: clampLimit(src.maxWorkflowTokens, base.maxWorkflowTokens, c.maxWorkflowTokens, 256),
+    maxWorkflowTokens: tokenLimit(src.maxWorkflowTokens, base.maxWorkflowTokens, c.maxWorkflowTokens),
     maxWorkflowCalls: clampLimit(src.maxWorkflowCalls, base.maxWorkflowCalls, c.maxWorkflowCalls, 1),
-    maxSessionTokens: clampLimit(src.maxSessionTokens, base.maxSessionTokens, c.maxSessionTokens, 256),
+    maxSessionTokens: tokenLimit(src.maxSessionTokens, base.maxSessionTokens, c.maxSessionTokens),
     maxSessionCalls: clampLimit(src.maxSessionCalls, base.maxSessionCalls, c.maxSessionCalls, 1),
-    maxProjectTokens: clampLimit(src.maxProjectTokens, base.maxProjectTokens, c.maxProjectTokens, 256),
+    maxProjectTokens: tokenLimit(src.maxProjectTokens, base.maxProjectTokens, c.maxProjectTokens),
     maxProjectCalls: clampLimit(src.maxProjectCalls, base.maxProjectCalls, c.maxProjectCalls, 1),
     maxDurationSec: clampLimit(src.maxDurationSec, base.maxDurationSec, c.maxDurationSec, 5),
     maxRepeatedCalls: clampLimit(src.maxRepeatedCalls, base.maxRepeatedCalls, c.maxRepeatedCalls, 1),
@@ -470,12 +525,15 @@ function clampLimitsToSafetyCeilings(
       c.maxDelegationsPerExecution,
       1
     ),
-    zeroProgressTokenBurnLimit: clampLimit(
-      src.zeroProgressTokenBurnLimit,
-      base.zeroProgressTokenBurnLimit,
-      c.zeroProgressTokenBurnLimit,
-      512
-    ),
+    zeroProgressTokenBurnLimit: unlimitedTokens
+      ? UNLIMITED_TOKEN_LIMIT
+      : clampLimit(
+          src.zeroProgressTokenBurnLimit,
+          base.zeroProgressTokenBurnLimit,
+          c.zeroProgressTokenBurnLimit,
+          512
+        ),
+    unlimitedTokens,
     preferFreeProviders: Boolean(src.preferFreeProviders),
     allowSecondaryAgents: Boolean(src.allowSecondaryAgents),
   };
@@ -611,7 +669,11 @@ export class AgentBudgetManager {
       const raw = JSON.parse(fs.readFileSync(this.persistPath, 'utf-8')) as Partial<PersistedBudgetStore>;
       if (raw.configs && typeof raw.configs === 'object') {
         for (const [k, v] of Object.entries(raw.configs)) {
-          if (v && (v.mode === 'ECONOMY' || v.mode === 'BALANCED' || v.mode === 'QUALITY' || v.mode === 'CUSTOM')) {
+          if (v && (v.mode === 'ECONOMY' ||
+            v.mode === 'BALANCED' ||
+            v.mode === 'QUALITY' ||
+            v.mode === 'CUSTOM' ||
+            v.mode === 'UNLIMITED')) {
             this.configs.set(k, v);
           }
         }
@@ -677,19 +739,24 @@ export class AgentBudgetManager {
   ): OwnerBudgetConfig {
     const owner = this.cleanOwner(ownerUid);
     const validMode: BudgetMode =
-      mode === 'ECONOMY' || mode === 'BALANCED' || mode === 'QUALITY' || mode === 'CUSTOM'
+      mode === 'ECONOMY' ||
+      mode === 'BALANCED' ||
+      mode === 'QUALITY' ||
+      mode === 'CUSTOM' ||
+      mode === 'UNLIMITED'
         ? mode
         : 'BALANCED';
-    const clampedCustom = customLimits
-      ? clampLimitsToSafetyCeilings(BUDGET_MODE_PRESETS.BALANCED, customLimits)
-      : undefined;
+    const clampedCustom =
+      validMode === 'CUSTOM' && customLimits
+        ? clampLimitsToSafetyCeilings(BUDGET_MODE_PRESETS.BALANCED, customLimits)
+        : undefined;
     const cfg: OwnerBudgetConfig = {
       mode: validMode,
       customLimits: validMode === 'CUSTOM' ? clampedCustom : undefined,
       updatedAt: new Date().toISOString(),
     };
     this.configs.set(owner, cfg);
-    if (projectId && projectId.trim() && customLimits) {
+    if (validMode !== 'UNLIMITED' && projectId && projectId.trim() && customLimits) {
       this.projectConfigs.set(
         this.makeProjectConfigKey(owner, projectId),
         clampLimitsToSafetyCeilings(this.getEffectiveLimits(owner, undefined, mode), customLimits)
@@ -718,6 +785,11 @@ export class AgentBudgetManager {
     const owner = this.cleanOwner(ownerUid);
     const cfg = this.getConfig(owner);
     const mode = modeOverride || cfg.mode;
+    if (mode === 'UNLIMITED') {
+      // Explicit opt-in preset is exact: saved project/custom token caps
+      // (or any other override) must not reimpose limits in this mode.
+      return { ...BUDGET_MODE_PRESETS.UNLIMITED };
+    }
     const preset = mode === 'CUSTOM' ? BUDGET_MODE_PRESETS.BALANCED : BUDGET_MODE_PRESETS[mode];
     const base =
       mode === 'CUSTOM' && cfg.customLimits
@@ -786,11 +858,17 @@ export class AgentBudgetManager {
       mode,
       complexity,
       recommendedMaxAgents,
-      recommendedExecutionTokens: Math.max(1024, Math.round(limits.maxExecutionTokens * scale)),
-      recommendedAgentTokens: Math.max(512, Math.round(limits.maxAgentTokens * scale)),
+      recommendedExecutionTokens: limits.unlimitedTokens
+        ? UNLIMITED_TOKEN_LIMIT
+        : Math.max(1024, Math.round(limits.maxExecutionTokens * scale)),
+      recommendedAgentTokens: limits.unlimitedTokens
+        ? UNLIMITED_TOKEN_LIMIT
+        : Math.max(512, Math.round(limits.maxAgentTokens * scale)),
       preferFreeProviders: limits.preferFreeProviders,
       allowSecondaryAgents: limits.allowSecondaryAgents && complexity !== 'simple',
-      rationale,
+      rationale: limits.unlimitedTokens
+        ? `${rationale} Modo UNLIMITED: sin tope interno de tokens; siguen duración, llamadas y guardas anti-bucle.`
+        : rationale,
     };
   }
 
@@ -937,12 +1015,14 @@ export class AgentBudgetManager {
     }
 
     const accountedTokens = confirmedTokens + estimatedTokens;
-    const remainingTokens = Math.max(0, limitTokens - accountedTokens - reservedTokens);
+    const remainingTokens = limits.unlimitedTokens
+      ? UNLIMITED_TOKEN_LIMIT
+      : Math.max(0, limitTokens - accountedTokens - reservedTokens);
     const remainingCalls = Math.max(0, limitCalls - totalCalls - reservedCalls);
     const stopRec = this.stops.get(scopeKey);
     const exceeded =
-      Boolean(stopRec) ||
-      accountedTokens + reservedTokens > limitTokens ||
+      (Boolean(stopRec) && !(limits.unlimitedTokens && isTokenStopReason(stopRec?.reason))) ||
+      (!limits.unlimitedTokens && accountedTokens + reservedTokens > limitTokens) ||
       totalCalls + reservedCalls > limitCalls;
 
     return {
@@ -1015,10 +1095,13 @@ export class AgentBudgetManager {
       if (level === 'agent' && !input.identity.agentId) continue;
 
       const m = scopes[level];
-      if (m.stopReason) {
+      if (m.stopReason && !(limits.unlimitedTokens && isTokenStopReason(m.stopReason))) {
         return { allowed: false, exceededLevel: level, reason: m.stopReason, mode, limits, scopes };
       }
-      if (m.exceeded || m.accountedTokens + m.reservedTokens + estTokens > m.limitTokens) {
+      if (
+        !limits.unlimitedTokens &&
+        m.accountedTokens + m.reservedTokens + estTokens > m.limitTokens
+      ) {
         return {
           allowed: false,
           exceededLevel: level,
@@ -1038,7 +1121,7 @@ export class AgentBudgetManager {
           scopes,
         };
       }
-      if (level === 'execution' && input.purpose !== 'closing') {
+      if (level === 'execution' && input.purpose !== 'closing' && !limits.unlimitedTokens) {
         const reserve = closingReserveFor(m.limitTokens);
         // The very first call of an execution may enter the reserve zone:
         // blocking it would prevent any work (e.g. tiny/custom budgets
@@ -1063,7 +1146,7 @@ export class AgentBudgetManager {
 
     const execKey = this.loopKey(input.identity);
     const loop = execKey ? this.loopStates.get(execKey) : undefined;
-    if (loop?.haltedReason) {
+    if (loop?.haltedReason && !(limits.unlimitedTokens && isTokenStopReason(loop.haltedReason))) {
       return {
         allowed: false,
         exceededLevel: 'execution',
@@ -1132,7 +1215,7 @@ export class AgentBudgetManager {
       if (level === 'agent' && !input.identity.agentId) continue;
 
       const m = scopes[level];
-      if (m.stopReason) {
+      if (m.stopReason && !(limits.unlimitedTokens && isTokenStopReason(m.stopReason))) {
         return {
           allowed: false,
           exceededLevel: level,
@@ -1141,7 +1224,10 @@ export class AgentBudgetManager {
           scopes,
         };
       }
-      if (m.accountedTokens + m.reservedTokens + estTokens > m.limitTokens) {
+      if (
+        !limits.unlimitedTokens &&
+        m.accountedTokens + m.reservedTokens + estTokens > m.limitTokens
+      ) {
         const reason = `Presupuesto de ${level} agotado (${m.accountedTokens + m.reservedTokens + estTokens} > ${m.limitTokens} tokens). Se detuvieron nuevas llamadas. Los cambios ya verificados se conservaron.`;
         this.recordStop(level, input.identity, reason);
         return {
@@ -1155,7 +1241,7 @@ export class AgentBudgetManager {
           },
         };
       }
-      if (level === 'execution' && input.purpose !== 'closing') {
+      if (level === 'execution' && input.purpose !== 'closing' && !limits.unlimitedTokens) {
         const reserve = closingReserveFor(m.limitTokens);
         // The very first call of an execution may enter the reserve zone:
         // blocking it would prevent any work (e.g. tiny/custom budgets
@@ -1197,7 +1283,7 @@ export class AgentBudgetManager {
     // Check active execution loop halt state
     const execKey = this.loopKey(input.identity);
     const loop = execKey ? this.loopStates.get(execKey) : undefined;
-    if (loop?.haltedReason) {
+    if (loop?.haltedReason && !(limits.unlimitedTokens && isTokenStopReason(loop.haltedReason))) {
       return {
         allowed: false,
         exceededLevel: 'execution',
@@ -1280,6 +1366,9 @@ export class AgentBudgetManager {
     durationMs?: number;
     progressProduced?: boolean;
     operation?: string;
+    /** Fase 10: lets a modeOverride UNLIMITED run skip the token-burn halt
+     * even when the saved config is still BALANCED. */
+    modeOverride?: BudgetMode;
   }): AgentBudgetUsageEntry | null {
     // Deduplicate retries/double-settlements strictly
     const dedupeKey = input.idempotencyKey || (input.reservationId ? `res:${input.reservationId}` : undefined);
@@ -1376,8 +1465,8 @@ export class AgentBudgetManager {
         loop.repairCyclesWithoutProgress = 0;
       } else if (entry.callStatus !== 'cancelled' && entry.callStatus !== 'simulated') {
         loop.tokensSinceLastProgress += entry.confirmedTokens + entry.estimatedTokens;
-        const limits = this.getEffectiveLimits(ownerUid, input.identity.projectId);
-        if (loop.tokensSinceLastProgress > limits.zeroProgressTokenBurnLimit) {
+        const limits = this.getEffectiveLimits(ownerUid, input.identity.projectId, input.modeOverride);
+        if (!limits.unlimitedTokens && loop.tokensSinceLastProgress > limits.zeroProgressTokenBurnLimit) {
           const reason = `Consumo sin progreso excedido (${loop.tokensSinceLastProgress} > ${limits.zeroProgressTokenBurnLimit} tokens). Ejecución detenida para evitar bucle improductivo.`;
           loop.haltedReason = reason;
           this.recordStop('execution', input.identity, reason);
@@ -1441,7 +1530,7 @@ export class AgentBudgetManager {
     );
     const loop = this.ensureLoopState(key);
 
-    if (loop.haltedReason) {
+    if (loop.haltedReason && !(limits.unlimitedTokens && isTokenStopReason(loop.haltedReason))) {
       return { allowed: false, reason: loop.haltedReason, unifiedState: 'BLOCKED' };
     }
 
@@ -1629,7 +1718,9 @@ export class AgentBudgetManager {
         if (e.source === 'unknown') prev.unknownCalls += e.callCount;
         prev.totalCalls += e.callCount;
         if (e.callStatus === 'failed') prev.failedCalls += e.callCount;
-        prev.remainingTokens = Math.max(0, prev.limitTokens - prev.accountedTokens - prev.reservedTokens);
+        prev.remainingTokens = limits.unlimitedTokens
+          ? UNLIMITED_TOKEN_LIMIT
+          : Math.max(0, prev.limitTokens - prev.accountedTokens - prev.reservedTokens);
         byAgentMap.set(e.agentId, prev);
       }
 
@@ -1668,7 +1759,9 @@ export class AgentBudgetManager {
         const a = byAgentMap.get(r.identity.agentId);
         if (a) {
           a.reservedTokens += r.reservedTokens;
-          a.remainingTokens = Math.max(0, a.limitTokens - a.accountedTokens - a.reservedTokens);
+          a.remainingTokens = limits.unlimitedTokens
+            ? UNLIMITED_TOKEN_LIMIT
+            : Math.max(0, a.limitTokens - a.accountedTokens - a.reservedTokens);
         }
       }
     }
@@ -1677,6 +1770,7 @@ export class AgentBudgetManager {
     let haltReason: string | undefined;
     for (const s of this.stops.values()) {
       if (s.ownerUid !== ownerUid) continue;
+      if (limits.unlimitedTokens && isTokenStopReason(s.reason)) continue;
       if (identity.projectId && s.projectId !== identity.projectId) continue;
       if (identity.executionId && s.executionId && s.executionId !== identity.executionId) continue;
       if (s.agentId) {

@@ -1194,10 +1194,13 @@ export function validateAgentActionPermission(
 export function checkAgentBudgetExceeded(
   agent: AgentProfile,
   tokensUsed: number,
-  elapsedMs: number
+  elapsedMs: number,
+  options?: { unlimitedTokens?: boolean }
 ): { exceeded: boolean; reason?: string } {
   const budget = enrichAgentProfile(agent).budget!;
-  if (tokensUsed > budget.maxTokensPerRun) {
+  // Fase 10: the catalog per-agent token budget must not stop (or flag) an
+  // explicitly UNLIMITED run. The per-agent duration signal is unchanged.
+  if (!options?.unlimitedTokens && tokensUsed > budget.maxTokensPerRun) {
     return {
       exceeded: true,
       reason: `Presupuesto de tokens excedido para "${agent.name}" (${tokensUsed} > ${budget.maxTokensPerRun}).`,

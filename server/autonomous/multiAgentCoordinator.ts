@@ -934,13 +934,17 @@ export class MultiAgentCoordinator {
 
           // Context isolation: compute per-agent token budget and filter strictly to pertinent Skills
           const catalogEntryForBudget = SPECIALIZED_AGENT_CATALOG.find((a) => a.id === spec.agentId);
-          const budgetLimitTokens = Math.max(
-            256,
-            Math.min(
-              catalogEntryForBudget?.budget?.maxTokensPerRun || 4096,
-              Math.max(256, maxRunTokens - runTokensUsed)
-            )
-          );
+          // Fase 10: in UNLIMITED the 48k run-token accounting must not
+          // shrink skill context; the catalog value only sizes context.
+          const budgetLimitTokens = effectiveBudgetLimits?.unlimitedTokens
+            ? catalogEntryForBudget?.budget?.maxTokensPerRun || 4096
+            : Math.max(
+                256,
+                Math.min(
+                  catalogEntryForBudget?.budget?.maxTokensPerRun || 4096,
+                  Math.max(256, maxRunTokens - runTokensUsed)
+                )
+              );
           const pertinentRecords =
             spec.loadedSkillIds.length > 0
               ? skillRecords.filter((s) => spec.loadedSkillIds.includes(s.skillId))
@@ -950,7 +954,7 @@ export class MultiAgentCoordinator {
           pushPhase(
             phaseTrace,
             'ANALYZE',
-            `Entradas previas válidas: ${upstream.length}. Skills pertinentes: ${pertinentRecords.length}/${skillRecords.length}. Presupuesto: ${budgetLimitTokens} tok.`
+            `Entradas previas válidas: ${upstream.length}. Skills pertinentes: ${pertinentRecords.length}/${skillRecords.length}. Presupuesto: ${effectiveBudgetLimits?.unlimitedTokens ? 'sin límite de tokens' : `${budgetLimitTokens} tok`}.`
           );
 
           const injectedContext =
@@ -1545,6 +1549,7 @@ export class MultiAgentCoordinator {
                         callStatus: 'completed',
                         progressProduced: true,
                         operation: 'provider_ask',
+                        modeOverride: options.budgetMode,
                       });
                     }
                     const aiEv = this.verifier.createEvidence({
@@ -1565,6 +1570,7 @@ export class MultiAgentCoordinator {
                       callStatus: 'failed',
                       progressProduced: false,
                       operation: 'provider_ask_empty',
+                      modeOverride: options.budgetMode,
                     });
                   }
                 } catch (providerErr) {
@@ -1577,6 +1583,7 @@ export class MultiAgentCoordinator {
                       callStatus: options.signal?.aborted ? 'cancelled' : 'failed',
                       progressProduced: false,
                       operation: 'provider_ask_failed',
+                      modeOverride: options.budgetMode,
                     });
                   }
                   // Honest fallback: DO NOT fake AI reasoning!

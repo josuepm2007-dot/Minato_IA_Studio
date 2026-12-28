@@ -310,7 +310,7 @@ export function GlobalChatTab({
     durationMs: number;
     budgetSummary?: {
       mode: string;
-      limits: { maxExecutionTokens: number; maxAgentTokens: number };
+      limits: { maxExecutionTokens: number; maxAgentTokens: number; unlimitedTokens?: boolean };
       totals: {
         confirmedTokens: number;
         estimatedTokens: number;

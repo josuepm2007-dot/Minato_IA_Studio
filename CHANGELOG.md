@@ -5,6 +5,10 @@
 > en el README y en los informes del repositorio; no consta una fecha de
 > publicación verificable para cada una, por lo que no se les asigna fecha.
 
+## Fase 10 (2026-12-28)
+
+- **Fase 10 de modo UNLIMITED sin tope interno de tokens (publicada en GitHub el 2026-12-28; la versión sigue 5.2.0)**: nuevo modo de presupuesto opt-in, seleccionable en Autonomous Control y persistente por usuario, pensado para quien tiene muchas llaves/proveedores. En UNLIMITED no hay límite interno de tokens por agente/ejecución/tarea/workflow/sesión/proyecto, ni reserva de cierre por tokens, ni detención por consumo de tokens sin progreso; la contabilidad de consumo sigue registrándose y la UI muestra «Sin límite ∞». Se mantienen duración máxima de 600 s (con su reserva de cierre por duración), límites de llamadas en los techos actuales, guardas anti-bucle/delegación y cuotas/enfriamientos reales de proveedores. ECONOMY/BALANCED/QUALITY/CUSTOM no cambian y CUSTOM sigue sin poder saltar los techos de seguridad. Pruebas nuevas en `tests/fase10SinLimiteTokens.test.ts`.
+
 ## [Sin publicar] - Fase 9 (2026-12-28)
 
 - **Fase 9 de motor de parches y cierre con presupuesto (publicada en GitHub el 2026-12-28; la versión sigue 5.2.0)**: parches search/replace con fallback que normaliza tabs/espacios internos y líneas en blanco (unicidad obligatoria) y reescritura completa registrada (`patch_fallback_full_rewrite`) cuando el agente propuso contenido sustancial; escrituras fuera de alcance crean aprobación pendiente visible en Autonomous Control («esperando aprobación», sin escribir hasta aprobar; aprobación de un solo uso por ruta al re-ejecutar); reserva de cierre M-004 del último 15 % de tokens y duración de la ejecución solo para la entrega/resumen final, con resumen determinista de lo verificado y lo pendiente; error de conexión de preview reclasificado como `preview_connection_error` (no `database_error` crítico) y deduplicación de incidentes idénticos con `occurrenceCount`/`lastSeenAt` en ventana de 10 min. Pruebas nuevas en `tests/fase9MotorParches.test.ts`.

@@ -34,6 +34,7 @@
 | 6 | Calidad continua y experiencia de desarrollo | M | 0 | Completada localmente (2026-12-27), salvo emulador Firestore documentado; pendiente publicación |
 | 7 | Producto y release | M | 2, 3, 6 | Preparada localmente (2026-12-27); decisiones tomadas y aplicadas en local el 2026-12-28 (Apache-2.0, 5.2.0, público auto-hospedado, renombre al publicar); publicación pendiente de aprobación final |
 | 9 | Motor de parches y cierre con presupuesto | M | 8 | Completada y publicada en GitHub (2026-12-28) con aprobación de Josué |
+| 10 | Modo UNLIMITED sin tope interno de tokens | S | 9 | Completada y publicada en GitHub (2026-12-28) con aprobación de Josué |
 
 Tamaños relativos: S = una sesión, M = varias sesiones, L = trabajo largo
 por entregas parciales.
@@ -441,4 +442,48 @@ CRITICAL.
 
 Respaldos verificables en `~/workspace/backups/minato-ia-stude/`
 (`2026-12-28-fase9-pre/` y `2026-12-28-fase9/`). Versión sigue 5.2.0.
+Publicada en GitHub el 2026-12-28 con la aprobación explícita de Josué.
+
+
+## Fase 10 — Modo UNLIMITED sin tope interno de tokens (aprobada, ejecutada y publicada en GitHub, 2026-12-28)
+
+Motivada por la prueba real de la Fase 9 en la laptop de Josué: la corrida
+reclutó 7 agentes y la reserva M-004 de BALANCED detuvo nuevas llamadas en
+41.712/40.800 tokens normales. Josué tiene 10 llaves en 9 proveedores y pidió
+que un límite interno de tokens no detenga a los agentes.
+
+1. **Modo UNLIMITED opt-in**: nuevo `BudgetMode` seleccionable en Autonomous
+   Control («Presupuestos de Agentes») y persistente por usuario en
+   `agent-budgets.json`. La API `PUT /api/autonomous/budgets/config` lo acepta
+   y la UI lo muestra como «Sin límite ∞», sin exponer el centinela numérico
+   interno (`UNLIMITED_TOKEN_LIMIT`, finito y seguro para JSON; la aplicación
+   del límite mira la bandera `unlimitedTokens`, no el centinela).
+2. **Sin tope de tokens**: en UNLIMITED no hay límite interno de tokens por
+   agente, ejecución, tarea, workflow, sesión ni proyecto; tampoco reserva
+   de cierre por tokens ni detención por consumo de tokens sin progreso. La
+   contabilidad confirmado/estimado/desconocido sigue registrándose igual.
+   Overrides custom/de proyecto no reimponen topes en este modo y
+   `modeOverride: 'UNLIMITED'` funciona aunque la config guardada sea
+   BALANCED. ECONOMY/BALANCED/QUALITY/CUSTOM quedan como estaban: CUSTOM no
+   puede pedir `unlimitedTokens` ni saltar los techos de seguridad.
+3. **Lo que sigue protegiendo**: duración máxima 600 s —incluida la reserva
+   de cierre por duración del último 15 % para la entrega final, que se
+   mantiene a propósito—, límites de llamadas en los techos actuales
+   (80/160/250/400/800/2.500), llamadas repetidas, pasos sin progreso,
+   ciclos de reparación sin progreso, profundidad/conteo de delegación y
+   las cuotas, rate limits y enfriamientos reales de cada proveedor. No se
+   tocan límites de contexto del modelo ni max output del proveedor.
+4. **Otros topes auditados**: la recomendación dinámica devuelve sin límite
+   en UNLIMITED; el presupuesto de tokens por agente del catálogo de
+   ingeniería ya no marca/bloquea corridas UNLIMITED en Global Chat; y el
+   presupuesto de contexto de skills del coordinador multi-agente ya no se
+   encoge por la contabilidad de 48k de la corrida en este modo.
+5. **Pruebas**: `tests/fase10SinLimiteTokens.test.ts` (7 casos):
+   persistencia/carga, límites efectivos, overrides que no reimponen topes,
+   reservas de 600k en todos los alcances sin reserva de cierre por tokens,
+   burn sin progreso que no detiene, duración/llamadas/anti-bucle que sí
+   detienen, BALANCED intacto y ruta API.
+
+Respaldos verificables en `~/workspace/backups/minato-ia-stude/`
+(`2026-12-28-fase10-pre/` y `2026-12-28-fase10/`). Versión sigue 5.2.0.
 Publicada en GitHub el 2026-12-28 con la aprobación explícita de Josué.

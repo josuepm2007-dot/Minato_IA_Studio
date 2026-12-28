@@ -2164,6 +2164,7 @@ export class ProviderRetryManager {
             callStatus: 'completed',
             progressProduced: true,
             operation: isRetryAttempt ? 'provider_retry_succeeded' : 'provider_call_succeeded',
+            modeOverride: options.budgetMode,
           });
           if (isRetryAttempt) {
             if (hasReported) {
@@ -2261,6 +2262,7 @@ export class ProviderRetryManager {
             callStatus: cls.errorType === 'CANCELLED' ? 'cancelled' : 'failed',
             progressProduced: false,
             operation: isRetryAttempt ? 'provider_retry_failed' : 'provider_call_failed',
+            modeOverride: options.budgetMode,
           });
           if (isRetryAttempt) retryUnknownCalls += 1;
         }

@@ -92,7 +92,7 @@ export function DashboardEnginesSection({
               </p>
             </div>
             <div className="flex flex-wrap items-center gap-1.5">
-              {(['ECONOMY', 'BALANCED', 'QUALITY', 'CUSTOM'] as const).map((m) => (
+              {(['ECONOMY', 'BALANCED', 'QUALITY', 'CUSTOM', 'UNLIMITED'] as const).map((m) => (
                 <button
                   key={m}
                   type="button"
@@ -124,13 +124,28 @@ export function DashboardEnginesSection({
           </div>
           <div className="mt-3 flex flex-wrap gap-4 text-[11px] text-slate-300">
             <span>
-              Límite ejecución: <strong className="text-white">{snapshot.budgetSnapshot.limits.maxExecutionTokens.toLocaleString()}</strong> tok
+              Límite ejecución:{' '}
+              <strong className="text-white">
+                {snapshot.budgetSnapshot.mode === 'UNLIMITED'
+                  ? 'Sin límite ∞'
+                  : `${snapshot.budgetSnapshot.limits.maxExecutionTokens.toLocaleString()} tok`}
+              </strong>
             </span>
             <span>
-              Límite agente: <strong className="text-white">{snapshot.budgetSnapshot.limits.maxAgentTokens.toLocaleString()}</strong> tok
+              Límite agente:{' '}
+              <strong className="text-white">
+                {snapshot.budgetSnapshot.mode === 'UNLIMITED'
+                  ? 'Sin límite ∞'
+                  : `${snapshot.budgetSnapshot.limits.maxAgentTokens.toLocaleString()} tok`}
+              </strong>
             </span>
             <span>
-              Restante proyecto: <strong className="text-white">{Math.max(0, snapshot.budgetSnapshot.limits.maxProjectTokens - snapshot.budgetSnapshot.totals.accountedTokens - snapshot.budgetSnapshot.totals.reservedTokens).toLocaleString()}</strong> tok
+              Restante proyecto:{' '}
+              <strong className="text-white">
+                {snapshot.budgetSnapshot.mode === 'UNLIMITED'
+                  ? 'Sin límite ∞'
+                  : `${Math.max(0, snapshot.budgetSnapshot.limits.maxProjectTokens - snapshot.budgetSnapshot.totals.accountedTokens - snapshot.budgetSnapshot.totals.reservedTokens).toLocaleString()} tok`}
+              </strong>
             </span>
             <span>
               Agentes activos: <strong className="text-white">{snapshot.budgetSnapshot.activeAgents.length}</strong>

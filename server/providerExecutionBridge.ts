@@ -1,5 +1,10 @@
 import crypto from 'node:crypto';
-import type { AgentBudgetManager, BudgetCallPurpose, BudgetIdentity } from './autonomous/agentBudgetManager.ts';
+import type {
+  AgentBudgetManager,
+  BudgetCallPurpose,
+  BudgetIdentity,
+  BudgetMode,
+} from './autonomous/agentBudgetManager.ts';
 import type { IntelligentProviderManager } from './autonomous/intelligentProviderManager.ts';
 import type {
   ProviderCandidateSpec,
@@ -76,6 +81,8 @@ export interface ManagedCallScope {
   taskType: string;
   /** Fase 9: 'closing' (final synthesis/summary) may use the budget closing reserve. */
   budgetPurpose?: BudgetCallPurpose;
+  /** Fase 10: explicit budget mode for this run (e.g. UNLIMITED). */
+  budgetMode?: BudgetMode;
   role?: AgentRole;
   requestId?: string;
   idempotencyKey?: string;
@@ -434,6 +441,7 @@ export class ProviderExecutionBridge {
       identity,
       callSignature: `repair:${params.scope.runId}:${params.attemptNumber}`,
       isRepairCycle: true,
+      modeOverride: params.scope.budgetMode,
     });
     if (!guard.allowed) {
       return { allowed: false, reason: redactSecrets(guard.reason || 'Presupuesto de reparación agotado.') };
@@ -442,6 +450,7 @@ export class ProviderExecutionBridge {
       identity,
       estimatedTokens: Math.max(128, Math.round(params.estimatedTokens ?? 512)),
       estimatedCalls: 1,
+      modeOverride: params.scope.budgetMode,
     });
     if (!probe.allowed) {
       return { allowed: false, reason: redactSecrets(probe.reason || 'Presupuesto insuficiente para reparar.') };
@@ -510,6 +519,7 @@ export class ProviderExecutionBridge {
         estimatedTokens,
         estimatedCalls: 1,
         purpose: this.budgetPurposeFor(options.scope),
+        modeOverride: options.scope.budgetMode,
       });
       if (!res.allowed) {
         throw new ManagedProviderExecutionError(
@@ -559,6 +569,7 @@ export class ProviderExecutionBridge {
           durationMs: Date.now() - startedAt,
           progressProduced: true,
           operation: options.scope.taskType,
+          modeOverride: options.scope.budgetMode,
         });
         return result;
       } catch (err) {
@@ -572,6 +583,7 @@ export class ProviderExecutionBridge {
           durationMs: Date.now() - startedAt,
           progressProduced: false,
           operation: options.scope.taskType,
+          modeOverride: options.scope.budgetMode,
         });
         throw err;
       }
@@ -615,6 +627,7 @@ export class ProviderExecutionBridge {
       requiredCapabilities,
       estimatedTokens,
       budgetPurpose: this.budgetPurposeFor(options.scope),
+      budgetMode: options.scope.budgetMode,
       freeModeOnly,
       signal: options.signal,
       hasBackupKey: (providerId) => this.hasAlternativeBackupKey(providerId, ownerUid),
@@ -768,6 +781,7 @@ export class ProviderExecutionBridge {
         estimatedTokens,
         estimatedCalls: 1,
         purpose: this.budgetPurposeFor(options.scope),
+        modeOverride: options.scope.budgetMode,
       });
       if (!res.allowed) {
         throw new ManagedProviderExecutionError(
@@ -829,6 +843,7 @@ export class ProviderExecutionBridge {
           durationMs: Date.now() - startedAt,
           progressProduced: emittedChunks > 0,
           operation: options.scope.taskType,
+          modeOverride: options.scope.budgetMode,
         });
       } catch (err) {
         if (reservationId) {
@@ -841,6 +856,7 @@ export class ProviderExecutionBridge {
           durationMs: Date.now() - startedAt,
           progressProduced: emittedChunks > 0,
           operation: options.scope.taskType,
+          modeOverride: options.scope.budgetMode,
         });
         throw err;
       }
@@ -902,6 +918,7 @@ export class ProviderExecutionBridge {
         requiredCapabilities,
         estimatedTokens,
         budgetPurpose: this.budgetPurposeFor(options.scope),
+        budgetMode: options.scope.budgetMode,
         freeModeOnly,
         signal: options.signal,
         hasBackupKey: (providerId) => this.hasAlternativeBackupKey(providerId, ownerUid),
