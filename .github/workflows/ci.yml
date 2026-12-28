@@ -1,0 +1,84 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    name: Typecheck, pruebas y build
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Descargar el repositorio
+        uses: actions/checkout@v4
+
+      - name: Configurar Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Instalar dependencias (reproducible)
+        run: npm ci
+
+      # Fase 3 (2026-12-27): escaneos de seguridad sin secretos y con
+      # permisos de solo lectura. Sin continue-on-error: un hallazgo
+      # bloquea hasta clasificarlo.
+      - name: Inventario de rutas (sin mutantes públicas sin documentar)
+        run: npm run security:routes
+
+      - name: Escaneo de secretos
+        run: npm run security:secrets
+
+      # Auditoría de dependencias: bloquea en severidad alta o crítica.
+      # Severidades menores se reportan en la salida sin bloquear, para
+      # no convertir cada aviso transitivo menor en una emergencia; se
+      # revisan en la Fase 6 (calidad continua).
+      - name: Auditoría de dependencias (alta o crítica bloquea)
+        run: npm audit --audit-level=high
+
+      # Fase 6 (2026-12-27): ESLint real TypeScript/React + reglas
+      # Firestore. Los avisos exhaustive-deps no bloquean (sin
+      # --max-warnings); los errores sí.
+      - name: Lint (ESLint)
+        run: npm run lint
+
+      - name: Verificación de tipos (incluye línea base de pruebas)
+        run: npm run typecheck
+
+      # El CI debe mostrar el estado real de la suite:
+      # no usar continue-on-error para ocultar fallos.
+      - name: Pruebas
+        run: npm test
+
+      - name: Build de producción
+        run: npm run build
+
+      # Fase 5 (2026-12-27): presupuesto de bundle por chunk.
+      - name: Presupuesto de bundle
+        run: npm run bundle:budget
+
+  # Fase 6 (2026-12-27): motor nativo Rust (6 crates, sin dependencias
+  # externas, forbid(unsafe_code)). Solo cargo test: clippy/fmt no se
+  # añaden hasta verificarlos con un toolchain local, para no estrenar
+  # el CI en rojo por formato histórico.
+  rust:
+    name: Pruebas Rust (native/)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Descargar el repositorio
+        uses: actions/checkout@v4
+
+      - name: Configurar Rust estable
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Pruebas del workspace Rust
+        working-directory: native
+        run: cargo test --workspace
