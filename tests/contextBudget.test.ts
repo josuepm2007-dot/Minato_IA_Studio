@@ -577,6 +577,8 @@ describe('MINATO Context Budget Manager, Overflow Recovery & Multi-Provider Prot
           documentIds: [doc.id],
           researchMode: 'off',
           useKnowledgeRag: false,
+          // Fase 15: el documento solo viaja a Pollinations público con permiso explícito
+          allowSensitiveContext: true,
         }),
       });
       const failText = await resFail.text();
@@ -598,6 +600,7 @@ describe('MINATO Context Budget Manager, Overflow Recovery & Multi-Provider Prot
           documentIds: [doc.id],
           researchMode: 'off',
           useKnowledgeRag: false,
+          allowSensitiveContext: true,
           reducedContext: true,
         }),
       });

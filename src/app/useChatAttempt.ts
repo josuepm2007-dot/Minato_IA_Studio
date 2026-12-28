@@ -2,7 +2,8 @@ import { useCallback } from 'react';
 import type { Dispatch, RefObject, SetStateAction } from 'react';
 import type { User } from 'firebase/auth';
 import type { KeySwitchRequest } from '../components/KeySwitchModal';
-import { addUserMessage, saveUserProvider } from '../services/firestoreStore';
+import { addUserMessage, saveUserProvider, updateUserMessage } from '../services/firestoreStore';
+import { interruptedPartial } from '../../shared/chatHonesty';
 import { persistenceSyncManager } from '../services/persistenceSyncManager';
 import type {
   ChatMessage,
@@ -109,6 +110,8 @@ export function useChatAttempt(deps: ChatAttemptDeps) {
         providerOverride?: string;
         modelOverride?: string;
         conversationIdOverride?: string;
+        allowSensitiveContext?: boolean;
+        replaceAssistantMessageId?: string;
       }
     ): Promise<boolean> => {
       const targetConvId =
@@ -220,6 +223,9 @@ export function useChatAttempt(deps: ChatAttemptDeps) {
       );
 
       let userTurnSaved = Boolean(options?.skipUserAppend) || !cloudUser;
+      let partialStreamText = '';
+      let partialProvider = activeProviderName;
+      let partialModel = '';
       try {
         if (!providersSyncedRef.current && savedProvidersRef.current.length > 0) {
           await pushProvidersToServer(savedProvidersRef.current);
@@ -264,10 +270,9 @@ export function useChatAttempt(deps: ChatAttemptDeps) {
                 options?.modelOverride || chatModelOverride || undefined,
               systemInstruction: activeConv?.customInstructions || undefined,
               allowPaid: !studioSettings.freeModeOnly,
-              memoryProjectPath:
-                chatUseProjectMemory && activeProjectPath
-                  ? activeProjectPath
-                  : undefined,
+              useMemory: chatUseProjectMemory,
+              allowSensitiveContext: Boolean(options?.allowSensitiveContext),
+              memoryProjectPath: activeProjectPath || undefined,
               documentIds: docsToSend,
               providerConfig: activeSavedConfig
                 ? stripSecretsForRequest([activeSavedConfig])[0]
@@ -339,6 +344,9 @@ export function useChatAttempt(deps: ChatAttemptDeps) {
           contradictions?: ResearchContradiction[];
           staleWarnings?: string[];
           interactionId?: string;
+          ragSources?: ChatMessage['ragSources'];
+          usage?: ChatMessage['usage'];
+          providerFallback?: ChatMessage['providerFallback'];
         } | null = null;
 
         while (true) {
@@ -386,6 +394,10 @@ export function useChatAttempt(deps: ChatAttemptDeps) {
                 contextOverflow?: boolean;
                 overflowComponent?: string;
                 canRetryReduced?: boolean;
+                ragSources?: ChatMessage['ragSources'];
+                usage?: ChatMessage['usage'];
+                providerFallback?: ChatMessage['providerFallback'];
+                notice?: string;
               };
               try {
                 payload = JSON.parse(jsonStr);
@@ -508,6 +520,9 @@ export function useChatAttempt(deps: ChatAttemptDeps) {
               } else if (payload.event === 'chunk') {
                 if (payload.model) streamModel = payload.model;
                 streamText += payload.delta || '';
+                partialStreamText = streamText;
+                partialProvider = streamProvider;
+                partialModel = streamModel;
                 activeStreamTextRef.current = streamText;
                 onStreamUpdate({
                   provider: streamProvider,
@@ -544,11 +559,18 @@ export function useChatAttempt(deps: ChatAttemptDeps) {
                     ? payload.staleWarnings
                     : liveStaleWarnings,
                   interactionId: finalInteractionId,
+                  ragSources: payload.ragSources,
+                  usage: payload.usage,
+                  providerFallback: payload.providerFallback,
                 };
                 const info = donePayload.model
                   ? `${donePayload.provider} (${donePayload.model})`
                   : donePayload.provider;
                 setStatusMessage(`Respuesta recibida de ${info}`);
+              } else if (payload.event === 'provider_notice') {
+                if (payload.notice) setStatusMessage(payload.notice);
+              } else if (payload.event === 'provider_fallback') {
+                setStatusMessage(`Proveedor agotado: salto automático a ${payload.provider || 'otro proveedor sano'}`);
               } else if (payload.event === 'error') {
                 failedProviderName = payload.provider || failedProviderName;
                 isKeyError = Boolean(payload.keyError);
@@ -585,11 +607,25 @@ export function useChatAttempt(deps: ChatAttemptDeps) {
             ...(donePayload.interactionId
               ? { interactionId: donePayload.interactionId }
               : {}),
+            ...(donePayload.ragSources?.length ? { ragSources: donePayload.ragSources } : {}),
+            ...(donePayload.usage ? { usage: donePayload.usage } : {}),
+            ...(donePayload.providerFallback ? { providerFallback: donePayload.providerFallback } : {}),
           };
           if (cloudUser) {
             await persistenceSyncManager.runConfirmedSave(
               `msg_${targetConvId}`,
               async () => {
+                if (options?.replaceAssistantMessageId) {
+                  await updateUserMessage(cloudUser.uid, targetConvId, options.replaceAssistantMessageId, {
+                    content: donePayload!.response,
+                    provider: donePayload!.provider,
+                    model: donePayload!.model,
+                    citations: donePayload!.citations,
+                    researchPlan: donePayload!.researchPlan,
+                    researchMode: chatResearchMode,
+                  });
+                  return;
+                }
                 await addUserMessage(cloudUser.uid, targetConvId, {
                   role: 'assistant',
                   content: donePayload!.response,
@@ -653,6 +689,32 @@ export function useChatAttempt(deps: ChatAttemptDeps) {
           abortController.signal.aborted ||
           (err instanceof DOMException && err.name === 'AbortError')
         ) {
+          const partial = interruptedPartial(partialStreamText);
+          if (partial) {
+            const partialMsg: ChatMessage = {
+              id: `local_ast_${Date.now()}`,
+              conversation_id: targetConvId,
+              role: 'assistant',
+              content: partial,
+              provider: partialProvider,
+              model: partialModel,
+              created_at: new Date().toISOString(),
+              interrupted: true,
+            };
+            if (cloudUser) {
+              await addUserMessage(cloudUser.uid, targetConvId, {
+                role: 'assistant', content: partial,
+                provider: partialProvider, model: partialModel, interrupted: true,
+              }).catch(() => {});
+              await refreshConversations(targetConvId, cloudUser).catch(() => {});
+            } else {
+              const existingLocal = loadLocalMessagesMap()[targetConvId] || messages;
+              const updatedMsgs = [...existingLocal, partialMsg];
+              saveLocalMessagesForConversation(targetConvId, updatedMsgs);
+              setMessages(updatedMsgs);
+            }
+            setStatusMessage('Generación detenida · respuesta parcial guardada');
+          }
           return true;
         }
         const msg = err instanceof Error ? err.message : String(err);

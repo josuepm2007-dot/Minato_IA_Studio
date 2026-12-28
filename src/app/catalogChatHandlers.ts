@@ -91,10 +91,12 @@ export function createCatalogChatHandlers(deps: CatalogChatHandlersDeps) {
       researchStatus?: string;
       citations?: ResearchCitation[];
     }) => void,
-    attachments: UploadedAttachment[] = []
+    attachments: UploadedAttachment[] = [],
+    options?: { allowSensitiveContext?: boolean }
   ): Promise<boolean> => {
     return sendChatAttempt(text, onStreamUpdate, attachments, {
       skipUserAppend: false,
+      allowSensitiveContext: options?.allowSensitiveContext,
     });
   };
 
@@ -108,6 +110,7 @@ export function createCatalogChatHandlers(deps: CatalogChatHandlersDeps) {
     }) => void
   ): Promise<boolean> => {
     const lastUser = [...messages].reverse().find((m) => m.role === 'user');
+    const lastAssistant = [...messages].reverse().find((m) => m.role === 'assistant');
     if (!lastUser) return false;
     return sendChatAttempt(
       lastUser.content,
@@ -116,6 +119,7 @@ export function createCatalogChatHandlers(deps: CatalogChatHandlersDeps) {
       {
         skipUserAppend: true,
         regenerate: true,
+        replaceAssistantMessageId: cloudUser ? lastAssistant?.id : undefined,
       }
     );
   };

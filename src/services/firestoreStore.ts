@@ -709,6 +709,7 @@ export async function addUserMessage(
     citations?: ResearchCitation[];
     researchPlan?: string;
     researchMode?: ResearchUserMode;
+    interrupted?: boolean;
   },
   autoTitle?: string
 ): Promise<ChatMessage> {
@@ -740,6 +741,7 @@ export async function addUserMessage(
         ? { researchPlan: String(input.researchPlan).slice(0, 120) }
         : {}),
       ...(input.researchMode ? { researchMode: input.researchMode } : {}),
+      ...(input.interrupted ? { interrupted: true } : {}),
       createdAt: serverTimestamp(),
     });
 
@@ -764,6 +766,36 @@ export async function addUserMessage(
       ...(input.researchPlan ? { researchPlan: input.researchPlan } : {}),
       ...(input.researchMode ? { researchMode: input.researchMode } : {}),
     };
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, path);
+  }
+}
+
+export async function updateUserMessage(
+  uid: string,
+  conversationId: string,
+  messageId: string,
+  input: {
+    content: string;
+    provider?: string;
+    model?: string;
+    citations?: ResearchCitation[];
+    researchPlan?: string;
+    researchMode?: ResearchUserMode;
+    interrupted?: boolean;
+  }
+): Promise<void> {
+  const path = `users/${uid}/conversations/${conversationId}/messages/${messageId}`;
+  try {
+    await updateDoc(doc(db, 'users', uid, 'conversations', conversationId, 'messages', messageId), {
+      content: input.content.slice(0, 200000),
+      provider: (input.provider || '').slice(0, 80),
+      model: (input.model || '').slice(0, 160),
+      interrupted: Boolean(input.interrupted),
+      ...(input.researchPlan ? { researchPlan: String(input.researchPlan).slice(0, 120) } : {}),
+      ...(input.researchMode ? { researchMode: input.researchMode } : {}),
+      updatedAt: serverTimestamp(),
+    });
   } catch (error) {
     handleFirestoreError(error, OperationType.WRITE, path);
   }

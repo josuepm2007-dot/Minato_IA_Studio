@@ -52,6 +52,14 @@ import {
 } from './FileInspectorModal';
 import { extractCodeBlocks, MarkdownView } from './MarkdownView';
 import { apiFetch, readJsonResponse } from '../utils/http';
+import {
+  buildContextMeter,
+  exportConversationMarkdown,
+  formatUsage,
+  isPublicKeylessProvider,
+  localLimitsWarning,
+  providerDestinationNotice,
+} from '../../shared/chatHonesty';
 
 function isSafeExternalUrl(raw: string): boolean {
   return /^https?:\/\//i.test(String(raw || '').trim());
@@ -87,7 +95,8 @@ interface ChatTabProps {
       researchStatus?: string;
       citations?: ResearchCitation[];
     }) => void,
-    attachments?: UploadedAttachment[]
+    attachments?: UploadedAttachment[],
+    options?: { allowSensitiveContext?: boolean }
   ) => Promise<boolean>;
   onStopGeneration: () => void;
   workspaceFiles: WorkspaceFile[];
@@ -216,6 +225,8 @@ export function ChatTab({
     Record<string, boolean>
   >({});
   const [convSearch, setConvSearch] = useState('');
+  const [saveAttachmentsToDocuments, setSaveAttachmentsToDocuments] = useState(false);
+  const [allowSensitiveContext, setAllowSensitiveContext] = useState(false);
   const [convFilter, setConvFilter] = useState<'active' | 'archived' | 'trashed'>('active');
   const [convProjectFilter, setConvProjectFilter] = useState<string>('all');
 
@@ -268,6 +279,7 @@ export function ChatTab({
     onStatusMessage(`Reconociendo y validando ${files.length} archivo(s)...`);
     try {
       const formData = new FormData();
+      formData.append('saveToDocuments', String(saveAttachmentsToDocuments));
       for (const file of files.slice(0, 10)) {
         formData.append('files', file);
       }
@@ -275,14 +287,14 @@ export function ChatTab({
         method: 'POST',
         body: formData,
       });
-      const data = await readJsonResponse<{ files?: UploadedAttachment[] }>(
+      const data = await readJsonResponse<{ files?: UploadedAttachment[]; notice?: string }>(
         res,
         'No se pudieron analizar los archivos.'
       );
       const analyzed: UploadedAttachment[] = data.files || [];
       setPendingAttachments((prev) => [...prev, ...analyzed]);
       onStatusMessage(
-        `${analyzed.length} archivo(s) reconocido(s) y listo(s) para analizar`
+        data.notice || `${analyzed.length} archivo(s) reconocido(s) y listo(s) para analizar`
       );
       textareaRef.current?.focus();
     } catch (err: unknown) {
@@ -334,14 +346,7 @@ export function ChatTab({
   const handleExportMarkdown = () => {
     if (messages.length === 0) return;
     const title = activeConv?.title || 'conversacion-minato';
-    const md = [
-      `# ${title}`,
-      '',
-      ...messages.map(
-        (m) =>
-          `## ${m.role === 'user' ? 'Usuario' : `MINATO Beta (${m.provider || 'IA'}${m.model ? ` / ${m.model}` : ''})`}\n\n${m.content}\n`
-      ),
-    ].join('\n');
+    const md = exportConversationMarkdown(title, messages);
     const blob = new Blob([md], { type: 'text/markdown;charset=utf-8' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
@@ -406,7 +411,8 @@ export function ChatTab({
       const sent = await onSendMessage(
         trimmed,
         (info) => setStreamingInfo(info),
-        attachmentsToSend
+        attachmentsToSend,
+        { allowSensitiveContext }
       );
       if (!sent) {
         setDraftInput((prev) => prev || trimmed);
@@ -441,6 +447,20 @@ export function ChatTab({
   };
 
   const isEmpty = messages.length === 0 && !streamingInfo;
+  const effectiveProviderName = availableProviders.includes(selectedProvider)
+    ? selectedProvider
+    : availableProviders[0] || '';
+  const publicKeyless = isPublicKeylessProvider(effectiveProviderName);
+  const limitsWarning = localLimitsWarning({
+    conversationCount: conversations.length,
+    messageCount: messages.length,
+  });
+  const contextMeter = buildContextMeter({
+    historyChars: messages.reduce((a, m) => a + m.content.length, 0),
+    memoryChars: useProjectMemory ? 1200 : 0,
+    documentsChars:
+      (selectedDocIds?.length || 0) * 3200 + (useKnowledgeRag ? 3200 : 0),
+  });
 
   return (
     <div className="flex h-full min-h-0">
@@ -1068,6 +1088,18 @@ export function ChatTab({
                     {msg.role === 'assistant' ? (
                       <>
                         <MarkdownView content={msg.content} />
+                        {(msg.ragSources?.length || msg.usage || msg.interrupted || msg.providerFallback) && (
+                          <div className="mt-2 space-y-1 text-[11.5px] text-slate-400">
+                            {msg.ragSources && msg.ragSources.length > 0 && (
+                              <div>Base RAG usada: {msg.ragSources.map((r) => r.title).join(' · ')}</div>
+                            )}
+                            {msg.providerFallback && (
+                              <div>Fallback: {msg.providerFallback.from} → {msg.providerFallback.to}</div>
+                            )}
+                            {formatUsage(msg.usage) && <div>{formatUsage(msg.usage)}</div>}
+                            {msg.interrupted && <div className="text-amber-300">Respuesta interrumpida (parcial guardada)</div>}
+                          </div>
+                        )}
                         {((msg.citations && msg.citations.length > 0) ||
                           (msg.contradictions && msg.contradictions.length > 0) ||
                           (msg.staleWarnings && msg.staleWarnings.length > 0)) && (
@@ -1270,6 +1302,37 @@ export function ChatTab({
 
         {/* Unified Composer with Context Budget Notices & Pending File Attachments */}
         <div className="surface-panel border-t px-6 py-4">
+          {effectiveProviderName && (
+            <div className="mx-auto mb-2.5 max-w-3xl rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-3 py-2 text-[11.5px] text-slate-300">
+              <div>{providerDestinationNotice({
+                providerName: effectiveProviderName,
+                publicKeyless,
+                sendsMemory: useProjectMemory && (!publicKeyless || allowSensitiveContext),
+                sendsDocuments: (useKnowledgeRag || (selectedDocIds?.length || 0) > 0) && (!publicKeyless || allowSensitiveContext),
+              })}</div>
+              <div className="mt-1 flex flex-wrap items-center gap-3">
+                <span title="Estimación de contexto ocupado">
+                  Contexto ~{contextMeter.percent}% ({contextMeter.totalTokens.toLocaleString('es')} tokens est. · {contextMeter.breakdown.map((b) => `${b.label} ${b.percent}%`).join(' · ')})
+                </span>
+                {publicKeyless && (
+                  <label className="flex cursor-pointer items-center gap-1.5">
+                    <input type="checkbox" checked={allowSensitiveContext} onChange={(e) => setAllowSensitiveContext(e.target.checked)} className="h-3.5 w-3.5 accent-amber-400" />
+                    Permitir memoria/documentos a este proveedor público
+                  </label>
+                )}
+                <label className="flex cursor-pointer items-center gap-1.5">
+                  <input type="checkbox" checked={saveAttachmentsToDocuments} onChange={(e) => setSaveAttachmentsToDocuments(e.target.checked)} className="h-3.5 w-3.5 accent-sky-400" />
+                  Guardar adjuntos en Documentos e indexar en RAG
+                </label>
+              </div>
+              {limitsWarning && (
+                <div className="mt-1 flex flex-wrap items-center gap-2 text-amber-200">
+                  <span>{limitsWarning}</span>
+                  <button type="button" onClick={handleExportMarkdown} className="btn-base py-0.5 text-[11px]">Exportar conversación</button>
+                </div>
+              )}
+            </div>
+          )}
           {contextOverflow && (
             <div className="mx-auto mb-3 flex max-w-3xl flex-wrap items-start justify-between gap-3 rounded-xl border border-amber-500/40 bg-amber-500/10 px-4 py-3 text-[12.5px] text-amber-100">
               <div className="min-w-0 flex-1 space-y-1">

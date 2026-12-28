@@ -215,6 +215,8 @@ export const chatStreamSchema = z.object({
   researchMode: z.enum(['auto', 'off', 'web', 'deep', 'repos']).optional(),
   urls: z.array(z.string().trim().max(1000)).max(6).optional(),
   useKnowledgeRag: z.boolean().optional(),
+  useMemory: z.boolean().optional(),
+  allowSensitiveContext: z.boolean().optional(),
   useGoogleSearch: z.boolean().optional(),
   useUrlContext: z.boolean().optional(),
   previousInteractionId: z.string().trim().max(200).optional(),

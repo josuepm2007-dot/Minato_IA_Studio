@@ -51,6 +51,14 @@ import { classifyAiError } from '../usageTracker.ts';
 import { chatStreamSchema, conversationUpdateSchema, parseWithSchema } from '../validation.ts';
 import type { WorkspaceManager } from '../workspace.ts';
 import { applyClientProviderConfig } from './providers.ts';
+import {
+  isPublicKeylessProvider,
+  providerDestinationNotice,
+  resolveChatSwitches,
+  shouldSaveAttachmentToDocuments,
+  shouldStripSensitiveContext,
+  summarizeRagSources,
+} from '../../shared/chatHonesty.ts';
 
 function resolveAtMentions(
   workspace: WorkspaceManager,
@@ -279,7 +287,11 @@ export function createChatAndFilesRouter(
               uploadStore.analyzeFile(f.originalname, f.mimetype, f.buffer)
             )
           );
-          if (studioStore) {
+          const saveToDocuments = shouldSaveAttachmentToDocuments(
+            req.body?.saveToDocuments === 'true' || req.body?.saveToDocuments === true
+          );
+          const savedDocumentNames: string[] = [];
+          if (studioStore && saveToDocuments) {
             const activeProject = workspace.getActivePath(ownerUid) || undefined;
             for (const rec of analyzed) {
               const saved = studioStore.saveDocument({
@@ -290,6 +302,7 @@ export function createChatAndFilesRouter(
                 extractedText: rec.extractedText,
                 truncated: rec.truncated,
               });
+              savedDocumentNames.push(saved.filename);
               if (services?.knowledgeIndex && rec.extractedText.trim()) {
                 services.knowledgeIndex
                   .indexSource({
@@ -308,6 +321,10 @@ export function createChatAndFilesRouter(
           }
           res.json({
             files: analyzed.map((rec) => uploadStore.toPublicSummary(rec)),
+            savedToDocuments: savedDocumentNames,
+            notice: savedDocumentNames.length > 0
+              ? `Guardado en Documentos e indexado en RAG: ${savedDocumentNames.join(', ')}`
+              : 'Adjunto listo solo para esta conversación: no se guardó en Documentos ni se indexó en RAG.',
           });
         } catch (err: unknown) {
           res.status(400).json({
@@ -550,6 +567,36 @@ export function createChatAndFilesRouter(
     let firstErrorCat: AiErrorCategory | undefined;
     let recordedExecution = false;
 
+    const switches = resolveChatSwitches({
+      researchMode: parsed.researchMode,
+      useMemory: parsed.useMemory,
+      hasProjectPath: Boolean(parsed.memoryProjectPath?.trim()),
+      useKnowledgeRag: parsed.useKnowledgeRag,
+      useGoogleSearch: parsed.useGoogleSearch,
+      useUrlContext: parsed.useUrlContext,
+      hasResearchHub: Boolean(services?.researchHub),
+      hasKnowledgeIndex: Boolean(services?.knowledgeIndex),
+      hasMcp: Boolean(services?.mcpManager),
+    });
+    const publicKeyless = isPublicKeylessProvider(chosenName, chosenCfg);
+    const stripSensitive = shouldStripSensitiveContext({
+      publicKeyless,
+      allowSensitiveContext: parsed.allowSensitiveContext,
+    });
+    if (publicKeyless) {
+      sendEvent({
+        event: 'provider_notice',
+        provider: chosenName,
+        publicKeyless: true,
+        sensitiveContextStripped: stripSensitive,
+        notice: providerDestinationNotice({
+          providerName: chosenName,
+          publicKeyless: true,
+          sendsMemory: !stripSensitive && switches.memoryScopes.length > 0,
+          sendsDocuments: !stripSensitive && (storedDocs.length > 0 || switches.ragEnabled),
+        }),
+      });
+    }
     const allCitations: ResearchCitation[] = [];
     const mergeCitations = (incoming: ResearchCitation[]) => {
       for (const cit of incoming) {
@@ -562,7 +609,7 @@ export function createChatAndFilesRouter(
 
     // 1. Proportional External Research (Web / Deep / Repos / URLs)
     let researchBundle: ResearchBundle | null = null;
-    if (services?.researchHub && parsed.researchMode !== 'off') {
+    if (services?.researchHub && switches.webEnabled) {
       try {
         researchBundle = await services.researchHub.runResearch({
           query: text,
@@ -607,7 +654,7 @@ export function createChatAndFilesRouter(
       score: number;
       isStale: boolean;
     }> = [];
-    if (services?.knowledgeIndex && parsed.useKnowledgeRag !== false) {
+    if (services?.knowledgeIndex && switches.ragEnabled && !stripSensitive) {
       try {
         const excludeDocSourceIds = storedDocs.map((d) => `doc:${d.id}`);
         ragHits = await services.knowledgeIndex.search(text, {
@@ -624,9 +671,9 @@ export function createChatAndFilesRouter(
 
     const memoryProjectPath =
       parsed.memoryProjectPath?.trim() || workspace.getActivePath(ownerUid) || '';
-    const memoryItems = studioStore
+    const memoryItems = studioStore && !stripSensitive && switches.memoryScopes.length > 0
       ? studioStore.selectScopedMemoryItems({
-          scopes: parsed.memoryProjectPath ? ['global', 'project'] : ['global'],
+          scopes: switches.memoryScopes,
           projectPath: memoryProjectPath,
           conversationId: Number.isFinite(convId) ? String(convId) : undefined,
           query: text,
@@ -660,7 +707,7 @@ export function createChatAndFilesRouter(
       providerUrl: chosenCfg?.url,
       providerType: chosenCfg?.type,
       level: parsed.reducedContext ? 'compact' : 'normal',
-      hasTools: isGeminiProvider,
+      hasTools: isGeminiProvider && switches.geminiToolNames.length > 0,
       coreSystemPrompt,
       customSystemInstruction: parsed.systemInstruction?.trim(),
       previousSummary: parsed.previousSummary?.trim(),
@@ -673,9 +720,9 @@ export function createChatAndFilesRouter(
         scope: m.scope,
       })),
       workspaceFiles: attachedFiles,
-      uploadsContext,
-      uploadImages,
-      storedDocs: storedDocs.map((d) => ({
+      uploadsContext: stripSensitive ? '' : uploadsContext,
+      uploadImages: stripSensitive ? [] : uploadImages,
+      storedDocs: (stripSensitive ? [] : storedDocs).map((d) => ({
         id: d.id,
         filename: d.filename,
         formatName: d.formatName,
@@ -722,7 +769,7 @@ export function createChatAndFilesRouter(
     let geminiOptions: GeminiInteractionsOptions | undefined;
     if (isGeminiProvider) {
       const fnTools: GeminiFunctionToolSpec[] = [];
-      if (services?.researchHub) {
+      if (services?.researchHub && switches.webEnabled) {
         fnTools.push({
           name: 'web_search',
           description: 'Busca información actualizada en múltiples motores web.',
@@ -790,7 +837,7 @@ export function createChatAndFilesRouter(
           },
         });
       }
-      fnTools.push({
+      if (switches.webEnabled) fnTools.push({
         name: 'search_repos',
         description: 'Busca repositorios públicos en GitHub por término clave.',
         parameters: {
@@ -807,7 +854,7 @@ export function createChatAndFilesRouter(
           return { repos: hits };
         },
       });
-      fnTools.push({
+      if (switches.webEnabled) fnTools.push({
         name: 'inspect_repo',
         description: 'Inspecciona releases, issues, README y dependencias de un repositorio GitHub (owner/repo).',
         parameters: {
@@ -821,7 +868,7 @@ export function createChatAndFilesRouter(
           return inspectGitHubRepo(String(args.repo || ''));
         },
       });
-      if (services?.knowledgeIndex) {
+      if (services?.knowledgeIndex && switches.ragEnabled && !stripSensitive) {
         fnTools.push({
           name: 'knowledge_search',
           description: 'Consulta la base de conocimiento indexada (RAG) del usuario actual.',
@@ -867,16 +914,16 @@ export function createChatAndFilesRouter(
       geminiOptions = {
         previousInteractionId: parsed.previousInteractionId,
         store: true,
-        useGoogleSearch:
+        useGoogleSearch: switches.webEnabled && Boolean(
           parsed.useGoogleSearch ??
           (parsed.researchMode === 'web' ||
             parsed.researchMode === 'deep' ||
-            (researchBundle?.plan !== undefined &&
-              researchBundle.plan !== 'none' &&
-              parsed.researchMode !== 'off')),
-        useUrlContext:
+            (researchBundle?.plan !== undefined && researchBundle.plan !== 'none'))
+        ),
+        useUrlContext: switches.webEnabled && Boolean(
           parsed.useUrlContext ??
-          Boolean((parsed.urls && parsed.urls.length > 0) || /https?:\/\//i.test(text)),
+          Boolean((parsed.urls && parsed.urls.length > 0) || /https?:\/\//i.test(text))
+        ),
         functionTools: fnTools,
         maxToolRounds: 4,
         onInteractionId: (id) => {
@@ -1054,7 +1101,7 @@ export function createChatAndFilesRouter(
           modelOverride: parsed.modelOverride,
           freeModeOnly,
           allowPaid: parsed.allowPaid,
-          allowProviderFallback: !preferred,
+          allowProviderFallback: true,
           geminiOptions,
         }
       )) {
@@ -1172,6 +1219,10 @@ export function createChatAndFilesRouter(
             interactionId: capturedInteractionId,
             progressiveSummary: budgeted.nextProgressiveSummary || undefined,
             researchMode: parsed.researchMode || 'auto',
+            ragSources: summarizeRagSources(ragHits),
+            providerFallback: providerSwitches.length > 0
+              ? { from: providerSwitches[0].fromProvider, to: activeProviderName, reason: providerSwitches[0].reason }
+              : undefined,
           };
           if (clientManaged) {
             sendEvent({

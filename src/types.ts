@@ -311,6 +311,10 @@ export interface ChatMessage {
   staleWarnings?: string[];
   interactionId?: string;
   researchMode?: ResearchUserMode;
+  ragSources?: Array<{ title: string; sourceId: string; snippet: string; score: number }>;
+  usage?: { inputTokens?: number; outputTokens?: number; totalTokens?: number; estimated?: boolean; costUsd?: number };
+  interrupted?: boolean;
+  providerFallback?: { from: string; to: string; reason?: string };
 }
 
 export type ProjectStatus =

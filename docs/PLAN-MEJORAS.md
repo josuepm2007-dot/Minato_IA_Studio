@@ -760,3 +760,28 @@ validación HTTP de `stageValidators.ts`; la preview integrada
 (`livePreview.ts`) ya no añade la sugerencia genérica de instalar.
 Pruebas en `tests/fase14Convierte.test.ts`. Sin rutas nuevas (inventario
 sigue en 383). Siguiente módulo en orden de menú: Chat IA (4 de 17).
+
+## Fase 15 · Chat IA honesto (local, sin publicar, 2026-12-28)
+
+Módulo 4 de 17 en orden de menú. Decisiones puras compartidas en
+`shared/chatHonesty.ts` (interruptores, proveedor público sin clave,
+fallback, consentimiento de adjuntos, fuentes RAG, medidor de contexto,
+límites locales, exportar, reemplazar al regenerar, parcial interrumpida,
+formato de usage) cableadas en servidor (`server/routes/chat.ts`,
+`server/validation.ts`) y cliente (`ChatTab`, `useChatAttempt`,
+`catalogChatHandlers`, `firestoreStore.updateUserMessage`).
+
+Arreglos: sin web = sin herramientas de búsqueda ni Google Search/URL
+context también con Gemini; Memoria apagada excluye global y proyecto;
+RAG visible en la respuesta (`ragSources`) y apagable por conversación;
+Pollinations sin clave no recibe memoria/documentos/RAG/adjuntos sin
+permiso explícito y la UI avisa el destino del contexto antes de enviar;
+fallback entre proveedores también con preferido elegido, respetando
+enfriamientos de Fase 8 y avisando el salto; adjuntar no guarda ni
+indexa sin consentimiento explícito (casilla + aviso de lo guardado);
+tokens por mensaje visibles (estimación marcada); detener guarda la
+parcial interrumpida; regenerar reemplaza en local y en nube sin
+duplicar; aviso previo a topes locales 40/100 con exportación Markdown;
+medidor de contexto estimado con desglose. Pruebas en
+`tests/fase15ChatIA.test.ts`. Sin rutas nuevas (inventario sigue en 383).
+Siguiente módulo en orden de menú: Agentes IA (5 de 17).
