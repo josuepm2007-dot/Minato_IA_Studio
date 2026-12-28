@@ -236,6 +236,21 @@ export abstract class GlobalOrchestratorWorkspaceActionsLayer extends GlobalOrch
         }
         const preTarget = this.workspace.safePath(fileItem.path, projectPath, false, ownerUid);
         const preExists = fs.existsSync(preTarget) && fs.statSync(preTarget).isFile();
+        // Fase 14.1: «create» sobre un archivo existente se trata como
+        // modificación completa con respaldo previo y escritura atómica
+        // (saveFile abajo), nunca como borrado ni creación que pise sin red.
+        if (fileItem.action === 'create' && preExists) {
+          logs.push({
+            id: `tool-${crypto.randomUUID().slice(0, 8)}`,
+            timestamp: new Date().toISOString(),
+            agentId: agent.id,
+            agentName: agent.name,
+            tool: 'create_on_existing_guard',
+            target: fileItem.path,
+            status: 'ok',
+            summary: `"${normItemPath}" ya existía: el create se trató como modificación completa con respaldo automático previo.`,
+          });
+        }
 
         let resolvedFileContent = fileItem.content;
         let usedPatchMode = false;

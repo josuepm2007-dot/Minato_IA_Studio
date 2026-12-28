@@ -590,6 +590,8 @@ export abstract class GlobalOrchestratorCoreLayer {
     inspectionCache?: RunInspectionCache;
     ownerUid?: string;
     incrementalTargets?: string[];
+    ownedPathPatterns?: string[];
+    authorizedPaths?: string[];
   }): Promise<{
     contextReport: string;
     logs: AgentToolExecutionLog[];

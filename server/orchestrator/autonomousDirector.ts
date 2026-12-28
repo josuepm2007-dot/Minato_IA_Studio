@@ -39,6 +39,8 @@ export interface RequestDomainAnalysis {
   complexityLevel: 'simple' | 'moderate' | 'complex';
   requestKind: RequestKind;
   detectedDomains: string[];
+  /** Fase 14.1: la tarea pide trabajo de interfaz Y de API/servidor. */
+  crossLayerFeature?: boolean;
   promptTokens: string[];
   wantsVisualAssets: boolean;
   wantsWorkspaceCode: boolean;
@@ -340,6 +342,23 @@ export function analyzeAutonomousRequest(
       lower
     );
   const explicitFullstackRequest = hasNonNegatedPattern(lower, /full-?stack/i);
+  // Fase 14.1: trabajo cruzado explícito front + back en un proyecto
+  // existente («el backend filtra y el frontend muestra un buscador»).
+  // Antes el modo incremental apagaba la señal fullstack y reclutaba un
+  // solo backend que también escribía el frontend. Exige mención de ambas
+  // capas o archivos afectados en ambas, para no inflar tareas de una capa.
+  const mentionsFrontendLayer =
+    /(frontend|interfaz|buscador|bot[oó]n|pantalla|vista|componente|react|tsx|jsx|ui\b)/i.test(lower) ||
+    affectedFiles.some((f) => /\.(?:tsx|jsx|css|scss|html)$/i.test(f));
+  const mentionsBackendLayer =
+    /(backend|servidor|endpoint|api\b|ruta|controller|servicio)/i.test(lower) ||
+    affectedFiles.some((f) => /(?:^|\/)(?:server|api|routes?|controllers?|backend|middleware)/i.test(f));
+  const crossLayerFeature =
+    buildIntent &&
+    detectedDomains.has('frontend') &&
+    (detectedDomains.has('backend') || detectedDomains.has('api')) &&
+    mentionsFrontendLayer &&
+    mentionsBackendLayer;
   // Fullstack exige capas reales en una construcción: frontend + backend, o
   // petición explícita. Backend+API o backend+BD solos son un servicio, y
   // mencionar login/dashboard en un arreglo no convierte nada en fullstack.
@@ -509,6 +528,7 @@ export function analyzeAutonomousRequest(
     complexityLevel,
     requestKind,
     detectedDomains: Array.from(detectedDomains),
+    crossLayerFeature,
     promptTokens,
     wantsVisualAssets,
     wantsWorkspaceCode: buildIntent || Boolean(options.allowWorkspaceWrite && mentionsSpecificFile),
@@ -1491,6 +1511,12 @@ export function selectAutonomousTeam(options: {
     enterprise_platform: 8,
   };
   let teamCap = capByKind[analysis.requestKind];
+  // Fase 14.1: front + back explícito necesita un constructor por capa,
+  // aunque el alcance incremental lo clasifique simple. Sin pisos: una
+  // sola capa sigue con 1. Un máximo explícito del usuario manda.
+  if (analysis.crossLayerFeature && explicitCount.exact === undefined) {
+    teamCap = Math.max(teamCap, 2);
+  }
   if (explicitCount.max !== undefined) teamCap = Math.min(teamCap, explicitCount.max);
   if (explicitCount.exact !== undefined) teamCap = explicitCount.exact;
   if (explicitCount.all && explicitCount.max === undefined) teamCap = scored.length;
@@ -1763,6 +1789,14 @@ export function selectAutonomousTeam(options: {
         if (hasFrontendEvidence) constructorRoles.push('frontend_developer');
         if (hasDatabaseEvidence) constructorRoles.push('database_engineer');
         constructorRoles.push('fullstack_developer', 'backend_developer', 'frontend_developer');
+        // Fase 14.1: front + back explícito = un constructor por capa con
+        // dueños separados en el plan, no un backend escribiendo React.
+        if (analysis.crossLayerFeature && hasBackendEvidence && hasFrontendEvidence) {
+          return [
+            { roles: ['backend_developer', 'api_developer'], required: true },
+            { roles: ['frontend_developer'], required: true },
+          ];
+        }
         const slots: TeamSlot[] = [{ roles: constructorRoles, required: true }];
         const affectedLayers = [hasBackendEvidence, hasFrontendEvidence, hasDatabaseEvidence].filter(
           Boolean
@@ -1997,13 +2031,15 @@ export function assignCentralizedFileOwnership(
       for (const filePath of affectedList) {
         const lowerFile = filePath.toLowerCase();
         let owner = writers[0];
-        if (/\.(tsx|jsx|css|scss|html)$/i.test(lowerFile) || /(^|\/)(frontend|client|web|src)\//.test(lowerFile) || /(components?|pages?|views?|styles?)\//.test(lowerFile)) {
-          owner =
-            writers.find((w) => ['frontend_developer', 'fullstack_developer'].includes(w.specializedRole || '')) ||
-            owner;
-        } else if (/(^|\/)(backend|server|api|routes?|controllers?|middlewares?|services?)\//.test(lowerFile)) {
+        // Fase 14.1: backend primero — «backend/src/routes/tasks.ts»
+        // contiene «src/» y caía en el dueño frontend.
+        if (/(^|\/)(backend|server|api|routes?|controllers?|middlewares?)\//.test(lowerFile)) {
           owner =
             writers.find((w) => ['backend_developer', 'api_developer', 'fullstack_developer'].includes(w.specializedRole || '')) ||
+            owner;
+        } else if (/\.(tsx|jsx|css|scss|html)$/i.test(lowerFile) || /(^|\/)(frontend|client|web|src)\//.test(lowerFile) || /(components?|pages?|views?|styles?)\//.test(lowerFile)) {
+          owner =
+            writers.find((w) => ['frontend_developer', 'fullstack_developer'].includes(w.specializedRole || '')) ||
             owner;
         } else if (/(schema|prisma|drizzle|migration|database|db\/|\.sql$)/.test(lowerFile)) {
           owner =

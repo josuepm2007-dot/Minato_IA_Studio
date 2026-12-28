@@ -625,3 +625,24 @@ anti-bucle/delegación/duración de Fase 10 se evalúan antes y después de cada
 agente con datos reales; UNLIMITED sigue sin tope interno de tokens. El
 router aplica piso de calidad para código sobre la penalización por
 diversidad. Pruebas en `tests/fase14ChatGlobal.test.ts`.
+
+## Fase 14.1 · Arreglo de lo que la prueba reveló (local, sin publicar, 2026-12-28)
+
+La prueba real con TaskFlow reveló tres fallos: tarea front+back con un solo
+Backend que también escribió el frontend duplicando `filteredTasks`, agente
+que reescribió `TasksView.tsx` sin haberlo leído y archivo que terminó
+borrado tras la reparación. Causa raíz del borrado: el checkpoint de
+reparación progresiva solo capturaba los archivos objetivo del diagnóstico;
+`recordPostRepairFileStates` asumía «creado en la reparación»
+(`existed: false`) todo archivo tocado fuera de ese conjunto y el rollback
+por validación fallida lo eliminaba. Arreglos: inventario preexistente en
+el checkpoint (el rollback restaura el original), «create» sobre existente
+como modificación completa con respaldo y escritura atómica con registro
+visible, guardián de corrida (`server/orchestrator/runFileGuard.ts`) con
+inventario de inicio y verificación final que restaura desaparecidos sin
+borrado aprobado y bloquea la entrega, reclutamiento front+back explícito
+con un constructor por capa y dueños separados (sin pisos; una capa sigue
+con 1; `backend/src/...` ya no se asigna al frontend) y contexto con el
+contenido actual completo de los archivos en propiedad/autorizados antes de
+reescribir (límite por archivo y aviso de truncado). Pruebas en
+`tests/fase14Arreglo.test.ts`. Sin rutas nuevas (inventario sigue en 383).

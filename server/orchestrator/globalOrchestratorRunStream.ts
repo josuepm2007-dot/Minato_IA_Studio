@@ -50,6 +50,11 @@ import {
   sha256OfContent,
   updateSharedPlanTask,
 } from './sharedRunPlan.ts';
+import {
+  captureRunFileInventory,
+  verifyAndRestoreMissingFiles,
+  type RunFileInventory,
+} from './runFileGuard.ts';
 
 export abstract class GlobalOrchestratorRunStreamLayer extends GlobalOrchestratorWorkspaceActionsLayer {
   async *runStream(
@@ -445,6 +450,14 @@ export abstract class GlobalOrchestratorRunStreamLayer extends GlobalOrchestrato
       projectPath && fs.existsSync(projectPath)
         ? this.workspace.listFiles('', projectPath, 160, ownerUid).map((f) => f.path)
         : [];
+
+    // Fase 14.1: inventario de archivos que existen al empezar la corrida.
+    // Al cerrar, ninguno puede haber desaparecido sin borrado explícito
+    // aprobado; si falta, se restaura y la entrega se bloquea.
+    const runStartInventory: RunFileInventory =
+      projectPath && fs.existsSync(projectPath)
+        ? captureRunFileInventory(projectPath)
+        : { files: new Map(), truncated: false };
 
     const runAuthority = buildBlueprintFromWorkspace({
       projectPath: projectPath || process.cwd(),
@@ -2020,6 +2033,8 @@ export abstract class GlobalOrchestratorRunStreamLayer extends GlobalOrchestrato
                   ? memberPlan.authorizedPaths
                   : affectedPathsForTeam
                 : undefined,
+              ownedPathPatterns: memberPlan?.ownedPathPatterns,
+              authorizedPaths: memberPlan?.authorizedPaths,
             });
             chronometer.finishTask(toolTask.id, 'completed', {
               cacheHit: toolRes.logs.some((l) => Boolean(l.cacheHit)),
@@ -5410,6 +5425,13 @@ REGLA DE HONESTIDAD: NUNCA afirmes que "los archivos fueron creados" o "guardado
                   }
                 }
 
+                // Fase 14.1: borrado explícito de reparación = aprobado
+                // para el guardián final; una desaparición sin este log, no.
+                for (const log of repairApplied.logs) {
+                  if (log.tool === 'delete_file' && log.status === 'ok' && log.target) {
+                    deletedFilesInRun.add(log.target);
+                  }
+                }
                 for (const f of repairApplied.touched) {
                   const existsAfter = fs.existsSync(path.join(projectPath, f));
                   if (!existsAfter) {
@@ -6615,6 +6637,56 @@ REGLA DE HONESTIDAD: NUNCA afirmes que "los archivos fueron creados" o "guardado
         }
       }
 
+      // Fase 14.1: ningún archivo preexistente puede desaparecer sin
+      // borrado explícito aprobado. Si desapareció (rollback, merge,
+      // limpieza), se restaura desde el inventario de inicio, se registra
+      // y la entrega queda bloqueada, nunca certificada en silencio.
+      const fase141MissingRestored: string[] = [];
+      // Borrados explícitos de cualquier agente/reparación (logs delete_file
+      // ok) cuentan como aprobados; el resto de desapariciones, no.
+      for (const exec of previousRoundExecutions) {
+        for (const log of exec.toolLogs || []) {
+          if (log.tool === 'delete_file' && log.status === 'ok' && log.target) {
+            deletedFilesInRun.add(log.target);
+          }
+        }
+      }
+      if (allowWorkspaceWrite && projectPath && runStartInventory.files.size > 0) {
+        const guard = verifyAndRestoreMissingFiles({
+          root: projectPath,
+          inventory: runStartInventory,
+          approvedDeletes: deletedFilesInRun,
+          restore: (rel, content) => {
+            const abs = path.resolve(projectPath, ...rel.split('/'));
+            fs.mkdirSync(path.dirname(abs), { recursive: true });
+            const tmp = `${abs}.minato-restore-${crypto.randomUUID().slice(0, 8)}`;
+            fs.writeFileSync(tmp, content, 'utf-8');
+            fs.renameSync(tmp, abs);
+          },
+        });
+        if (guard.missing.length > 0) {
+          fase141MissingRestored.push(...guard.missing);
+          run.recoveryLog!.push({
+            id: `rec-${crypto.randomUUID().slice(0, 8)}`,
+            timestamp: new Date().toISOString(),
+            agentId: 'run-file-guard',
+            agentName: 'Guardián de corrida',
+            fromProvider: '',
+            fromModel: '',
+            toProvider: '',
+            toModel: '',
+            errorCategory: 'unknown',
+            reason: `Archivos desaparecidos sin borrado aprobado: ${guard.missing.join(', ')}. Restaurados desde el inventario de inicio: ${guard.restored.join(', ') || 'ninguno'}.`,
+            attempt: 1,
+          });
+          if (guard.restored.length > 0) {
+            run.touchedFiles = Array.from(
+              new Set([...(run.touchedFiles || []), ...guard.restored])
+            );
+          }
+        }
+      }
+
       // M-007 Bloque 3: Real execution certification via ExecutionVerifier (M-002) & pipelineSemantics (M-003)
       const selectedToolsByAgent: Record<string, string[]> = {};
       for (const [aid, rb] of Object.entries(routeBindings)) {
@@ -6658,6 +6730,7 @@ REGLA DE HONESTIDAD: NUNCA afirmes que "los archivos fueron creados" o "guardado
               .map((l) => l.target as string)
           ),
           ...sharedPlan.ownershipBlocks.map((b) => b.path),
+          ...fase141MissingRestored,
         ])
       );
       const fase14Validation = {

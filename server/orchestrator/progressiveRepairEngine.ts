@@ -16,6 +16,7 @@ import {
 import type { SkillRegistry } from '../engineering/skills/registry.ts';
 import type { AgentProfile } from '../types.ts';
 import { isPathInsideRoot } from './executionCertificationBridge.ts';
+import { captureRunFileInventory } from './runFileGuard.ts';
 import {
   recordOrchestratorSkillEvidence,
   resolveRouteForAgent,
@@ -112,6 +113,13 @@ export interface ProgressiveCheckpointRecord {
   status: 'active' | 'accepted' | 'rolled_back' | 'halted_conflict' | 'unrecoverable';
   postRepairExpectedHashes?: Record<string, string | null>;
   rollbackReport?: RollbackVerificationReport;
+  /**
+   * Fase 14.1: inventario de archivos que existían al crear el checkpoint
+   * (relPath -> contenido). Sin esto, un archivo preexistente tocado fuera
+   * del conjunto objetivo se asumía creado en la reparación y el rollback
+   * lo borraba (TasksView.tsx, prueba real 2026-12-28).
+   */
+  preExistingFiles?: Record<string, string>;
 }
 
 export interface ValidationSnapshot {
@@ -1209,6 +1217,11 @@ export class ProgressiveCheckpointManager {
     }
 
     const testBaseline = this.captureTestBaseline(cleanRoot);
+    // Fase 14.1: inventario preexistente para que el rollback nunca borre
+    // un archivo que ya existía aunque no fuera objetivo del diagnóstico.
+    const preExistingFiles = Object.fromEntries(
+      captureRunFileInventory(cleanRoot, { maxTotalBytes: 8 * 1024 * 1024 }).files
+    );
     const manifestSha256 = sha256Text(
       JSON.stringify({
         ownerUid,
@@ -1238,6 +1251,7 @@ export class ProgressiveCheckpointManager {
       recoverable: true,
       recoverabilityReason: 'Verificación inicial pendiente.',
       status: 'active',
+      preExistingFiles,
     };
 
     const verification = this.verifyCheckpointRecordRecoverability(cp);
@@ -1378,15 +1392,29 @@ export class ProgressiveCheckpointManager {
       if (!isPathInsideRoot(abs, cp.canonicalProjectRoot)) continue;
 
       if (!cp.files.some((f) => f.relPath === rel)) {
-        // Newly created during repair (did not exist at checkpoint time)
-        cp.files.push({
-          relPath: rel,
-          existed: false,
-          content: '',
-          sha256: null,
-          mtimeMs: null,
-          size: 0,
-        });
+        // Fase 14.1: no asumir «creado en la reparación». Si el archivo
+        // existía al crear el checkpoint (aunque no fuera objetivo del
+        // diagnóstico), el rollback debe restaurarlo, nunca borrarlo.
+        const preExisting = cp.preExistingFiles?.[rel];
+        if (typeof preExisting === 'string') {
+          cp.files.push({
+            relPath: rel,
+            existed: true,
+            content: preExisting,
+            sha256: sha256Text(preExisting),
+            mtimeMs: null,
+            size: Buffer.byteLength(preExisting, 'utf-8'),
+          });
+        } else {
+          cp.files.push({
+            relPath: rel,
+            existed: false,
+            content: '',
+            sha256: null,
+            mtimeMs: null,
+            size: 0,
+          });
+        }
       }
 
       if (fs.existsSync(abs)) {

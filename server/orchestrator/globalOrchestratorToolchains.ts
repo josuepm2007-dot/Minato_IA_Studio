@@ -16,6 +16,8 @@ import { classifyResearchNeed } from '../capabilities/researchHub.ts';
 import { GlobalOrchestratorCoreLayer } from './globalOrchestratorCore.ts';
 import { RunInspectionCache } from './runSupport.ts';
 import { compactTextForBudget, selectDynamicImageProvider } from './actions.ts';
+import { matchesDomainPathPattern } from './autonomousDirector.ts';
+import { buildOwnedFilesContext } from './runFileGuard.ts';
 
 export abstract class GlobalOrchestratorToolchainsLayer extends GlobalOrchestratorCoreLayer {
   protected buildWorkspaceContext(instruction: string, projectPath: string, ownerUid = 'local'): string {
@@ -475,6 +477,9 @@ export abstract class GlobalOrchestratorToolchainsLayer extends GlobalOrchestrat
     inspectionCache?: RunInspectionCache;
     ownerUid?: string;
     incrementalTargets?: string[];
+    /** Fase 14.1: archivos en propiedad/autorizados para leer antes de reescribir. */
+    ownedPathPatterns?: string[];
+    authorizedPaths?: string[];
   }): Promise<{
     contextReport: string;
     logs: AgentToolExecutionLog[];
@@ -611,6 +616,47 @@ export abstract class GlobalOrchestratorToolchainsLayer extends GlobalOrchestrat
           : { data: this.workspace.listFiles('', projectPath, 160, ownerUid), cacheHit: false };
         const allWsFiles = filesRes.data;
         if (allWsFiles.length > 0) {
+          // Fase 14.1 · Leer antes de reescribir: contenido actual completo
+          // de los archivos en propiedad/autorizados de este agente. Antes
+          // solo recibía recortes de 1200 chars por patrón de dominio y
+          // reescribió TasksView.tsx sin haberlo visto.
+          const ownedPatterns = options.ownedPathPatterns || [];
+          const concreteOwned = Array.from(
+            new Set([
+              ...(options.authorizedPaths || []).filter((p) => !p.includes('*')),
+              ...ownedPatterns.filter((p) => !p.includes('*')),
+              ...allWsFiles
+                .map((f) => f.path)
+                .filter((p) =>
+                  ownedPatterns.some((pat) => matchesDomainPathPattern(p, pat))
+                ),
+              ...(options.incrementalTargets || []),
+            ])
+          );
+          if (concreteOwned.length > 0 && agent.role !== 'auditor') {
+            const ownedCtx = buildOwnedFilesContext({
+              root: projectPath,
+              concretePaths: concreteOwned,
+              readFile: (rel) => this.workspace.readFile(rel, projectPath, ownerUid),
+            });
+            if (ownedCtx.text) {
+              sections.push(ownedCtx.text);
+              logs.push({
+                id: `tool-${crypto.randomUUID().slice(0, 8)}`,
+                timestamp: new Date().toISOString(),
+                agentId: agent.id,
+                agentName: agent.name,
+                tool: 'workspace_read',
+                target: `${ownedCtx.includedPaths.length} archivo(s) en propiedad`,
+                status: 'ok',
+                summary:
+                  `Contenido actual completo leído antes de reescribir: ${ownedCtx.includedPaths.join(', ')}` +
+                  (ownedCtx.truncatedPaths.length > 0
+                    ? ` (truncados con aviso: ${ownedCtx.truncatedPaths.join(', ')})`
+                    : ''),
+              });
+            }
+          }
           let pattern: RegExp = /\.(ts|tsx|js|jsx|html|css|json|py|sql)$/i;
           if (specRole === 'database_engineer') {
             pattern = /(schema|drizzle|prisma|migration|seed|db|sql)/i;
