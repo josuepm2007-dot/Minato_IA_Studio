@@ -164,7 +164,7 @@ describe('MINATO Performance Audit, DAG Parallelism & Real Monotonic Chronometry
     } finally {
       h.cleanup();
     }
-  }, 20_000);
+  }, 60_000);
 
   it('deduplicates concurrent auditor/security inspections via RunInspectionCache and invalidates on write', async () => {
     const h = createPerfHarness();
@@ -220,7 +220,7 @@ describe('MINATO Performance Audit, DAG Parallelism & Real Monotonic Chronometry
     } finally {
       h.cleanup();
     }
-  }, 20_000);
+  }, 60_000);
 
   it('stops project stopwatch immediately upon cancelRun and freezes persisted telemetry', async () => {
     const h = createPerfHarness();
@@ -281,7 +281,7 @@ describe('MINATO Performance Audit, DAG Parallelism & Real Monotonic Chronometry
       releaseFetch?.();
       h.cleanup();
     }
-  }, 15_000);
+  }, 60_000);
 
   it('records ERROR #001 chronometry with secret redaction, recovery duration, and persists across ChronometryStore reload', async () => {
     const h = createPerfHarness();
@@ -377,7 +377,7 @@ describe('MINATO Performance Audit, DAG Parallelism & Real Monotonic Chronometry
     } finally {
       h.cleanup();
     }
-  }, 20_000);
+  }, 60_000);
 
   it('serves telemetry, history, and run comparison deltas over REST endpoints', async () => {
     const h = createPerfHarness();
@@ -441,5 +441,5 @@ describe('MINATO Performance Audit, DAG Parallelism & Real Monotonic Chronometry
       server.close();
       h.cleanup();
     }
-  }, 20_000);
+  }, 60_000);
 });

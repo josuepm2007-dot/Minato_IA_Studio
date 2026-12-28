@@ -6,6 +6,38 @@ import { validateThreeJsProjectStatic } from '../server/capabilities/toolRegistr
 
 const tmpDirs: string[] = [];
 
+// Fase 4: los monolitos se partieron en módulos; las verificaciones de
+// fuente leen la fachada más los módulos extraídos, con las mismas
+// aserciones sobre el código movido.
+function readSplitSource(files: string[]): string {
+  return files.map((f) => fs.readFileSync(path.resolve(f), 'utf-8')).join('\n');
+}
+
+const ORCHESTRATOR_SOURCE_FILES = [
+  'server/orchestrator.ts',
+  'server/orchestrator/contracts.ts',
+  'server/orchestrator/runSupport.ts',
+  'server/orchestrator/actions.ts',
+  'server/orchestrator/globalOrchestratorCore.ts',
+  'server/orchestrator/globalOrchestratorToolchains.ts',
+  'server/orchestrator/globalOrchestratorWorkspaceActions.ts',
+  'server/orchestrator/globalOrchestratorRunStream.ts',
+  'server/orchestrator/globalOrchestratorCompletion.ts',
+];
+
+const PROVIDERS_SOURCE_FILES = [
+  'server/providers.ts',
+  'server/providers/presets.ts',
+  'server/providers/errors.ts',
+  'server/providers/transport.ts',
+  'server/providers/gemini.ts',
+  'server/providers/providerChat.ts',
+  'server/providers/catalog.ts',
+  'server/providers/registryCore.ts',
+  'server/providers/registryKeys.ts',
+  'server/providers/registryAsk.ts',
+];
+
 function makeTempDir(prefix: string): string {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), prefix));
   tmpDirs.push(dir);
@@ -33,20 +65,14 @@ describe('Optimization & Integrity checks', () => {
     expect(uiSrc).toContain('<option value={4}>4 rondas</option>');
     expect(uiSrc).toContain('<option value={5}>5 rondas</option>');
 
-    const orchSrc = fs.readFileSync(
-      path.resolve('server/orchestrator.ts'),
-      'utf-8'
-    );
+    const orchSrc = readSplitSource(ORCHESTRATOR_SOURCE_FILES);
     expect(orchSrc).not.toContain('Math.max(2, Math.min(input.maxRounds || 2, 3))');
     expect(orchSrc).toContain('Math.max(1, Math.min(input.maxRounds ?? 2, 5))');
     expect(orchSrc).toContain('const failedTargets = new Set<string>()');
   });
 
   it('propagates AbortSignal reasons in providers.ts instead of blindly reporting user cancellation', () => {
-    const provSrc = fs.readFileSync(
-      path.resolve('server/providers.ts'),
-      'utf-8'
-    );
+    const provSrc = readSplitSource(PROVIDERS_SOURCE_FILES);
     expect(provSrc).toContain('function resolveAbortError(signal?: AbortSignal)');
     expect(provSrc).toContain('throw resolveAbortError(externalSignal)');
     expect(provSrc).toContain('reject(resolveAbortError(externalSignal))');

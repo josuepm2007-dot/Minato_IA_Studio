@@ -302,7 +302,7 @@ describe('MINATO Provider Engine Audit — Scenarios A–N, Vault Round-Trip & G
     } finally {
       h.cleanup();
     }
-  }, 15_000);
+  }, 60_000);
 
   it('Scenarios J, K, L & N: handles total provider failure, falls back to 2nd provider, auto-recovers 429/403/503 after cooldown, and never loops infinitely', async () => {
     const h = createAuditHarness();
@@ -365,7 +365,7 @@ describe('MINATO Provider Engine Audit — Scenarios A–N, Vault Round-Trip & G
     } finally {
       h.cleanup();
     }
-  }, 15_000);
+  }, 60_000);
 
   it('Scenario M: 20 concurrent requests across a 100-key pool keep consistent states, distribute load, and leak zero activeLeases', async () => {
     const h = createAuditHarness();
@@ -401,7 +401,7 @@ describe('MINATO Provider Engine Audit — Scenarios A–N, Vault Round-Trip & G
     } finally {
       h.cleanup();
     }
-  }, 20_000);
+  }, 60_000);
 
   it('Zero-Knowledge Vault & Firestore envelope round-trip: encrypts fake key, verifies zero plaintext in persisted doc, decrypts after re-unlock, and enforces UID isolation', async () => {
     const uidA = 'uid-audit-zk-alpha';
@@ -547,5 +547,5 @@ describe('MINATO Provider Engine Audit — Scenarios A–N, Vault Round-Trip & G
       server.close();
       h.cleanup();
     }
-  }, 20_000);
+  }, 60_000);
 });

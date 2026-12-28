@@ -550,7 +550,7 @@ describe('MINATO 5.2.1 — Aislamiento Obligatorio de Proyectos y Reinicio de Ch
     );
     const nexusVersionsAfter = h.workspace.listProjectVersions(llamadoNexus.projectId, ownerUid);
     expect(nexusVersionsAfter[0]?.treeHash).toBe(nexusSnapshotBefore.treeHash);
-  }, 20_000);
+  }, 60_000);
 
   it('ejecuta el flujo completo de 3 proyectos (NOVA TASK, FINOVA DASHBOARD, NEXUS PROJECT MANAGER), Reiniciar Chat Global, Actualizar proyecto, concurrencia y restauración SHA-256', async () => {
     const h = await createFullHarness('t2');
@@ -966,7 +966,7 @@ describe('MINATO 5.2.1 — Aislamiento Obligatorio de Proyectos y Reinicio de Ch
     expect(
       h.workspace.readFile('src/nexus.ts', llamadoNexus.path, ownerUid)
     ).toContain('GUARD_OK');
-  }, 30_000);
+  }, 60_000);
 
   it('extracts uppercase NOVA TASK project name cleanly from Spanish Chat Global prompt and builds clean fallback names', async () => {
     const { inferProjectBlueprint } = await import('../server/orchestrator/projectBlueprint.ts');

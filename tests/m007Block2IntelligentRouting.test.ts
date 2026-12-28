@@ -20,7 +20,6 @@ import { UploadAnalyzerStore } from '../server/fileAnalyzer.ts';
 import { GlobalOrchestrator, type GlobalChatEvent } from '../server/orchestrator.ts';
 import { evaluateMidRunAdaptation } from '../server/orchestrator/autonomousDirector.ts';
 import {
-  findCompatibleStandbyReassignment,
   planUniversalRouting,
   recordOrchestratorSkillEvidence,
 } from '../server/orchestrator/intelligentRoutingCoordinator.ts';

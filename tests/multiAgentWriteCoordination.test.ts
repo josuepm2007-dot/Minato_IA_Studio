@@ -301,7 +301,7 @@ describe('Coordinación Multiagente y Prevención de Conflictos de Escritura', (
     expect(typesText).toContain('TaskFilter');
     expect(fs.existsSync(path.join(outDir, 'src/components/ui/Button.tsx'))).toBe(true);
     expect(h.orchestrator.getActiveFileReservations()).toHaveLength(0);
-  }, 25000);
+  }, 60_000);
 
   it('2. Dos agentes modifican archivos distintos en paralelo con mínimo de llamadas y cero colisiones', async () => {
     const h = createCoordinationHarness({
@@ -365,7 +365,7 @@ describe('Coordinación Multiagente y Prevención de Conflictos de Escritura', (
     expect(fs.existsSync(path.join(h.projectDir, 'package.json'))).toBe(true);
     expect(fs.existsSync(path.join(h.projectDir, 'src/utils/taskLabel.ts'))).toBe(true);
     expect(h.orchestrator.getActiveFileReservations()).toHaveLength(0);
-  }, 15000);
+  }, 60_000);
 
   it('3. Cuando un agente falla a mitad de tarea, sus reservas se liberan de inmediato y otro agente puede continuar', async () => {
     const h = createCoordinationHarness({

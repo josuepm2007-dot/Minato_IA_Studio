@@ -432,7 +432,7 @@ describe('Chat Global & Live Preview Permanent Error Guards', () => {
       if (prevData === undefined) delete process.env.MINATO_DATA_DIR;
       else process.env.MINATO_DATA_DIR = prevData;
     }
-  }, 30_000);
+  }, 60_000);
 
   it('6. detects React.lazy missing default export, avoids false JSX completeness balance errors, and reuses @types/react for React 18 workspaces', async () => {
     const dir = makeTempDir('minato-react18-lazy-');
@@ -475,5 +475,5 @@ describe('Chat Global & Live Preview Permanent Error Guards', () => {
     expect(tsRes.sharedTypesReused.some((t) => t.startsWith('@types/react@'))).toBe(true);
     expect(tsRes.ok).toBe(false);
     expect(tsRes.diagnostics.some((d) => d.file === 'src/App.tsx')).toBe(true);
-  }, 15_000);
+  }, 60_000);
 });

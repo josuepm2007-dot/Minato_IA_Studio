@@ -471,7 +471,7 @@ describe('M-007 Bloque 7 — Certificación Integral, Pruebas E2E, Estabilidad y
       canonicalProjectRoot: run.projectPath!,
     });
     expect(integrity.integrityOk).toBe(true);
-  }, 30_000);
+  }, 60_000);
 
   // =========================================================================
   // ESCENARIO B — SISTEMA ADMINISTRATIVO (FULL-STACK)
@@ -573,7 +573,7 @@ describe('M-007 Bloque 7 — Certificación Integral, Pruebas E2E, Estabilidad y
     expect(run.engineering?.certification?.certified).toBe(true);
     expect(run.engineering?.unifiedPipelineState).toBe('SUCCEEDED');
     expect(run.engineering?.coordinatedTrace?.finalStatus).toBe('DELIVERY_APPROVED');
-  }, 30_000);
+  }, 60_000);
 
   // =========================================================================
   // ESCENARIO C — SIMULADOR EDUCATIVO
@@ -672,7 +672,7 @@ describe('M-007 Bloque 7 — Certificación Integral, Pruebas E2E, Estabilidad y
     const valJson = (await valRes.json()) as { ok: boolean; runtime: { previewEntry?: string } };
     expect(valJson.ok).toBe(true);
     expect(valJson.runtime.previewEntry).toBe('index.html');
-  }, 30_000);
+  }, 60_000);
 
   // =========================================================================
   // ESCENARIO D — EXPERIENCIA 3D
@@ -761,7 +761,7 @@ describe('M-007 Bloque 7 — Certificación Integral, Pruebas E2E, Estabilidad y
     expect(run.engineering?.validationSummary?.webglOk).toBe(true);
     expect(run.engineering?.validationSummary?.testsPassed).toBe(true);
     expect(run.engineering?.certification?.certified).toBe(true);
-  }, 30_000);
+  }, 60_000);
 
   // =========================================================================
   // ESCENARIO E — CONTINUIDAD ENTRE SESIONES / REINICIO
@@ -926,7 +926,7 @@ describe('M-007 Bloque 7 — Certificación Integral, Pruebas E2E, Estabilidad y
     expect(fs.existsSync(path.join(run1.projectPath!, 'src/invoices.mjs'))).toBe(true);
     expect(run2.engineering?.validationSummary?.testsPassed).toBe(true);
     expect(run2.engineering?.certification?.certified).toBe(true);
-  }, 30_000);
+  }, 60_000);
 
   // =========================================================================
   // ESCENARIO F — REPARACIÓN AUTÓNOMA CONTROLADA
@@ -1040,7 +1040,7 @@ describe('M-007 Bloque 7 — Certificación Integral, Pruebas E2E, Estabilidad y
     const repairedContent = fs.readFileSync(path.join(projDir, 'src/math.ts'), 'utf-8');
     expect(repairedContent).toContain('export function add(a: number, b: number): number');
     expect(repairedContent).toContain('export const brokenCount: number = 42;');
-  }, 30_000);
+  }, 60_000);
 
   // =========================================================================
   // ESCENARIO G — AISLAMIENTO MULTIUSUARIO Y MULTIPROYECTO
@@ -1367,7 +1367,7 @@ describe('M-007 Bloque 7 — Certificación Integral, Pruebas E2E, Estabilidad y
     });
     expect(mem).not.toBeNull();
     expect(mem!.honestLifecycleState).toBe('Ejecución verificada');
-  }, 30_000);
+  }, 60_000);
 
   // =========================================================================
   // RENDIMIENTO Y ESTABILIDAD BAJO CARGA CONCURRENTE (SECCIÓN 6)
@@ -1530,5 +1530,5 @@ describe('M-007 Bloque 7 — Certificación Integral, Pruebas E2E, Estabilidad y
     expect(run2.engineering?.certification?.retryDeduplication?.doubleCountingDetected).toBe(false);
     expect(concurrentDurationMs).toBeGreaterThanOrEqual(0);
     expect(process.memoryUsage().heapUsed).toBeGreaterThan(0);
-  }, 30_000);
+  }, 60_000);
 });

@@ -26,6 +26,21 @@ import { WorkspaceManager } from '../server/workspace.ts';
 
 const tempDirs: string[] = [];
 
+// Fase 4: el orquestador se partió en módulos bajo server/orchestrator/;
+// la verificación de fuente lee la fachada más los módulos extraídos, con
+// las mismas aserciones sobre el código movido.
+const ORCHESTRATOR_SOURCE_FILES = [
+  'server/orchestrator.ts',
+  'server/orchestrator/contracts.ts',
+  'server/orchestrator/runSupport.ts',
+  'server/orchestrator/actions.ts',
+  'server/orchestrator/globalOrchestratorCore.ts',
+  'server/orchestrator/globalOrchestratorToolchains.ts',
+  'server/orchestrator/globalOrchestratorWorkspaceActions.ts',
+  'server/orchestrator/globalOrchestratorRunStream.ts',
+  'server/orchestrator/globalOrchestratorCompletion.ts',
+];
+
 function makeTempDir(prefix: string): string {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), prefix));
   tempDirs.push(dir);
@@ -374,8 +389,10 @@ describe('Permanent Fix — package.json integrity & react-dom/client normalizat
 
   describe('Orchestrator write guards (source verification)', () => {
     it('enforces JSON, placeholder, router provider, and react-dom/client guards in both orchestrator write pipelines', () => {
-      const orchSrc = fs.readFileSync(path.resolve('server/orchestrator.ts'), 'utf8');
-      expect(orchSrc).toContain("from './engineering/codeIntegrity.ts'");
+      const orchSrc = ORCHESTRATOR_SOURCE_FILES.map((f) =>
+        fs.readFileSync(path.resolve(f), 'utf8')
+      ).join('\n');
+      expect(orchSrc).toContain("from '../engineering/codeIntegrity.ts'");
       expect(orchSrc).toContain('react_dom_client_guard');
       expect(orchSrc).toContain('router_provider_guard');
       expect(orchSrc).toContain('normalizeBrokenMainRouterProvider');

@@ -1446,18 +1446,6 @@ export function detectEncryptedSecretFormat(rawInput: string): FirestoreSecretFo
   return 'plaintext';
 }
 
-function toBase64Url(bytes: Uint8Array): string {
-  let bin = '';
-  for (let i = 0; i < bytes.length; i += 1) {
-    bin += String.fromCharCode(bytes[i]);
-  }
-  const b64 =
-    typeof btoa === 'function'
-      ? btoa(bin)
-      : Buffer.from(bytes).toString('base64');
-  return b64.replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/g, '');
-}
-
 function fromBase64Url(encoded: string): Uint8Array {
   const padded = encoded.replace(/-/g, '+').replace(/_/g, '/') + '==='.slice((encoded.length + 3) % 4);
   if (typeof atob === 'function') {

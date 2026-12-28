@@ -7,14 +7,11 @@ import path from 'node:path';
 import express from 'express';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
-  type CredentialState,
   decryptSecret,
   decryptSecretForUser,
   encryptSecret,
   encryptSecretForUser,
   getCredentialAuditLog,
-  getCredentialSystemStatus,
-  getVaultStatus,
   initializeCredentialService,
   inspectEncryptedSecret,
   isAnyEncryptedSecret,
@@ -25,6 +22,7 @@ import {
   tryDecryptSecret,
   tryDecryptSecretForUser,
 } from '../server/credentialService.ts';
+import type { CredentialState } from '../server/types.ts';
 import { createCredentialsRouter } from '../server/routes/providers.ts';
 import { ExecutionHistoryStore } from '../server/executionHistory.ts';
 import {

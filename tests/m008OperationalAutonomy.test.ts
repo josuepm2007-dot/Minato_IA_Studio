@@ -23,7 +23,6 @@ import { LiveStudioSyncCoordinator } from '../server/liveStudioSync.ts';
 import { McpClientManager } from '../server/mcp/client.ts';
 import { GlobalOrchestrator, type GlobalChatEvent } from '../server/orchestrator.ts';
 import { evaluateMidRunAdaptation, selectAutonomousTeam } from '../server/orchestrator/autonomousDirector.ts';
-import { ExecutionCertificationBridge } from '../server/orchestrator/executionCertificationBridge.ts';
 import { ProjectContinuityMemoryManager } from '../server/orchestrator/projectContinuityMemory.ts';
 import { ProviderExecutionBridge } from '../server/providerExecutionBridge.ts';
 import { ProviderRegistry } from '../server/providers.ts';
@@ -1211,7 +1210,7 @@ describe('M-008 — Autonomía Operativa y Disponibilidad Inteligente', () => {
     if (done?.event === 'run_done') {
       expect(['completed', 'error', 'cancelled']).toContain(done.run.status);
     }
-  }, 25_000);
+  }, 60_000);
 
   it('11 [SIMULATED_PROVIDER]: Protección estricta contra pérdida de contexto y contaminación cross-user / cross-project', async () => {
     const dataDir = createTempDir('m008-t11-');

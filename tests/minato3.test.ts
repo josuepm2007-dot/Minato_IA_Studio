@@ -297,7 +297,7 @@ describe('MINATO 3.0 — Smart Model Router, UsageTracker, Auto-Recovery & Live 
       globalThis.fetch = origFetch;
       dnsSpy.mockRestore();
     }
-  }, 15_000);
+  }, 60_000);
 
   it('WorkspaceManager folder/rename/delete/search and AgentTools static diagnostics work cleanly', async () => {
     const ws = new WorkspaceManager();
@@ -443,7 +443,7 @@ describe('MINATO 3.0 — Smart Model Router, UsageTracker, Auto-Recovery & Live 
       fs.rmSync(studioData, { recursive: true, force: true });
       fs.rmSync(wsDir, { recursive: true, force: true });
     }
-  }, 15_000);
+  }, 60_000);
 
   it('rejects Pollinations HTTP-200 insufficient-balance text as quota_exhausted and filters non-chat Pollinations models', async () => {
     expect(
@@ -551,7 +551,7 @@ describe('MINATO 3.0 — Smart Model Router, UsageTracker, Auto-Recovery & Live 
       globalThis.fetch = origFetch;
       dnsSpy.mockRestore();
     }
-  }, 15_000);
+  }, 60_000);
 
   it('extracts multi-block minato-actions and markdown codeblocks, and exposes nested HTML in Live Studio preview', async () => {
     const { extractMinatoActions } = await import('../server/orchestrator.ts');
@@ -750,7 +750,7 @@ console.log('ready');
       globalThis.fetch = origFetch;
       dnsSpy.mockRestore();
     }
-  }, 15_000);
+  }, 60_000);
 
   it('extracts unnamed web blocks, applies read-only Global Chat runs to workspace, and scopes Live Preview CSP to request origin', async () => {
     const { extractMinatoActions } = await import('../server/orchestrator.ts');

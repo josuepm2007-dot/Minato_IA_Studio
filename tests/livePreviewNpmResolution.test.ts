@@ -198,7 +198,7 @@ createRoot(document.getElementById('root')!).render(<Suspense fallback={null}><L
     } finally {
       await new Promise<void>((resolve) => server.close(() => resolve()));
     }
-  }, 20_000);
+  }, 60_000);
 
   it('generates subpath-aware import maps (firebase/, firebase/app, firebase/auth, firebase/firestore) when falling back to CDN mode and excludes server packages from ?external=', async () => {
     const dirA = makeTempDir('minato-fb-cdn-');

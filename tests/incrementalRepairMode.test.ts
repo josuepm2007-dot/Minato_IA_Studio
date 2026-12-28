@@ -322,7 +322,7 @@ describe('MINATO INCREMENTAL_REPAIR_MODE — PRUEBAS A-H', () => {
     expect(updatedTaskItem).toContain('deleteTask(task.id);');
     expect(updatedTaskItem).toContain('onDeleted(task.id);');
     expect(events.some((e) => e.event === 'synthesis_delta')).toBe(true);
-  }, 25_000);
+  }, 60_000);
 
   it('PRUEBA B: Error intencional de TypeScript marca error honesto si persiste y pasa a completed tras reparación incremental', async () => {
     const baseFiles = {
@@ -462,7 +462,7 @@ describe('MINATO INCREMENTAL_REPAIR_MODE — PRUEBAS A-H', () => {
     expect(
       fs.readFileSync(path.join(hFix.projectDir, 'src/utils/calc.ts'), 'utf-8')
     ).toContain('export const badValue: number = 42;');
-  }, 25_000);
+  }, 60_000);
 
   it('PRUEBA C: Error simple de 1 archivo despliega estrictamente 1 agente especializado con contexto localizado y mínimo de llamadas LLM', async () => {
     const h = createIncrementalHarness(
@@ -522,7 +522,7 @@ describe('MINATO INCREMENTAL_REPAIR_MODE — PRUEBAS A-H', () => {
     const promptText = h.capturedCalls[0].messages.map((m) => m.content).join('\n');
     expect(promptText).toContain('SaveButton.tsx');
     expect(promptText).not.toContain('x'.repeat(500));
-  }, 25_000);
+  }, 60_000);
 
   it('PRUEBA D: Error multi-archivo (frontend + backend) selecciona especialistas mínimos con rutas autorizadas disjuntas', () => {
     const store = new StudioStore(makeTempDir('minato-team-d-'));
@@ -734,7 +734,7 @@ describe('MINATO INCREMENTAL_REPAIR_MODE — PRUEBAS A-H', () => {
     expect(fs.readFileSync(path.join(h.projectDir, 'src/components/SaveButton.tsx'), 'utf-8')).toContain('onClick={save}');
     expect(fs.readFileSync(path.join(h.projectDir, 'src/components/Sidebar.css'), 'utf-8')).toContain('width: 260px');
     expect(fs.readFileSync(path.join(h.projectDir, 'src/App.tsx'), 'utf-8')).toBe(initialFiles['src/App.tsx']);
-  }, 30_000);
+  }, 60_000);
 
   it('PRUEBA F: Protección de archivos críticos, snapshot previo, detección de equivalentes y bloqueo de duplicados', async () => {
     expect(checkProtectedRepairPath('.firebaserc').blocked).toBe(true);
@@ -799,7 +799,7 @@ describe('MINATO INCREMENTAL_REPAIR_MODE — PRUEBAS A-H', () => {
       'export function deleteTask(id: string) { return id; }'
     );
     expect(eq?.duplicateOf).toBe('src/services/taskService.ts');
-  }, 25_000);
+  }, 60_000);
 
   it('PRUEBA G: Proveedores y modelos excluyen retirados/deprecated, respetan HTTP 429/410 y evitan bucles infinitos', async () => {
     const dataDir = makeTempDir('minato-prov-g-');
@@ -1034,7 +1034,7 @@ describe('MINATO INCREMENTAL_REPAIR_MODE — PRUEBAS A-H', () => {
     expect(finalMath).not.toContain('unknownSymbolA');
     expect(finalMath).not.toContain('extraBad');
     expect(finalMath).toContain('return a + b;');
-  }, 25_000);
+  }, 60_000); // Fase 2: 10,6 s aislada; 25 s no alcanza bajo contención de suite completa
 
   it('Utilidad applyIncrementalEditsToText soporta bloques search/replace y unified diff fallando de forma segura si no coincide', () => {
     const src = 'const a = 1;\nconst b = 2;\nreturn a + b;\n';

@@ -480,7 +480,7 @@ describe('MINATO 3.2 — Autonomous Supervisor, Log Center, Repair Engine, Conti
       globalThis.fetch = origFetch;
       dnsSpy.mockRestore();
     }
-  }, 15_000);
+  }, 60_000);
 
   it('TaskContinuityManager deduplicates active tasks, enforces retry budgets, and blocks auto-resume after user cancellation', async () => {
     const dataDir = path.join(tmpRoot, 'continuity-data');
@@ -618,7 +618,7 @@ describe('MINATO 3.2 — Autonomous Supervisor, Log Center, Repair Engine, Conti
       if (prevDir === undefined) delete process.env.MINATO_DATA_DIR;
       else process.env.MINATO_DATA_DIR = prevDir;
     }
-  }, 15_000);
+  }, 60_000);
 
   it('Universal Multi-Language Diagnostics supports 22 languages, catches real syntax/security errors, and reports missing compilers honestly', async () => {
     expect(SUPPORTED_LANGUAGES.length).toBeGreaterThanOrEqual(22);

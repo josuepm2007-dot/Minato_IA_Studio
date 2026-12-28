@@ -401,7 +401,7 @@ describe('MINATO 5.0.0 — Global Chat Export & Dependency Guard', () => {
     } finally {
       h.restoreFetch();
     }
-  }, 30_000);
+  }, 60_000); // Fase 2: 10,6 s aislada; 30 s no alcanza bajo contención de suite completa
 
   it('4. prioritizes src/data/content.ts and package.json ahead of 6+ consumer files in repair budget', async () => {
     const manyFiles: Record<string, string> = {
@@ -495,7 +495,7 @@ export function App() {
     } finally {
       h.restoreFetch();
     }
-  }, 30_000);
+  }, 60_000);
 
   it('5. validatePreviewBundleInWorkspace flags missing local HTML script.js and styles.css and extracts the HTML file for repair', async () => {
     const projectDir = makeTempDir('minato-missing-html-assets-');

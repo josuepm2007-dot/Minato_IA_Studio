@@ -146,7 +146,7 @@ describe('M-007 Bloque 4 — Autorreparación Progresiva, Diagnóstico, Rollback
     expect(diagnoses.length).toBeGreaterThan(0);
     expect(diagnoses[0].category).toBe('typescript');
     expect(diagnoses[0].affectedFile).toContain('src/main.ts');
-  }, 15_000);
+  }, 60_000);
 
   // 2
   it('2. detecta errores reales de sintaxis mediante auditoría multi-lenguaje', async () => {
@@ -492,7 +492,7 @@ describe('M-007 Bloque 4 — Autorreparación Progresiva, Diagnóstico, Rollback
     expect(validationRuns).toBe(2);
     expect(report.finalSnapshot.tsErrorCount).toBe(0);
     expect(report.resolved).toBe(true);
-  }, 15_000);
+  }, 60_000);
 
   // 13
   it('13. compara resultados antes y después calculando deltas y firmas resueltas', () => {
@@ -1038,7 +1038,7 @@ describe('M-007 Bloque 4 — Autorreparación Progresiva, Diagnóstico, Rollback
     if (repReportEv?.event === 'progressive_repair_report') {
       expect(repReportEv.report.cycles[0]?.providerRecoveryCount).toBeGreaterThan(0);
     }
-  }, 20_000);
+  }, 60_000); // Fase 2: 8,4 s aislada; 20 s no alcanza bajo contención de suite completa
 
   // 24
   it('24. cancela el ciclo progresivo de forma segura mediante AbortSignal', async () => {
@@ -1264,9 +1264,11 @@ describe('M-007 Bloque 4 — Autorreparación Progresiva, Diagnóstico, Rollback
     expect(cert.certification.unifiedState).toBe('SUCCEEDED');
     expect(cert.certification.validations.typecheck).toBe('PASS');
     expect(cert.certification.files[0].sha256).toBe(sha256Text('export const value: number = 42;\n'));
-  }, 15_000);
+  }, 60_000);
 
-  // 30
+  // 30 — timeout 60 s: ~7,4 s aislada, pero el flujo SSE completo supera
+  // 20 s bajo la contención de CPU de la suite completa (mismo criterio
+  // medido que el timeout global de vitest.config.ts en la Fase 1).
   it('30. ejecuta flujo completo de autorreparación progresiva en /api/global-chat/stream SSE y endpoint aislado', async () => {
     const env = createTempEnv();
     cleanups.push(env.cleanup);
@@ -1395,7 +1397,7 @@ describe('M-007 Bloque 4 — Autorreparación Progresiva, Diagnóstico, Rollback
       },
     });
     expect(inspectB.status).toBe(404);
-  }, 20_000);
+  }, 60_000);
 
   // 31 (Bonus: Coordinación paralela sin conflictos de propiedad de archivos)
   it('31. coordina lotes paralelos de reparación separando diagnósticos con archivos o dependencias solapadas', () => {

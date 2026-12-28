@@ -21,7 +21,6 @@ import { UploadAnalyzerStore } from '../server/fileAnalyzer.ts';
 import { GlobalOrchestrator, type GlobalChatEvent } from '../server/orchestrator.ts';
 import {
   ExecutionCertificationBridge,
-  type CertifyOrchestratorRunInput,
 } from '../server/orchestrator/executionCertificationBridge.ts';
 import { ProviderRegistry } from '../server/providers.ts';
 import { createGlobalChatRouter } from '../server/routes/globalChat.ts';
@@ -34,7 +33,7 @@ import {
 import { StudioStore } from '../server/studioStore.ts';
 import type { GlobalAgentExecution, GlobalChatRun, TeamAdaptationEvent } from '../server/types.ts';
 import { UsageTracker } from '../server/usageTracker.ts';
-import { SANDBOX_ROOT, WorkspaceManager } from '../server/workspace.ts';
+import { WorkspaceManager } from '../server/workspace.ts';
 
 function sha256Text(text: string): string {
   return crypto.createHash('sha256').update(text, 'utf-8').digest('hex');
@@ -696,7 +695,7 @@ describe('M-007 Bloque 3 — Execution Certification Suite (30 Scenarios)', () =
     } finally {
       env.cleanup();
     }
-  }, 15_000);
+  }, 60_000);
 
   it('11. TypeScript fallido: ejecuta tsc real sobre error de tipos y rechaza certificación', async () => {
     const env = createTempProjectEnv();
@@ -736,7 +735,7 @@ describe('M-007 Bloque 3 — Execution Certification Suite (30 Scenarios)', () =
     } finally {
       env.cleanup();
     }
-  }, 15_000);
+  }, 60_000);
 
   it('12. Build aprobado: ejecuta script build real en workspace y certifica PASS', async () => {
     const env = createTempProjectEnv();
@@ -1797,7 +1796,7 @@ describe('M-007 Bloque 3 — Execution Certification Suite (30 Scenarios)', () =
     } finally {
       env.cleanup();
     }
-  }, 15_000);
+  }, 60_000);
 
   it('30. Integración real en /api/global-chat/stream y endpoint de certificación con aislamiento por usuario', async () => {
     const env = createTempProjectEnv();

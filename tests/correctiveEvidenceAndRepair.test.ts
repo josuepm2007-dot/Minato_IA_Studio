@@ -18,7 +18,8 @@ import { ProviderRegistry } from '../server/providers.ts';
 import { StudioStore } from '../server/studioStore.ts';
 import { UsageTracker } from '../server/usageTracker.ts';
 import { WorkspaceManager } from '../server/workspace.ts';
-import type { GlobalAgentExecution, GlobalChatEvent, GlobalChatRun } from '../server/types.ts';
+import type { GlobalAgentExecution, GlobalChatRun } from '../server/types.ts';
+import type { GlobalChatEvent } from '../server/orchestrator/contracts.ts';
 
 function makeAgentExecution(
   agentId: string,
@@ -529,7 +530,7 @@ Diff de referencia sobre \`src/calculator.ts\`:
     } finally {
       env.cleanup();
     }
-  }, 30000);
+  }, 60_000); // Fase 1: trabajo con subprocesos; 30 s no alcanza bajo contención de suite completa
 
   it('5. ProgressiveRepairEngine revierte al checkpoint SHA-256 si un parche empeora TypeScript o rompe tests', async () => {
     const env = createTempOrchestratorEnv();
@@ -672,5 +673,5 @@ Diff de referencia sobre \`src/calculator.ts\`:
     } finally {
       env.cleanup();
     }
-  }, 30000);
+  }, 60_000); // Fase 1: trabajo con subprocesos; 30 s no alcanza bajo contención de suite completa
 });

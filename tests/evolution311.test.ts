@@ -620,7 +620,7 @@ describe('MINATO 3.1.1 — Universal Knowledge, ResearchHub, MCP, Knowledge RAG,
     }
   });
 
-  it('7. Persists fair community quotas across restarts, classifies provider categories, isolates UIDs across stores, and unifies studio version 4.3.0', () => {
+  it('7. Persists fair community quotas across restarts, classifies provider categories, isolates UIDs across stores, and unifies studio version 5.2.0', () => {
     const quotaDir = makeTempDir('minato-quota-');
     const providers = new ProviderRegistry();
     providers.upsert('Ollama', {
@@ -714,13 +714,13 @@ describe('MINATO 3.1.1 — Universal Knowledge, ResearchHub, MCP, Knowledge RAG,
     expect(compacted.recentTurns.length).toBe(6);
     expect(compacted.summaryText).toContain('Turno 1');
 
-    // Version coherence 5.0.0 (single source of truth)
-    expect(CURRENT_STUDIO_VERSION).toBe('5.0.0');
+    // Version coherence 5.2.0 (single source of truth)
+    expect(CURRENT_STUDIO_VERSION).toBe('5.2.0');
     const persistence = new VersionedPersistenceManager(makeTempDir('minato-ext-'));
     const extRegistry = new ExtensionRegistry(persistence);
     const allExt = extRegistry.list();
     expect(allExt.every((e) => e.compatible)).toBe(true);
-    expect(allExt.every((e) => e.manifest.version === '5.0.0')).toBe(true);
+    expect(allExt.every((e) => e.manifest.version === '5.2.0')).toBe(true);
   });
 
   it('8. Migrates legacy models.inference.ai.azure.com URLs, disables retired GitHub Models by default, and returns clear diagnostics', async () => {

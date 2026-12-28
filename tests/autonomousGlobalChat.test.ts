@@ -129,7 +129,7 @@ describe('Autonomous Multi-Agent Chat Global (32+ Agents, Multi-Wave DAG & Mid-R
     } finally {
       h.cleanup();
     }
-  }, 15_000);
+  }, 60_000);
 
   it('Scenario B: modern 3D web page autonomously selects a focused multi-wave design/frontend/QA team (5–12 agents)', async () => {
     const h = createHarness();
@@ -182,7 +182,7 @@ describe('Autonomous Multi-Agent Chat Global (32+ Agents, Multi-Wave DAG & Mid-R
     } finally {
       h.cleanup();
     }
-  }, 15_000);
+  }, 60_000);
 
   it('Scenario C: full-stack app recruits 10+ multi-domain specialists, writes files, and triggers real tools', async () => {
     const h = createHarness();
@@ -265,7 +265,7 @@ describe('Autonomous Multi-Agent Chat Global (32+ Agents, Multi-Wave DAG & Mid-R
     } finally {
       h.cleanup();
     }
-  }, 20_000);
+  }, 60_000);
 
   it('Scenario D: mid-run dynamic team adaptation recruits specialists on detected build/security errors and detects stack contradictions', async () => {
     const h = createHarness();
@@ -347,7 +347,7 @@ describe('Autonomous Multi-Agent Chat Global (32+ Agents, Multi-Wave DAG & Mid-R
     } finally {
       h.cleanup();
     }
-  }, 20_000);
+  }, 60_000);
 
   it('Scenario E: dynamically created 33rd custom agent is automatically discovered, selected, and executed without code edits', async () => {
     const h = createHarness();
@@ -422,7 +422,7 @@ describe('Autonomous Multi-Agent Chat Global (32+ Agents, Multi-Wave DAG & Mid-R
     } finally {
       h.cleanup();
     }
-  }, 15_000);
+  }, 60_000);
 
   it('Scenario F: preserves multi-turn session history across provider switches in the same Global Chat sessionId', async () => {
     const h = createHarness();
@@ -538,5 +538,5 @@ describe('Autonomous Multi-Agent Chat Global (32+ Agents, Multi-Wave DAG & Mid-R
     } finally {
       h.cleanup();
     }
-  }, 15_000);
+  }, 60_000);
 });

@@ -48,25 +48,25 @@ afterAll(() => {
 });
 
 describe('MINATO Beta — Auth Isolation, Projects Hub, Persistence & Universal Research', () => {
-  it('1. Preserves official software version 5.0.0 while exposing MINATO Beta identity across metadata, HTML, and README', () => {
-    expect(CURRENT_STUDIO_VERSION).toBe('5.0.0');
+  it('1. Preserves official software version 5.2.0 while exposing MINATO Beta identity across metadata, HTML, and README', () => {
+    expect(CURRENT_STUDIO_VERSION).toBe('5.2.0');
     const pkg = JSON.parse(
       fs.readFileSync(path.resolve(process.cwd(), 'package.json'), 'utf-8')
     ) as { version?: string };
-    expect(pkg.version).toBe('5.0.0');
+    expect(pkg.version).toBe('5.2.0');
 
     const meta = JSON.parse(
       fs.readFileSync(path.resolve(process.cwd(), 'metadata.json'), 'utf-8')
     ) as { name?: string; version?: string };
     expect(meta.name).toBe('MINATO Beta');
-    expect(meta.version).toBe('5.0.0');
+    expect(meta.version).toBe('5.2.0');
 
     const html = fs.readFileSync(path.resolve(process.cwd(), 'index.html'), 'utf-8');
     expect(html).toContain('<title>MINATO Beta</title>');
-    expect(html).toContain('<meta name="app-version" content="5.0.0" />');
+    expect(html).toContain('<meta name="app-version" content="5.2.0" />');
 
     const readme = fs.readFileSync(path.resolve(process.cwd(), 'README.md'), 'utf-8');
-    expect(readme).toContain('MINATO Beta (v5.0.0)');
+    expect(readme).toContain('MINATO Beta (v5.2.0)');
   });
 
   it('2. Rejects forged X-Minato-Uid / ownerUid (HTTP 403) and isolates workspaces, conversations, and research across users', async () => {
