@@ -1,0 +1,778 @@
+// GlobalOrchestrator (capa acciones): aplicación de acciones al workspace con guardas de escritura.
+// Extraído de server/orchestrator.ts en la Fase 4 (refactor sin cambio de
+// comportamiento): el código se movió tal cual; solo cambiaron imports,
+// exports y visibilidad entre capas (private -> protected).
+import type { AgentProfile, AgentToolExecutionLog, GlobalAgentExecution, ManualAgentOverride } from '../types.ts';
+import { sha256Text, StagedPatchManager } from '../engineering/coordination/integration.ts';
+import path from 'node:path';
+import { type FileCompletenessReport, inspectFileCompleteness } from '../engineering/incrementalBuilder.ts';
+import { validateAgentActionPermission } from '../engineering/agents/catalog.ts';
+import crypto from 'node:crypto';
+import fs from 'node:fs';
+import { isBogusIdentifierFilename } from '../engineering/coordination/integrityInventory.ts';
+import { applyIncrementalEditsToText, checkIncrementalReconstructionGuard, checkProtectedRepairPath, isAdditiveFeatureCreationAllowed } from '../engineering/incrementalRepair.ts';
+import { detectPlaceholderOrStubContent, isStandaloneEllipsisPlaceholder, normalizeBrokenMainRouterProvider, normalizeReactDomForFile, validateJsonContent } from '../engineering/codeIntegrity.ts';
+import { detectRoundContradictions as detectStackContradictions } from './contradictions.ts';
+import { GlobalOrchestratorToolchainsLayer } from './globalOrchestratorToolchains.ts';
+import { extractMinatoActions } from './actions.ts';
+
+export abstract class GlobalOrchestratorWorkspaceActionsLayer extends GlobalOrchestratorToolchainsLayer {
+  protected applyWorkspaceActionsForAgent(
+    agent: AgentProfile,
+    outputText: string,
+    projectPath: string,
+    allowWorkspaceWrite: boolean,
+    override?: ManualAgentOverride,
+    ownerUid = 'local',
+    patchManager?: StagedPatchManager,
+    taskIdForPatch?: string,
+    incrementalOpts?: {
+      incrementalMode: boolean;
+      authorizedPaths?: string[];
+      instruction: string;
+      runId?: string;
+      sessionId?: string;
+      executionId?: string;
+      taskId?: string;
+      projectId?: string;
+      agentBaseSnapshots?: Map<string, { sha256: string | null; content: string | null }>;
+    }
+  ): {
+    touched: string[];
+    logs: AgentToolExecutionLog[];
+    incompleteFiles: Array<{ path: string; report: FileCompletenessReport; content: string }>;
+  } {
+    const touched: string[] = [];
+    const logs: AgentToolExecutionLog[] = [];
+    const incompleteFiles: Array<{
+      path: string;
+      report: FileCompletenessReport;
+      content: string;
+    }> = [];
+    const permCheck = validateAgentActionPermission(agent, 'write_workspace');
+    const canWrite =
+      allowWorkspaceWrite &&
+      permCheck.allowed &&
+      Boolean(
+        override?.canWriteFiles ??
+          (agent.canWriteFiles ||
+            agent.role === 'developer' ||
+            agent.role === 'designer' ||
+            agent.role === 'architect')
+      );
+    const actions = extractMinatoActions(
+      outputText,
+      canWrite && !incrementalOpts?.incrementalMode
+    );
+    if (!actions) return { touched, logs, incompleteFiles };
+
+    if (actions.memory && agent.allowedTools.includes('memory_rw')) {
+      this.studioStore.addMemory({
+        ownerUid,
+        scope: projectPath ? 'project' : 'agent',
+        scopeId: projectPath || agent.id,
+        title: actions.memory.title,
+        content: actions.memory.content,
+        tags: actions.memory.tags || [agent.role, 'auto-memory'],
+        sourceAgentId: agent.id,
+        pinned: false,
+      });
+      logs.push({
+        id: `tool-${crypto.randomUUID().slice(0, 8)}`,
+        timestamp: new Date().toISOString(),
+        agentId: agent.id,
+        agentName: agent.name,
+        tool: 'memory_rw',
+        target: actions.memory.title,
+        status: 'ok',
+        summary: `Memoria guardada: ${actions.memory.title}`,
+      });
+    }
+
+    if ((actions.folders.length > 0 || actions.files.length > 0) && !canWrite) {
+      logs.push({
+        id: `tool-${crypto.randomUUID().slice(0, 8)}`,
+        timestamp: new Date().toISOString(),
+        agentId: agent.id,
+        agentName: agent.name,
+        tool: 'workspace_write',
+        status: 'blocked',
+        summary:
+          'Escritura directa deshabilitada para esta ejecución/agente; los cambios quedaron solo como propuesta.',
+      });
+      return { touched, logs, incompleteFiles };
+    }
+
+    if (!projectPath) return { touched, logs, incompleteFiles };
+
+    for (const folder of actions.folders) {
+      try {
+        this.workspace.safePath(folder, projectPath, false, ownerUid);
+        const full = path.resolve(projectPath, ...folder.split(/[\\/]+/).filter(Boolean));
+        if (!fs.existsSync(full)) {
+          this.workspace.createFolder(folder, true, projectPath, {
+            agentId: agent.id,
+            agentName: agent.name,
+            summary: `Carpeta creada por ${agent.name}: ${folder}`,
+            projectId: incrementalOpts?.projectId,
+            sessionId: incrementalOpts?.sessionId,
+            runId: incrementalOpts?.runId,
+            executionId: incrementalOpts?.executionId || incrementalOpts?.runId,
+            taskId: incrementalOpts?.taskId || taskIdForPatch,
+            source: 'orchestrator',
+          }, ownerUid);
+        }
+      } catch (err: unknown) {
+        logs.push({
+          id: `tool-${crypto.randomUUID().slice(0, 8)}`,
+          timestamp: new Date().toISOString(),
+          agentId: agent.id,
+          agentName: agent.name,
+          tool: 'create_folder',
+          target: folder,
+          status: 'error',
+          summary: err instanceof Error ? err.message : String(err),
+        });
+      }
+    }
+
+    const isSafeDuplicateOrStrayDelete = (normRel: string): boolean => {
+      if (isBogusIdentifierFilename(normRel)) return true;
+      const hasRootIndexHtml = fs.existsSync(path.join(projectPath, 'index.html'));
+      if (hasRootIndexHtml && /^(?:src|app|pages|public)\/index\.html?$/i.test(normRel)) {
+        return true;
+      }
+      if (/^src\/(?:index|main)\.[jt]sx?$/i.test(normRel)) {
+        const srcEntries = ['src/main.tsx', 'src/main.ts', 'src/main.jsx', 'src/main.js', 'src/index.tsx', 'src/index.ts', 'src/index.jsx', 'src/index.js']
+          .filter((cand) => fs.existsSync(path.join(projectPath, cand)));
+        if (srcEntries.length > 1) return true;
+      }
+      if (/^(?:tailwind|postcss|vite)\.config\.(?:js|cjs|mjs|ts)$/i.test(normRel)) {
+        const stem = path.posix.basename(normRel).split('.').slice(0, -1).join('.');
+        const matches = ['js', 'cjs', 'mjs', 'ts'].filter((ext) =>
+          fs.existsSync(path.join(projectPath, `${stem}.${ext}`))
+        );
+        if (matches.length > 1) return true;
+      }
+      const parsed = path.posix.parse(normRel);
+      if (/^\.(?:ts|tsx|js|jsx|mjs|cjs)$/i.test(parsed.ext)) {
+        const siblingExts = ['.ts', '.tsx', '.js', '.jsx', '.mjs', '.cjs'];
+        const existingSiblings = siblingExts.filter((ext) =>
+          fs.existsSync(path.join(projectPath, parsed.dir ? `${parsed.dir}/${parsed.name}${ext}` : `${parsed.name}${ext}`))
+        );
+        if (existingSiblings.length > 1) return true;
+      }
+      if (patchManager && patchManager.getPatches().some((p) => p.filePath === normRel)) {
+        return true;
+      }
+      return false;
+    };
+
+    for (const fileItem of actions.files) {
+      try {
+        // Reject bogus JS identifier filenames on create/modify
+        if (fileItem.action !== 'delete' && isBogusIdentifierFilename(fileItem.path)) {
+          logs.push({
+            id: `tool-${crypto.randomUUID().slice(0, 8)}`,
+            timestamp: new Date().toISOString(),
+            agentId: agent.id,
+            agentName: agent.name,
+            tool: 'invalid_filename_guard',
+            target: fileItem.path,
+            status: 'blocked',
+            summary: `Nombre de archivo inválido o identificador JS rechazado: ${fileItem.path}`,
+          });
+          continue;
+        }
+
+        // Enforce protected path policy before any disk mutation
+        const protectedCheck = checkProtectedRepairPath(fileItem.path, projectPath);
+        if (protectedCheck.blocked) {
+          logs.push({
+            id: `tool-${crypto.randomUUID().slice(0, 8)}`,
+            timestamp: new Date().toISOString(),
+            agentId: agent.id,
+            agentName: agent.name,
+            tool: 'protected_path_guard',
+            target: fileItem.path,
+            status: 'blocked',
+            summary: protectedCheck.reason || `Ruta protegida bloqueada: ${fileItem.path}`,
+          });
+          continue;
+        }
+
+        const normItemPath = fileItem.path.replace(/\\/g, '/').replace(/^\/+/, '').replace(/^\.\//, '');
+        const preTarget = this.workspace.safePath(fileItem.path, projectPath, false, ownerUid);
+        const preExists = fs.existsSync(preTarget) && fs.statSync(preTarget).isFile();
+
+        let resolvedFileContent = fileItem.content;
+        let usedPatchMode = false;
+        if (
+          fileItem.action !== 'delete' &&
+          ((fileItem.edits && fileItem.edits.length > 0) || Boolean(fileItem.diff))
+        ) {
+          if (!preExists) {
+            logs.push({
+              id: `tool-${crypto.randomUUID().slice(0, 8)}`,
+              timestamp: new Date().toISOString(),
+              agentId: agent.id,
+              agentName: agent.name,
+              tool: 'patch_apply_error',
+              target: fileItem.path,
+              status: 'error',
+              summary: `No se puede aplicar parche incremental porque "${fileItem.path}" no existe en disco.`,
+            });
+            continue;
+          }
+          const origDiskContent = this.workspace.readFile(fileItem.path, projectPath, ownerUid);
+          try {
+            resolvedFileContent = applyIncrementalEditsToText(
+              origDiskContent,
+              fileItem.edits,
+              fileItem.diff
+            );
+            usedPatchMode = true;
+          } catch (patchErr: unknown) {
+            logs.push({
+              id: `tool-${crypto.randomUUID().slice(0, 8)}`,
+              timestamp: new Date().toISOString(),
+              agentId: agent.id,
+              agentName: agent.name,
+              tool: 'patch_apply_error',
+              target: fileItem.path,
+              status: 'error',
+              summary:
+                patchErr instanceof Error
+                  ? patchErr.message
+                  : `No se pudo aplicar edición incremental sobre "${fileItem.path}".`,
+            });
+            continue;
+          }
+        }
+
+        if (incrementalOpts?.incrementalMode) {
+          const existingText = preExists
+            ? this.workspace.readFile(fileItem.path, projectPath, ownerUid)
+            : '';
+          const guard = checkIncrementalReconstructionGuard({
+            incrementalMode: true,
+            projectPath,
+            relPath: normItemPath,
+            action: fileItem.action,
+            usedPatchMode,
+            originalContent: existingText,
+            newContent: resolvedFileContent,
+            existed: preExists,
+            authorizedPaths: incrementalOpts.authorizedPaths,
+            instruction: incrementalOpts.instruction,
+          });
+          if (!guard.allowed) {
+            logs.push({
+              id: `tool-${crypto.randomUUID().slice(0, 8)}`,
+              timestamp: new Date().toISOString(),
+              agentId: agent.id,
+              agentName: agent.name,
+              tool: guard.code || 'incremental_reconstruction_guard',
+              target: fileItem.path,
+              status: 'blocked',
+              summary:
+                guard.reason ||
+                `Edición incremental bloqueada para proteger el proyecto existente (${fileItem.path}).`,
+            });
+            continue;
+          }
+        }
+
+        // Track staged patch & coordinate multi-agent proposals cleanly without silent overwrite or spurious blocks
+        if (patchManager) {
+          const identicalExisting = patchManager
+            .getPatches()
+            .find(
+              (p) =>
+                p.filePath === normItemPath &&
+                p.action === fileItem.action &&
+                p.proposedContent === resolvedFileContent
+            );
+          if (identicalExisting) {
+            logs.push({
+              id: `tool-${crypto.randomUUID().slice(0, 8)}`,
+              timestamp: new Date().toISOString(),
+              agentId: agent.id,
+              agentName: agent.name,
+              tool: 'patch_idempotent_skip',
+              target: fileItem.path,
+              status: 'ok',
+              summary: `Archivo idéntico ya registrado por ${identicalExisting.agentId}; sin conflicto de contenido.`,
+            });
+            continue;
+          }
+          const snapInfo = incrementalOpts?.agentBaseSnapshots?.get(normItemPath);
+          const expectedBaseSha =
+            usedPatchMode && preExists
+              ? sha256Text(this.workspace.readFile(fileItem.path, projectPath, ownerUid))
+              : snapInfo
+                ? snapInfo.sha256
+                : undefined;
+          const baseContentForMerge =
+            usedPatchMode && preExists
+              ? this.workspace.readFile(fileItem.path, projectPath, ownerUid)
+              : snapInfo?.content ?? undefined;
+
+          const stageRes = patchManager.stagePatch({
+            runId: incrementalOpts?.runId,
+            taskId: taskIdForPatch || `${agent.id}-task`,
+            agentId: agent.id,
+            rootPath: projectPath,
+            filePath: fileItem.path,
+            action: fileItem.action,
+            proposedContent: resolvedFileContent,
+            authorizedPaths:
+              incrementalOpts?.incrementalMode &&
+              incrementalOpts.authorizedPaths?.length &&
+              !isAdditiveFeatureCreationAllowed({
+                existed: preExists,
+                action: fileItem.action,
+                instruction: incrementalOpts.instruction,
+              })
+                ? incrementalOpts.authorizedPaths
+                : undefined,
+            expectedBaseSha256: expectedBaseSha,
+            baseContent: baseContentForMerge ?? undefined,
+            edits: fileItem.edits,
+            diff: fileItem.diff,
+            authorityRootPath: projectPath,
+            coordinateProposals: true,
+          });
+          if (!stageRes.accepted) {
+            logs.push({
+              id: `tool-${crypto.randomUUID().slice(0, 8)}`,
+              timestamp: new Date().toISOString(),
+              agentId: agent.id,
+              agentName: agent.name,
+              tool: 'patch_conflict_guard',
+              target: fileItem.path,
+              status: 'blocked',
+              summary: stageRes.reason || `Parche rechazado (${stageRes.code}).`,
+            });
+            continue;
+          }
+          if (stageRes.mergedProposal && stageRes.mergedContent !== undefined) {
+            resolvedFileContent = stageRes.mergedContent;
+            logs.push({
+              id: `tool-${crypto.randomUUID().slice(0, 8)}`,
+              timestamp: new Date().toISOString(),
+              agentId: agent.id,
+              agentName: agent.name,
+              tool: 'patch_proposal_merged',
+              target: fileItem.path,
+              status: 'ok',
+              summary:
+                stageRes.reason ||
+                `Propuesta de ${agent.name} integrada limpiamente sobre "${fileItem.path}" sin sobrescritura destructiva.`,
+            });
+          }
+        }
+
+        const target = this.workspace.safePath(fileItem.path, projectPath, false, ownerUid);
+        const exists = fs.existsSync(target) && fs.statSync(target).isFile();
+
+        if (fileItem.action === 'delete') {
+          if (!exists) {
+            logs.push({
+              id: `tool-${crypto.randomUUID().slice(0, 8)}`,
+              timestamp: new Date().toISOString(),
+              agentId: agent.id,
+              agentName: agent.name,
+              tool: 'delete_file',
+              target: fileItem.path,
+              status: 'ok',
+              summary: `Archivo duplicado o inválido "${fileItem.path}" ya no existía en disco.`,
+            });
+            continue;
+          }
+          if (!isSafeDuplicateOrStrayDelete(normItemPath)) {
+            logs.push({
+              id: `tool-${crypto.randomUUID().slice(0, 8)}`,
+              timestamp: new Date().toISOString(),
+              agentId: agent.id,
+              agentName: agent.name,
+              tool: 'delete_guard',
+              target: fileItem.path,
+              status: 'blocked',
+              summary: `Eliminación automática bloqueada para "${fileItem.path}" porque no corresponde a un duplicado ni archivo inválido.`,
+            });
+            continue;
+          }
+          this.workspace.deleteEntry(
+            fileItem.path,
+            true,
+            projectPath,
+            {
+              agentId: agent.id,
+              agentName: agent.name,
+              summary: `${agent.name} eliminó archivo duplicado o inválido ${fileItem.path}`,
+              projectId: incrementalOpts?.projectId,
+              sessionId: incrementalOpts?.sessionId,
+              runId: incrementalOpts?.runId,
+              executionId: incrementalOpts?.executionId || incrementalOpts?.runId,
+              taskId: incrementalOpts?.taskId || taskIdForPatch,
+              source: 'orchestrator',
+            },
+            ownerUid
+          );
+          touched.push(fileItem.path);
+          logs.push({
+            id: `tool-${crypto.randomUUID().slice(0, 8)}`,
+            timestamp: new Date().toISOString(),
+            agentId: agent.id,
+            agentName: agent.name,
+            tool: 'delete_file',
+            target: fileItem.path,
+            status: 'ok',
+            summary: `Eliminado archivo duplicado o inválido ${fileItem.path} (con respaldo previo).`,
+          });
+          continue;
+        }
+
+        // Permanently normalize React 18/19 createRoot/hydrateRoot imports from 'react-dom' -> 'react-dom/client'
+        const reactDomNorm = normalizeReactDomForFile(fileItem.path, resolvedFileContent);
+        if (reactDomNorm.rewrittenCount > 0) {
+          resolvedFileContent = reactDomNorm.code;
+          logs.push({
+            id: `tool-${crypto.randomUUID().slice(0, 8)}`,
+            timestamp: new Date().toISOString(),
+            agentId: agent.id,
+            agentName: agent.name,
+            tool: 'react_dom_client_guard',
+            target: fileItem.path,
+            status: 'ok',
+            summary: `Normalizado ${reactDomNorm.rewrittenCount} import(s) de createRoot/hydrateRoot desde "react-dom" hacia "react-dom/client".`,
+          });
+        }
+
+        // Prevent <RouterProvider router={window.__ROUTER__} /> crash when window.__ROUTER__ is never defined
+        if (/\.(?:jsx?|mjs|tsx?|mts)$/i.test(fileItem.path)) {
+          const routerFix = normalizeBrokenMainRouterProvider(resolvedFileContent);
+          if (routerFix.rewritten) {
+            resolvedFileContent = routerFix.code;
+            logs.push({
+              id: `tool-${crypto.randomUUID().slice(0, 8)}`,
+              timestamp: new Date().toISOString(),
+              agentId: agent.id,
+              agentName: agent.name,
+              tool: 'router_provider_guard',
+              target: fileItem.path,
+              status: 'ok',
+              summary: 'Se reemplazó <RouterProvider router={window.__ROUTER__} /> sin inicializar por <App />.',
+            });
+          }
+        }
+
+        const completeness = inspectFileCompleteness(fileItem.path, resolvedFileContent);
+        if (!completeness.complete) {
+          incompleteFiles.push({
+            path: fileItem.path,
+            report: completeness,
+            content: resolvedFileContent,
+          });
+          logs.push({
+            id: `tool-${crypto.randomUUID().slice(0, 8)}`,
+            timestamp: new Date().toISOString(),
+            agentId: agent.id,
+            agentName: agent.name,
+            tool: 'completeness_guard',
+            target: fileItem.path,
+            status: 'error',
+            summary: `Archivo incompleto/truncado detectado (${completeness.lineCount} líneas): ${completeness.issues.slice(0, 2).join('; ')}`,
+          });
+        }
+
+        // Case-insensitive & extension-stem collision guard (e.g. prevent creating both Task.ts and task.ts)
+        let resolvedTargetPath = fileItem.path;
+        let resolvedExists = exists;
+        if (!resolvedExists) {
+          const targetDir = path.dirname(target);
+          const targetBase = path.basename(target);
+          const targetBaseLower = targetBase.toLowerCase();
+          const isScriptFile = /\.(?:tsx|ts|jsx|js|mjs|cjs)$/i.test(targetBaseLower);
+          const targetStemLower = targetBaseLower.replace(/\.(?:tsx|ts|jsx|js|mjs|cjs)$/i, '');
+          if (fs.existsSync(targetDir)) {
+            const siblings = fs.readdirSync(targetDir);
+            const caseSibling = siblings.find(
+              (entry) =>
+                entry.toLowerCase() === targetBaseLower &&
+                entry !== targetBase &&
+                fs.statSync(path.join(targetDir, entry)).isFile()
+            );
+            const stemSibling =
+              !caseSibling && isScriptFile
+                ? siblings.find((entry) => {
+                    const el = entry.toLowerCase();
+                    return (
+                      /\.(?:tsx|ts|jsx|js|mjs|cjs)$/i.test(el) &&
+                      el.replace(/\.(?:tsx|ts|jsx|js|mjs|cjs)$/i, '') === targetStemLower &&
+                      entry !== targetBase &&
+                      fs.statSync(path.join(targetDir, entry)).isFile()
+                    );
+                  })
+                : undefined;
+            const collisionName = caseSibling || stemSibling;
+            if (collisionName) {
+              const relDir = path.posix.dirname(normItemPath);
+              resolvedTargetPath = relDir === '.' ? collisionName : `${relDir}/${collisionName}`;
+              resolvedExists = true;
+              logs.push({
+                id: `tool-${crypto.randomUUID().slice(0, 8)}`,
+                timestamp: new Date().toISOString(),
+                agentId: agent.id,
+                agentName: agent.name,
+                tool: 'case_collision_guard',
+                target: fileItem.path,
+                status: 'ok',
+                summary: `Colisión de nombre evitada: "${fileItem.path}" consolidado en "${resolvedTargetPath}" existente.`,
+              });
+              if (!completeness.complete) {
+                logs.push({
+                  id: `tool-${crypto.randomUUID().slice(0, 8)}`,
+                  timestamp: new Date().toISOString(),
+                  agentId: agent.id,
+                  agentName: agent.name,
+                  tool: 'completeness_guard',
+                  target: resolvedTargetPath,
+                  status: 'error',
+                  summary: `Se omitió sobrescribir "${resolvedTargetPath}" con una variante incompleta (${fileItem.path}).`,
+                });
+                continue;
+              }
+            }
+          }
+        }
+
+        // Never write standalone ellipsis or comment/prose placeholder stubs to disk
+        const stubCheck = detectPlaceholderOrStubContent(resolvedTargetPath, resolvedFileContent);
+        if (isStandaloneEllipsisPlaceholder(resolvedFileContent) || stubCheck.isPlaceholder) {
+          if (!incompleteFiles.some((f) => f.path === resolvedTargetPath)) {
+            incompleteFiles.push({
+              path: resolvedTargetPath,
+              report: completeness,
+              content: resolvedFileContent,
+            });
+          }
+          logs.push({
+            id: `tool-${crypto.randomUUID().slice(0, 8)}`,
+            timestamp: new Date().toISOString(),
+            agentId: agent.id,
+            agentName: agent.name,
+            tool: 'json_integrity_guard',
+            target: resolvedTargetPath,
+            status: 'error',
+            summary: `Se bloqueó escribir "${resolvedTargetPath}": ${stubCheck.reason || 'placeholder vacío/truncado ("...")'}.`,
+          });
+          continue;
+        }
+
+        // Guard ALL JSON files (package.json, tsconfig.json, etc.) — new OR existing —
+        // against corrupt, truncated, or placeholder overwrites/creations
+        if (/\.json$/i.test(resolvedTargetPath)) {
+          const jsonCheck = validateJsonContent(resolvedTargetPath, resolvedFileContent);
+          if (!jsonCheck.valid) {
+            if (!incompleteFiles.some((f) => f.path === resolvedTargetPath)) {
+              incompleteFiles.push({
+                path: resolvedTargetPath,
+                report: completeness,
+                content: resolvedFileContent,
+              });
+            }
+            logs.push({
+              id: `tool-${crypto.randomUUID().slice(0, 8)}`,
+              timestamp: new Date().toISOString(),
+              agentId: agent.id,
+              agentName: agent.name,
+              tool: 'json_integrity_guard',
+              target: resolvedTargetPath,
+              status: 'error',
+              summary: resolvedExists
+                ? `Se protegió "${resolvedTargetPath}" contra sobrescritura JSON inválida/truncada (${jsonCheck.error || 'JSON inválido'}).`
+                : `Se bloqueó crear "${resolvedTargetPath}" con JSON inválido/truncado (${jsonCheck.error || 'JSON inválido'}).`,
+            });
+            continue;
+          }
+        }
+
+        if (resolvedExists) {
+          this.workspace.saveFile(resolvedTargetPath, resolvedFileContent, true, projectPath, {
+            agentId: agent.id,
+            agentName: agent.name,
+            summary: `${agent.name} actualizó ${resolvedTargetPath}${usedPatchMode ? ' (parche incremental)' : ''}`,
+            projectId: incrementalOpts?.projectId,
+            sessionId: incrementalOpts?.sessionId,
+            runId: incrementalOpts?.runId,
+            executionId: incrementalOpts?.executionId || incrementalOpts?.runId,
+            taskId: incrementalOpts?.taskId || taskIdForPatch,
+            source: 'orchestrator',
+          }, ownerUid);
+        } else {
+          this.workspace.createFile(resolvedTargetPath, resolvedFileContent, true, projectPath, {
+            agentId: agent.id,
+            agentName: agent.name,
+            summary: `${agent.name} creó ${resolvedTargetPath}`,
+            projectId: incrementalOpts?.projectId,
+            sessionId: incrementalOpts?.sessionId,
+            runId: incrementalOpts?.runId,
+            executionId: incrementalOpts?.executionId || incrementalOpts?.runId,
+            taskId: incrementalOpts?.taskId || taskIdForPatch,
+            source: 'orchestrator',
+          }, ownerUid);
+        }
+        touched.push(resolvedTargetPath);
+        logs.push({
+          id: `tool-${crypto.randomUUID().slice(0, 8)}`,
+          timestamp: new Date().toISOString(),
+          agentId: agent.id,
+          agentName: agent.name,
+          tool: resolvedExists ? 'save_file' : 'create_file',
+          target: resolvedTargetPath,
+          status: completeness.complete ? 'ok' : 'error',
+          summary: `${resolvedExists ? 'Actualizado' : 'Creado'} ${resolvedTargetPath} con respaldo automático${completeness.complete ? '' : ' (requiere continuación)'}.`,
+        });
+      } catch (err: unknown) {
+        logs.push({
+          id: `tool-${crypto.randomUUID().slice(0, 8)}`,
+          timestamp: new Date().toISOString(),
+          agentId: agent.id,
+          agentName: agent.name,
+          tool: 'workspace_write',
+          target: fileItem.path,
+          status: 'error',
+          summary: err instanceof Error ? err.message : String(err),
+        });
+      }
+    }
+
+    return { touched, logs, incompleteFiles };
+  }
+
+  protected async withFileWriteLock<T>(
+    fileKey: string,
+    fn: () => Promise<T> | T
+  ): Promise<T> {
+    const prev = this.fileWriteLocks.get(fileKey) || Promise.resolve();
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const chained = prev.then(() => gate, () => gate);
+    this.fileWriteLocks.set(fileKey, chained);
+    await prev.catch(() => {});
+    try {
+      return await fn();
+    } finally {
+      release();
+      if (this.fileWriteLocks.get(fileKey) === chained) {
+        this.fileWriteLocks.delete(fileKey);
+      }
+    }
+  }
+
+  protected async applyWorkspaceActionsForAgentLocked(
+    agent: AgentProfile,
+    outputText: string,
+    projectPath: string,
+    allowWorkspaceWrite: boolean,
+    override?: ManualAgentOverride,
+    ownerUid = 'local',
+    patchManager?: StagedPatchManager,
+    taskIdForPatch?: string,
+    incrementalOpts?: {
+      incrementalMode: boolean;
+      authorizedPaths?: string[];
+      instruction: string;
+      runId?: string;
+      sessionId?: string;
+      executionId?: string;
+      taskId?: string;
+      projectId?: string;
+      agentBaseSnapshots?: Map<string, { sha256: string | null; content: string | null }>;
+    }
+  ): Promise<{
+    touched: string[];
+    logs: AgentToolExecutionLog[];
+    incompleteFiles: Array<{ path: string; report: FileCompletenessReport; content: string }>;
+  }> {
+    const permCheck = validateAgentActionPermission(agent, 'write_workspace');
+    const canWrite =
+      allowWorkspaceWrite &&
+      permCheck.allowed &&
+      Boolean(
+        override?.canWriteFiles ??
+          (agent.canWriteFiles ||
+            agent.role === 'developer' ||
+            agent.role === 'designer' ||
+            agent.role === 'architect')
+      );
+    const previewActions = extractMinatoActions(
+      outputText,
+      canWrite && !incrementalOpts?.incrementalMode
+    );
+    const rawFileKeys = previewActions?.files?.map((f) =>
+      `${projectPath || 'default'}::${path.normalize(f.path).replace(/\\/g, '/')}`
+    ) || [];
+    const sortedKeys = Array.from(new Set(rawFileKeys)).sort();
+
+    const run = () =>
+      this.applyWorkspaceActionsForAgent(
+        agent,
+        outputText,
+        projectPath,
+        allowWorkspaceWrite,
+        override,
+        ownerUid,
+        patchManager,
+        taskIdForPatch,
+        incrementalOpts
+      );
+
+    if (sortedKeys.length === 0) {
+      return run();
+    }
+    const acquireAll = async (idx: number): Promise<ReturnType<typeof run>> => {
+      if (idx >= sortedKeys.length) return run();
+      return this.withFileWriteLock(sortedKeys[idx], () => acquireAll(idx + 1));
+    };
+    return acquireAll(0);
+  }
+
+  protected detectRoundContradictions(
+    executions: GlobalAgentExecution[],
+    auditorHasErrors: boolean
+  ): string[] {
+    const contradictions: string[] = [...detectStackContradictions(executions)];
+    const failed = executions.filter(
+      (e) => e.status === 'error' || e.status === 'blocked'
+    );
+    if (failed.length > 0) {
+      contradictions.push(
+        `${failed.length} agente(s) no completaron su parte (${failed.map((f) => f.agentName).join(', ')}).`
+      );
+    }
+    const auditorExec = executions.find((e) => e.role === 'auditor');
+    const devExec = executions.find((e) => e.role === 'developer');
+    if (auditorHasErrors && devExec && devExec.status === 'completed') {
+      contradictions.push(
+        'El Auditor detectó errores técnicos o fallos en pruebas/compilación tras los cambios del Programador; requiere corrección.'
+      );
+    }
+    if (
+      auditorExec &&
+      auditorExec.status === 'completed' &&
+      /(vulnerabilidad|error crítico|bloqueante|falla|rechaz|incompleto|no compila)/i.test(
+        auditorExec.output
+      )
+    ) {
+      contradictions.push(
+        'El Auditor reportó hallazgos críticos o bloqueantes pendientes de resolución antes de dar el resultado por cerrado.'
+      );
+    }
+    return Array.from(new Set(contradictions));
+  }
+}
