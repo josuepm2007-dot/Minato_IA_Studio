@@ -7,6 +7,12 @@ import {
   hasLayerRestriction,
   type LayerRestriction,
 } from './minimalScopeGuards.ts';
+import {
+  resolveRunMode,
+  shouldOverrideClassification,
+  type EffectiveRunMode,
+  type GlobalRunMode,
+} from '../../shared/runModes.ts';
 import type {
   AgentProfile,
   AutonomousTeamMemberPlan,
@@ -49,6 +55,11 @@ export interface RequestDomainAnalysis {
   crossLayerFeature?: boolean;
   /** Fase 14.3: limitación explícita de capa («solo frontend», «no toques el backend»). */
   layerRestriction?: LayerRestriction;
+  /** Fase 14.5: modo efectivo (crear/arreglar/continuar) y detección. */
+  runMode?: EffectiveRunMode;
+  greenfield?: boolean;
+  moduleCount?: number;
+  detectionLabel?: string;
   promptTokens: string[];
   wantsVisualAssets: boolean;
   wantsWorkspaceCode: boolean;
@@ -258,12 +269,26 @@ export function analyzeAutonomousRequest(
     incrementalScope?: 'single_file' | 'multi_file' | 'architectural';
     affectedFiles?: string[];
     hasExistingProject?: boolean;
+    /** Fase 14.5: modo elegido por el usuario en Chat Global. */
+    runMode?: GlobalRunMode;
   } = {}
 ): RequestDomainAnalysis {
   const clean = stripCheckpointAndPastedNoise(instruction);
   const lower = clean.toLowerCase();
   const promptTokens = tokenizeKeywords(clean);
   const wordCount = clean.split(/\s+/).filter(Boolean).length;
+  // Fase 14.5: el modo explícito manda; en Auto un workspace vacío es
+  // greenfield y nunca reparación. En Auto con código se conserva la
+  // clasificación histórica (preguntas, auditorías, etc.).
+  const modeResolution = resolveRunMode({
+    requested: options.runMode,
+    instruction: clean,
+    workspaceFiles: options.workspaceFiles,
+  });
+  const modeOverride: EffectiveRunMode | undefined =
+    shouldOverrideClassification(modeResolution)
+      ? modeResolution.effective
+      : undefined;
 
   const detectedDomains = new Set<string>();
   const domainPatterns: Array<[string, RegExp]> = [
@@ -334,6 +359,9 @@ export function analyzeAutonomousRequest(
       lower
     );
   const isRepairRequest =
+    modeOverride !== 'create' &&
+    modeOverride !== 'continue' &&
+    !modeResolution.greenfield &&
     !isFromScratchBuild &&
     (detectedDomains.has('build_fix') || Boolean(options.incrementalMode)) &&
     /(arregla|corrige|repara|soluciona|fix|bug|error|falla|typeerror|referenceerror|syntaxerror|usecontext|invalid hook|no\s+compila|no\s+carga|no\s+funciona|no\s+responde|no\s+guarda|no\s+elimina|no\s+borra|is\s+null|syntax|unexpected|undefined|broken|rot[oa]|sidebar|bot[oó]n|ts\d{4})/i.test(
@@ -391,7 +419,7 @@ export function analyzeAutonomousRequest(
   // mencionar login/dashboard en un arreglo no convierte nada en fullstack.
   const fullstackSignals =
     !isRepairRequest &&
-    !options.incrementalMode &&
+    (modeOverride === 'create' || modeOverride === 'continue' || !options.incrementalMode) &&
     (explicitFullstackRequest ||
       (buildIntent && detectedDomains.has('frontend') && detectedDomains.has('backend')));
   const explicitAllAgents = hasNonNegatedPattern(
@@ -432,7 +460,14 @@ export function analyzeAutonomousRequest(
       !fullstackSignals &&
       // Enumerar muchas capas reales (auditoría/construcción amplia) sí es
       // evidencia; la longitud sola, no.
-      (detectedDomains.size >= 10 || (buildIntent && detectedDomains.size >= 8)));
+      (detectedDomains.size >= 10 ||
+        (buildIntent && detectedDomains.size >= 8) ||
+        // Fase 14.5: 8+ módulos con capas reales es plataforma amplia,
+        // no «simple» ni reparación de 2 agentes.
+        ((modeOverride === 'create' || modeOverride === 'continue') &&
+          modeResolution.scope.moduleCount >= 8 &&
+          modeResolution.scope.hasFrontend &&
+          modeResolution.scope.hasBackend)));
 
   const isSimpleQuestion =
     !buildIntent &&
@@ -470,7 +505,36 @@ export function analyzeAutonomousRequest(
   let requestKind: RequestKind = 'focused_analysis';
   let complexityLevel: 'simple' | 'moderate' | 'complex' = 'moderate';
 
-  if (options.incrementalMode && !isSimpleQuestion && !explicitEnterpriseSignals) {
+  if (modeOverride === 'fix') {
+    // Fase 14.5: «Arreglar / Corregir» explícito = pocos agentes, edits
+    // puntuales y guardas de alcance mínimo, aunque el prompt enumere capas.
+    requestKind = 'bugfix_build';
+    complexityLevel =
+      options.incrementalScope === 'architectural'
+        ? 'complex'
+        : options.incrementalScope === 'multi_file' || crossLayerFeature
+          ? 'moderate'
+          : 'simple';
+  } else if (modeOverride === 'create' || modeOverride === 'continue') {
+    // Fase 14.5: crear/continuar manda sobre «corrige» y sobre el modo
+    // incremental inferido por tener un proyecto seleccionado vacío.
+    if (enterpriseSignals) {
+      requestKind = 'enterprise_platform';
+      complexityLevel = 'complex';
+    } else if (fullstackSignals || (modeResolution.scope.hasFrontend && modeResolution.scope.hasBackend)) {
+      requestKind = 'fullstack_app';
+      complexityLevel = modeResolution.scope.complexity === 'simple' ? 'moderate' : modeResolution.scope.complexity;
+    } else if (app3dSignals) {
+      requestKind = 'app_3d';
+      complexityLevel = 'complex';
+    } else if (modeResolution.scope.hasFrontend || detectedDomains.has('frontend')) {
+      requestKind = 'web_page';
+      complexityLevel = modeResolution.scope.complexity;
+    } else {
+      requestKind = 'software_tool';
+      complexityLevel = modeResolution.scope.complexity;
+    }
+  } else if (options.incrementalMode && !isSimpleQuestion && !explicitEnterpriseSignals) {
     requestKind = 'bugfix_build';
     complexityLevel =
       options.incrementalScope === 'architectural'
@@ -527,11 +591,16 @@ export function analyzeAutonomousRequest(
     complexityLevel = 'complex';
   }
 
+  // Fase 14.5: piso de complejidad por módulos/capas pedidos.
+  if (modeResolution.scope.complexity === 'complex' && complexityLevel === 'simple') {
+    complexityLevel = 'complex';
+  }
+
   const wantsVisualAssets =
     /(imagen|ilustraci[oó]n|logo|banner|mockup|hero|portada|icono|asset visual)/i.test(lower);
 
-  const rationale =
-    requestKind === 'simple_question'
+  const rationale = `${modeResolution.detectionLabel}. ` +
+    (requestKind === 'simple_question'
       ? 'Consulta directa y acotada: se selecciona el único especialista más adecuado sin activar agentes innecesarios.'
       : requestKind === 'specific_technical'
         ? `Consulta o ajuste técnico específico (${Array.from(detectedDomains).join(', ') || 'técnico'}): se asignan 1–2 especialistas focalizados sin sobrecargar el equipo.`
@@ -553,7 +622,7 @@ export function analyzeAutonomousRequest(
                         : hasLayerRestriction(layerRestriction)
                           ? `Alcance limitado por la tarea a solo ${layerRestriction.onlyLayer}: un constructor de esa capa, sin reclutar la otra (Fase 14.3).`
                           : 'Diagnóstico y reparación técnica: 1–3 especialistas de la capa afectada, sin auditores por menciones incidentales.'
-                      : 'Análisis multi-especialidad adaptado dinámicamente a los dominios de la solicitud.';
+                      : 'Análisis multi-especialidad adaptado dinámicamente a los dominios de la solicitud.');
 
   return {
     complexityLevel,
@@ -561,6 +630,10 @@ export function analyzeAutonomousRequest(
     detectedDomains: Array.from(detectedDomains),
     crossLayerFeature,
     layerRestriction,
+    runMode: modeResolution.effective,
+    greenfield: modeResolution.greenfield,
+    moduleCount: modeResolution.scope.moduleCount,
+    detectionLabel: modeResolution.detectionLabel,
     promptTokens,
     wantsVisualAssets,
     wantsWorkspaceCode: buildIntent || Boolean(options.allowWorkspaceWrite && mentionsSpecificFile),
@@ -1111,6 +1184,7 @@ export function selectAutonomousTeam(options: {
   incrementalScope?: 'single_file' | 'multi_file' | 'architectural';
   affectedFiles?: string[];
   hasExistingProject?: boolean;
+  runMode?: GlobalRunMode;
 }): AutonomousSelectionResult {
   const catalogEnabled = options.allAgents.filter((a) => a.enabled);
   const fullPool =
@@ -1129,6 +1203,7 @@ export function selectAutonomousTeam(options: {
     incrementalScope: options.incrementalScope,
     affectedFiles: options.affectedFiles,
     hasExistingProject: options.hasExistingProject,
+    runMode: options.runMode,
   });
 
   // Manual mode or explicit narrow scope: keep requested pool directly without dropping agents

@@ -2239,6 +2239,63 @@ function normalizeDiagnosticFile(fileRaw: string, workspaceRoot: string): string
   return cleaned.replace(/\\/g, '/');
 }
 
+
+/**
+ * Fase 14.5: un scaffold greenfield declara dependencias sin instalar
+ * (sin red). Que tsc no encuentre un paquete DECLARADO en package.json
+ * porque node_modules aún no existe no es un error de código: es
+ * «falta npm install». Esos diagnósticos no bloquean la entrega; los
+ * de paquetes no declarados sí.
+ */
+function filterUninstalledDeclaredDiagnostics(
+  diagnostics: TypeScriptDiagnosticEntry[],
+  pkgData: Record<string, unknown>,
+  hasWorkspaceNodeModules: boolean
+): { kept: TypeScriptDiagnosticEntry[]; filtered: number } {
+  // Solo el scaffold de MINATO (marcado) recibe este trato: un proyecto
+  // cualquiera con dependencias declaradas sin instalar sigue fallando.
+  if (hasWorkspaceNodeModules || pkgData.minatoScaffold !== true) {
+    return { kept: [...diagnostics], filtered: 0 };
+  }
+  const declared = new Set<string>();
+  for (const field of ['dependencies', 'devDependencies', 'peerDependencies'] as const) {
+    const map = pkgData[field];
+    if (map && typeof map === 'object') {
+      for (const k of Object.keys(map as Record<string, unknown>)) declared.add(k);
+    }
+  }
+  if (declared.size === 0) return { kept: [...diagnostics], filtered: 0 };
+  const pkgOf = (spec: string): string =>
+    spec.startsWith('@') ? spec.split('/').slice(0, 2).join('/') : spec.split('/')[0];
+  let filtered = 0;
+  const kept = diagnostics.filter((d) => {
+    const msg = d.message || '';
+    const missingModule = msg.match(/Cannot find module '([^']+)'/);
+    if (missingModule && declared.has(pkgOf(missingModule[1]))) {
+      filtered++;
+      return false;
+    }
+    const missingTypes = msg.match(/Cannot find type definition file for '([^']+)'/);
+    if (missingTypes && declared.has(`@types/${missingTypes[1]}`)) {
+      filtered++;
+      return false;
+    }
+    if (
+      (d.code === 'TS7026' || d.code === 'TS2875') &&
+      (declared.has('react') || declared.has('@types/react'))
+    ) {
+      filtered++;
+      return false;
+    }
+    if (d.code === 'TS2580' && declared.has('@types/node')) {
+      filtered++;
+      return false;
+    }
+    return true;
+  });
+  return { kept, filtered };
+}
+
 function parseTscDiagnostics(
   output: string,
   workspaceRoot: string,
@@ -2832,7 +2889,18 @@ export async function runTypeScriptCheckStage(
         });
       }
 
-      const ok = !anyTimedOut && !anyRuntimeError && lastExitCode === 0 && allDiagnostics.length === 0;
+      const filteredA = filterUninstalledDeclaredDiagnostics(
+        allDiagnostics,
+        pkg.data,
+        hasWorkspaceNodeModules
+      );
+      allDiagnostics.length = 0;
+      allDiagnostics.push(...filteredA.kept);
+      const ok =
+        !anyTimedOut &&
+        !anyRuntimeError &&
+        (lastExitCode === 0 || filteredA.filtered > 0) &&
+        allDiagnostics.length === 0;
       const categories = countDiagnosticCategories(allDiagnostics);
       const failingFiles = Array.from(
         new Set(allDiagnostics.map((d) => d.file).filter((f) => f && f !== '<config>'))
@@ -2973,7 +3041,18 @@ export async function runTypeScriptCheckStage(
         });
       }
 
-      const ok = !res.timedOut && !res.error && res.exitCode === 0 && diagnostics.length === 0;
+      const filteredB = filterUninstalledDeclaredDiagnostics(
+        diagnostics,
+        pkg.data,
+        fs.existsSync(path.join(root, 'node_modules'))
+      );
+      diagnostics.length = 0;
+      diagnostics.push(...filteredB.kept);
+      const ok =
+        !res.timedOut &&
+        !res.error &&
+        (res.exitCode === 0 || filteredB.filtered > 0) &&
+        diagnostics.length === 0;
       const categories = countDiagnosticCategories(diagnostics);
       const failingFiles = Array.from(
         new Set(diagnostics.map((d) => d.file).filter((f) => f && f !== '<config>'))

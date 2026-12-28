@@ -201,6 +201,7 @@ export interface HandleRunGlobalChatDeps {
   uploadedAttachments: UploadedAttachment[];
   selectedDocumentIds: string[];
   memoryScopes: MemoryScope[];
+  runMode: 'create' | 'fix' | 'continue' | 'auto';
   getSavedProvidersForSync: () => SavedProviderRecord[];
   consumeGlobalRunStream: (initialRes: Response, controller: AbortController) => Promise<{ contextOverflowTriggered: boolean; }>;
   onRefreshSessions: () => Promise<void>;
@@ -209,7 +210,7 @@ export interface HandleRunGlobalChatDeps {
 }
 
 export function createHandleRunGlobalChat(deps: HandleRunGlobalChatDeps) {
-  const { instruction, onAlert, effectiveSelectionScope, selectedAgentIds, availableProviders, boundProjectId, boundProjectPath, boundProjectName, activeSession, sessionMatchedProject, displayedHistoryRun, projectBindingMode, normalizedOwnerUid, knownProjectIdentities, setClarificationPendingInstruction, allowWorkspaceWrite, manualReadOnlyLock, setAllowWorkspaceWrite, abortRef, setRunning, setPaused, setContextNotice, setContextOverflow, setLiveElapsedMs, setLiveTelemetry, setFetchedHistoryTelemetry, setLiveStageId, setLiveStageLabel, telemetryAnchorRef, setCurrentPhase, setCompletedPhases, setLiveEngineering, setBusMessages, onBusyChange, setLivePlan, setLiveStructuredPlan, setLiveTeamAdaptations, setLiveTotalCatalog, agents, setLiveRoutingAssignments, setLiveComplexity, setLiveRecoveryLog, setLiveSupervisorEvents, setLastCheckpointInfo, setLiveInterruptionInfo, setLiveTouchedFiles, setLiveRunProjectPath, setLiveProjectLifecycle, setInlinePreviewOpen, setInlinePreviewUrl, setInlinePreviewError, setInlinePreviewRuntimeErrors, setLiveSynthesis, setLiveContradictions, setLiveNotes, setCurrentRoundNum, setActiveRunId, onStatusMessage, enabledAgents, coordinationMode, manualOverrides, unlockedProviders, setLiveExecutions, sessions, mode, routingProfile, buildManualOverridesArray, maxRounds, orchestratorProvider, allowPaid, uploadedAttachments, selectedDocumentIds, memoryScopes, getSavedProvidersForSync, consumeGlobalRunStream, onRefreshSessions, onRefreshTasks, refreshUsageSnapshot } = deps;
+  const { instruction, onAlert, effectiveSelectionScope, selectedAgentIds, availableProviders, boundProjectId, boundProjectPath, boundProjectName, activeSession, sessionMatchedProject, displayedHistoryRun, projectBindingMode, normalizedOwnerUid, knownProjectIdentities, setClarificationPendingInstruction, allowWorkspaceWrite, manualReadOnlyLock, setAllowWorkspaceWrite, abortRef, setRunning, setPaused, setContextNotice, setContextOverflow, setLiveElapsedMs, setLiveTelemetry, setFetchedHistoryTelemetry, setLiveStageId, setLiveStageLabel, telemetryAnchorRef, setCurrentPhase, setCompletedPhases, setLiveEngineering, setBusMessages, onBusyChange, setLivePlan, setLiveStructuredPlan, setLiveTeamAdaptations, setLiveTotalCatalog, agents, setLiveRoutingAssignments, setLiveComplexity, setLiveRecoveryLog, setLiveSupervisorEvents, setLastCheckpointInfo, setLiveInterruptionInfo, setLiveTouchedFiles, setLiveRunProjectPath, setLiveProjectLifecycle, setInlinePreviewOpen, setInlinePreviewUrl, setInlinePreviewError, setInlinePreviewRuntimeErrors, setLiveSynthesis, setLiveContradictions, setLiveNotes, setCurrentRoundNum, setActiveRunId, onStatusMessage, enabledAgents, coordinationMode, manualOverrides, unlockedProviders, setLiveExecutions, sessions, mode, routingProfile, buildManualOverridesArray, maxRounds, orchestratorProvider, allowPaid, uploadedAttachments, selectedDocumentIds, memoryScopes, runMode, getSavedProvidersForSync, consumeGlobalRunStream, onRefreshSessions, onRefreshTasks, refreshUsageSnapshot } = deps;
   const handleRunGlobalChat = async (options?: {
     reducedContext?: boolean;
     instructionOverride?: string;
@@ -430,6 +431,7 @@ export function createHandleRunGlobalChat(deps: HandleRunGlobalChatDeps) {
           projectName: effProjectName || undefined,
           projectPath: effProjectPath || undefined,
           operationIntent: effOperationIntent,
+          runMode,
           memoryScopes,
           reducedContext: Boolean(options?.reducedContext),
           providerConfigs: getSavedProvidersForSync(),

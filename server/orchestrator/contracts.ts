@@ -11,6 +11,7 @@ import { type CoordinatedTraceSummary } from '../engineering/coordination/global
 import { type RunExecutionCertificationSummary } from './executionCertificationBridge.ts';
 import type { ExecutionReceipt } from '../autonomous/types.ts';
 import type { UnifiedPipelineState } from '../autonomous/pipelineSemantics.ts';
+import type { GlobalRunMode } from '../../shared/runModes.ts';
 
 export interface GlobalChatRunInput {
   sessionId?: string;
@@ -33,6 +34,8 @@ export interface GlobalChatRunInput {
   projectId?: string;
   projectName?: string;
   operationIntent?: 'new_project' | 'update_project' | 'unselected';
+  /** Fase 14.5: modo elegido por el usuario (crear/arreglar/continuar/auto). */
+  runMode?: GlobalRunMode;
   memoryScopes?: MemoryScope[];
   allowDuplicate?: boolean;
   reducedContext?: boolean;

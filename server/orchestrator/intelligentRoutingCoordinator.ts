@@ -31,6 +31,7 @@ import {
   type AutonomousSelectionResult,
   selectAutonomousTeam,
 } from './autonomousDirector.ts';
+import type { GlobalRunMode } from '../../shared/runModes.ts';
 
 type SpecializationRouteSpec = (typeof AGENT_SPECIALIZATION_ROUTING)[string];
 
@@ -75,6 +76,7 @@ export interface UniversalRoutingPlanInput {
   incrementalScope?: 'single_file' | 'multi_file' | 'architectural';
   affectedFiles?: string[];
   hasExistingProject?: boolean;
+  runMode?: GlobalRunMode;
   explicitSkillIds?: string[];
   budgetManager?: AgentBudgetManager;
   skillEngine?: SkillExecutionEngine;
@@ -518,6 +520,7 @@ export function planUniversalRouting(input: UniversalRoutingPlanInput): Universa
     incrementalScope: input.incrementalScope,
     affectedFiles: input.affectedFiles,
     hasExistingProject: input.hasExistingProject,
+    runMode: input.runMode,
   });
 
   // 4. Respect M-004 budget recommendation in ECONOMY mode (auto selection only)

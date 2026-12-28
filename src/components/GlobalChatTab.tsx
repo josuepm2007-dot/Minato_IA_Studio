@@ -95,6 +95,7 @@ import {
 import { createConsumeGlobalRunStream } from './global-chat/runStream';
 import { createLoadInlineLivePreview } from './global-chat/livePreview';
 import { useGlobalChatRunEffects } from './global-chat/useGlobalChatRunEffects';
+import { resolveRunMode, type GlobalRunMode } from '../../shared/runModes';
 
 export function GlobalChatTab({
   ownerUid = 'local',
@@ -476,6 +477,11 @@ export function GlobalChatTab({
   >('web');
   const [newProjectStackDraft, setNewProjectStackDraft] = useState('React, TypeScript, Vite');
   const [creatingProjectBusy, setCreatingProjectBusy] = useState(false);
+  // Fase 14.5: modo explícito de Chat Global + paso/error de creación.
+  const [runMode, setRunMode] = useState<GlobalRunMode>('auto');
+  const [creatingProjectStep, setCreatingProjectStep] = useState('');
+  const [creatingProjectError, setCreatingProjectError] = useState('');
+  const [createdProjectBackupRetryId, setCreatedProjectBackupRetryId] = useState('');
   const [selectProjectModalOpen, setSelectProjectModalOpen] = useState(false);
   const [selectProjectSearch, setSelectProjectSearch] = useState('');
   const [selectingProjectBusy, setSelectingProjectBusy] = useState(false);
@@ -624,6 +630,19 @@ export function GlobalChatTab({
     }
     return null;
   }, [activeSession, projectRecords]);
+
+  useEffect(() => {
+    if (activeSession?.runMode) setRunMode(activeSession.runMode);
+  }, [activeSession?.id, activeSession?.runMode]);
+
+  const runModeDetection = resolveRunMode({
+    requested: runMode,
+    instruction,
+    workspaceFileCount:
+      loadedProjectInfo && loadedProjectInfo.projectId === (activeSession?.projectId || '')
+        ? loadedProjectInfo.fileCount
+        : sessionMatchedProject?.fileCount,
+  }).detectionLabel;
 
   const boundProjectId =
     activeSession?.projectId || sessionMatchedProject?.projectId || '';
@@ -1183,6 +1202,7 @@ export function GlobalChatTab({
     uploadedAttachments,
     selectedDocumentIds,
     memoryScopes,
+    runMode,
     getSavedProvidersForSync,
     consumeGlobalRunStream,
     onRefreshSessions,
@@ -1194,7 +1214,7 @@ export function GlobalChatTab({
     handleSelectSession, handleCreateSession, handleOpenNewProjectModal,
     handleConfirmCreateNewProject, handleResetGlobalChat, handleOpenSelectProjectModal,
     handleSelectProjectForUpdate, handleUniversalOneClickCreate, handleVerifyContinuityIntegrity,
-    handleResumePendingContinuityWork, handleDeleteSession,
+    handleResumePendingContinuityWork, handleDeleteSession, handleRetryProjectBackup,
   } = createProjectHandlers({
     running,
     autoBusy,
@@ -1224,6 +1244,10 @@ export function GlobalChatTab({
     setNewProjectModalOpen,
     newProjectNameDraft,
     setCreatingProjectBusy,
+    setCreatingProjectStep,
+    setCreatingProjectError,
+    setCreatedProjectBackupRetryId,
+    createdProjectBackupRetryId,
     newProjectStackDraft,
     newProjectDescDraft,
     newProjectTypeDraft,
@@ -1521,6 +1545,9 @@ export function GlobalChatTab({
                   showDocsDrawer={showDocsDrawer}
                   contextOverflow={contextOverflow}
                   contextNotice={contextNotice}
+                  runMode={runMode}
+                  setRunMode={setRunMode}
+                  runModeDetection={runModeDetection}
                 />
 
                 <div className="flex flex-wrap items-center justify-between gap-2">
@@ -2300,6 +2327,10 @@ export function GlobalChatTab({
         newProjectDescDraft={newProjectDescDraft}
         setNewProjectDescDraft={setNewProjectDescDraft}
         creatingProjectBusy={creatingProjectBusy}
+        creatingProjectStep={creatingProjectStep}
+        creatingProjectError={creatingProjectError}
+        createdProjectBackupRetryId={createdProjectBackupRetryId}
+        handleRetryProjectBackup={handleRetryProjectBackup}
         handleConfirmCreateNewProject={handleConfirmCreateNewProject}
       />
 

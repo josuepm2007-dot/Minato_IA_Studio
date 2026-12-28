@@ -33,6 +33,7 @@ import {
   parseWithSchema,
 } from '../validation.ts';
 import { applyClientProviderConfigsSafe } from './providers.ts';
+import { flushBackupWithTimeout } from '../persistence/backupTimeout.ts';
 
 export interface BufferedRunStreamEntry {
   id: number;
@@ -378,16 +379,14 @@ export function createGlobalChatRouter(
         },
         ownerUid
       );
+      // Fase 14.5: el respaldo nunca congela la creación. Timeout
+      // razonable; si vence/falla, el proyecto local se entrega igual
+      // con el error visible y reintento de respaldo disponible.
       let backup: unknown = null;
       if (typeof ws.flushArtifactOutbox === 'function') {
-        try {
-          backup = await ws.flushArtifactOutbox({
-            ownerUid,
-            projectId: project.projectId,
-          });
-        } catch {
-          backup = { ok: false, queuedInOutbox: true };
-        }
+        backup = await flushBackupWithTimeout(() =>
+          ws.flushArtifactOutbox({ ownerUid, projectId: project.projectId })
+        );
       }
       const session = studioStore.upsertGlobalSession({
         ownerUid,
@@ -445,6 +444,30 @@ export function createGlobalChatRouter(
       res.status(status).json({
         error: err instanceof Error ? err.message : String(err),
       });
+    }
+  });
+
+  // Fase 14.5: reintentar solo el respaldo de un proyecto ya creado,
+  // también con timeout: nunca cuelga la UI.
+  router.post('/global-chat/projects/:projectId/backup-retry', async (req, res) => {
+    try {
+      const ownerUid = resolveOwnerUid(req);
+      const ws = orchestrator.getWorkspace();
+      const projectId = String(req.params.projectId || '').trim();
+      if (!projectId) {
+        res.status(400).json({ error: 'Falta el projectId.' });
+        return;
+      }
+      if (typeof ws.flushArtifactOutbox !== 'function') {
+        res.json({ ok: false, backup: { ok: false, timedOut: false, queuedInOutbox: true, error: 'Respaldo no disponible en este servidor.' } });
+        return;
+      }
+      const backup = await flushBackupWithTimeout(() =>
+        ws.flushArtifactOutbox({ ownerUid, projectId, forceRetry: true })
+      );
+      res.json({ ok: backup.ok, backup });
+    } catch (err: unknown) {
+      res.status(400).json({ error: err instanceof Error ? err.message : String(err) });
     }
   });
 
@@ -739,6 +762,7 @@ export function createGlobalChatRouter(
             projectName: parsed.projectName,
             projectPath: parsed.projectPath,
             operationIntent: parsed.operationIntent,
+            runMode: parsed.runMode,
             memoryScopes: parsed.memoryScopes,
             reducedContext: parsed.reducedContext,
             repairLimits: parsed.repairLimits,

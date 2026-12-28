@@ -785,3 +785,34 @@ duplicar; aviso previo a topes locales 40/100 con exportación Markdown;
 medidor de contexto estimado con desglose. Pruebas en
 `tests/fase15ChatIA.test.ts`. Sin rutas nuevas (inventario sigue en 383).
 Siguiente módulo en orden de menú: Agentes IA (5 de 17).
+
+## Fase 14.5 · Modos explícitos y greenfield (local, sin publicar, 2026-12-28)
+
+Correctiva tras la Fase 15, por la prueba real de MINATO INVENTORY PRO:
+proyecto vacío clasificado «simple»/«reparación front+back» con 2 agentes
+editando metadatos, y modal «Nuevo proyecto aislado» congelado en
+«Creando…» esperando el respaldo. Decisiones puras compartidas en
+`shared/runModes.ts` (detección greenfield, alcance por módulos/capas,
+resolución de modo, redirección por solo-metadatos) cableadas en UI
+(botones Crear desde cero / Arreglar / Corregir / Continuar / Ampliar /
+Auto con detección visible antes de ejecutar, modo persistido en la
+sesión), validación (`runMode` en corrida y sesión), orquestador
+(clasificación y reclutamiento según modo; Auto+vacío = crear, nunca
+reparación; complejidad por módulos) y escritura
+(`metadata_only_guard`).
+
+Scaffold primero en `server/orchestrator/greenfieldScaffold.ts`: esqueleto
+determinista según stack pedido (package.json, Vite/React/TS, Express,
+Prisma/proveedor, dependencias declaradas), sin instalar ni red, nunca
+sobrescribe; los agentes construyen módulos encima con dueños por capa.
+Solo metadatos no cuenta como completado (evidencia) y se redirige una
+vez (`metadata_only_retry`, anti-bucle y UNLIMITED sin tope nuevo).
+Crear proyecto sin congelarse: paso visible en el modal, timeout de
+respaldo 15 s servidor / 45 s cliente
+(`server/persistence/backupTimeout.ts`), proyecto local entregado igual
+con error visible y reintento
+(`POST /api/global-chat/projects/:projectId/backup-retry`; inventario
+384 rutas). Pruebas en `tests/fase14Modos.test.ts`. Siguiente módulo en
+orden de menú: Agentes IA (5 de 17).
+
+Nota Fase 14.5: en Auto el modo solo manda sobre la clasificación histórica si es explícito o el alcance greenfield es complejo/varios módulos/fullstack con BD; una pregunta o creación simple conserva el flujo anterior. La validación trata el scaffold sin instalar con honestidad: dependencias declaradas sin `node_modules` no son error de typecheck, el build no es exigible sin instalar y H/I quedan no aplicables hasta `npm install`.

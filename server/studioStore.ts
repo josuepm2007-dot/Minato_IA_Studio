@@ -512,6 +512,7 @@ export class StudioStore {
         ...(input.projectBindingMode !== undefined
           ? { projectBindingMode: input.projectBindingMode }
           : {}),
+        ...(input.runMode !== undefined ? { runMode: input.runMode } : {}),
         ...(input.contextResetAt !== undefined
           ? { contextResetAt: input.contextResetAt }
           : {}),
@@ -543,6 +544,7 @@ export class StudioStore {
       ...(input.projectName ? { projectName: input.projectName } : {}),
       projectPath: input.projectPath || '',
       projectBindingMode: inferredBinding,
+      ...(input.runMode ? { runMode: input.runMode } : {}),
       ...(input.contextResetAt ? { contextResetAt: input.contextResetAt } : {}),
       mode: input.mode || 'rounds',
       maxRounds: input.maxRounds || this.settings.defaultMaxRounds,

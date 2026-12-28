@@ -620,6 +620,7 @@ export const globalSessionUpsertSchema = z.object({
   projectName: z.string().trim().max(160).optional(),
   projectPath: z.string().max(500).default(''),
   projectBindingMode: z.enum(['unselected', 'new_project', 'update_project']).optional(),
+  runMode: z.enum(['create', 'fix', 'continue', 'auto']).optional(),
   contextResetAt: z.string().trim().max(80).optional(),
   mode: z.enum(['parallel', 'rounds', 'review']).default('rounds'),
   maxRounds: z.coerce.number().int().min(1).max(5).default(2),
@@ -669,6 +670,7 @@ export const globalChatRunSchema = z.object({
   projectName: z.string().trim().max(160).optional(),
   projectPath: z.string().max(500).optional(),
   operationIntent: z.enum(['new_project', 'update_project', 'unselected']).optional(),
+  runMode: z.enum(['create', 'fix', 'continue', 'auto']).optional(),
   memoryScopes: z
     .array(
       z.enum([

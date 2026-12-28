@@ -1492,6 +1492,9 @@ export interface GlobalChatRun {
   projectId?: string;
   projectPath?: string;
   operationIntent?: 'new_project' | 'update_project' | 'unselected';
+  /** Fase 14.5: modo efectivo y detección visible de la corrida. */
+  runMode?: 'create' | 'fix' | 'continue';
+  runModeDetection?: string;
   incrementalMode?: boolean;
   incrementalScope?: 'single_file' | 'multi_file' | 'architectural';
   pendingErrors?: string[];
@@ -1736,6 +1739,8 @@ export interface GlobalSession {
   projectName?: string;
   projectPath: string;
   projectBindingMode?: GlobalSessionProjectBindingMode;
+  /** Fase 14.5: modo elegido en Chat Global, persistido en la sesión. */
+  runMode?: 'create' | 'fix' | 'continue' | 'auto';
   contextResetAt?: string;
   mode: GlobalChatMode;
   maxRounds: number;

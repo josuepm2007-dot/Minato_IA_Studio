@@ -4,8 +4,8 @@ Generado por `node scripts/route-inventory.mjs` (Fase 3, 2026-12-27). No editar 
 
 ## Resumen
 
-- Rutas declaradas: **383** (DELETE 20, GET 141, PATCH 8, POST 212, PUT 2).
-- autenticada: **371**
+- Rutas declaradas: **384** (DELETE 20, GET 141, PATCH 8, POST 213, PUT 2).
+- autenticada: **372**
 - pública: **9**
 - token: **3**
 - Middleware con token propio fuera del conteo: `ALL /live-preview/*` (token de vista previa firmado, TTL 2 h, aislamiento por proyecto; `createLivePreviewMiddleware` en `server/routes/liveStudio.ts`).
@@ -51,9 +51,9 @@ Generado por `node scripts/route-inventory.mjs` (Fase 3, 2026-12-27). No editar 
 | POST | `/api/agent/preview` | autenticada | server/routes/agent.ts:403 |
 | POST | `/api/agent/propose` | autenticada | server/routes/agent.ts:138 |
 | POST | `/api/agent/tests` | autenticada | server/routes/agent.ts:576 |
-| GET | `/api/agents` | autenticada | server/routes/globalChat.ts:278 |
-| POST | `/api/agents` | autenticada | server/routes/globalChat.ts:283 |
-| DELETE | `/api/agents/:id` | autenticada | server/routes/globalChat.ts:302 |
+| GET | `/api/agents` | autenticada | server/routes/globalChat.ts:279 |
+| POST | `/api/agents` | autenticada | server/routes/globalChat.ts:284 |
+| DELETE | `/api/agents/:id` | autenticada | server/routes/globalChat.ts:303 |
 | POST | `/api/approvals/confirm` | autenticada | server.ts:581 |
 | POST | `/api/auth/firebase` | pública | server.ts:431 |
 | POST | `/api/auth/logout` | pública | server.ts:543 |
@@ -185,41 +185,42 @@ Generado por `node scripts/route-inventory.mjs` (Fase 3, 2026-12-27). No editar 
 | GET | `/api/files/:id` | autenticada | server/routes/chat.ts:338 |
 | POST | `/api/files/analyze` | autenticada | server/routes/chat.ts:267 |
 | GET | `/api/formats` | autenticada | server/routes/chat.ts:263 |
-| GET | `/api/global-chat/active-runs` | autenticada | server/routes/globalChat.ts:758 |
-| POST | `/api/global-chat/apply-run` | autenticada | server/routes/globalChat.ts:1223 |
-| POST | `/api/global-chat/apply-run/preview` | autenticada | server/routes/globalChat.ts:1204 |
-| GET | `/api/global-chat/audit-isolation` | autenticada | server/routes/globalChat.ts:342 |
-| POST | `/api/global-chat/autonomous-execute` | autenticada | server/routes/globalChat.ts:1331 |
-| POST | `/api/global-chat/autonomous-plan` | autenticada | server/routes/globalChat.ts:1262 |
-| POST | `/api/global-chat/cancel` | autenticada | server/routes/globalChat.ts:944 |
-| GET | `/api/global-chat/continuity-memory` | autenticada | server/routes/globalChat.ts:1583 |
-| POST | `/api/global-chat/continuity-memory/note` | autenticada | server/routes/globalChat.ts:1676 |
-| POST | `/api/global-chat/continuity-memory/verify` | autenticada | server/routes/globalChat.ts:1633 |
-| POST | `/api/global-chat/live-note` | autenticada | server/routes/globalChat.ts:1184 |
-| POST | `/api/global-chat/new-project` | autenticada | server/routes/globalChat.ts:365 |
-| GET | `/api/global-chat/operational-memory` | autenticada | server/routes/globalChat.ts:1396 |
-| POST | `/api/global-chat/operational-memory` | autenticada | server/routes/globalChat.ts:1472 |
-| POST | `/api/global-chat/pause` | autenticada | server/routes/globalChat.ts:963 |
-| GET | `/api/global-chat/repairs/incremental` | autenticada | server/routes/globalChat.ts:1521 |
-| POST | `/api/global-chat/reset` | autenticada | server/routes/globalChat.ts:579 |
-| POST | `/api/global-chat/resume` | autenticada | server/routes/globalChat.ts:1106 |
-| POST | `/api/global-chat/resume-live` | autenticada | server/routes/globalChat.ts:976 |
-| POST | `/api/global-chat/routing-preview` | autenticada | server/routes/globalChat.ts:831 |
-| GET | `/api/global-chat/runs/:runId/bus` | autenticada | server/routes/globalChat.ts:989 |
-| GET | `/api/global-chat/runs/:runId/certification` | autenticada | server/routes/globalChat.ts:1021 |
-| POST | `/api/global-chat/runs/:runId/decision` | autenticada | server/routes/globalChat.ts:1073 |
-| GET | `/api/global-chat/runs/:runId/events` | autenticada | server/routes/globalChat.ts:778 |
-| GET | `/api/global-chat/runs/:runId/progressive-repair` | autenticada | server/routes/globalChat.ts:1536 |
-| GET | `/api/global-chat/runs/:runId/report` | autenticada | server/routes/globalChat.ts:1005 |
-| GET | `/api/global-chat/runs/:runId/telemetry` | autenticada | server/routes/globalChat.ts:1032 |
-| POST | `/api/global-chat/select-project` | autenticada | server/routes/globalChat.ts:451 |
-| POST | `/api/global-chat/stream` | autenticada | server/routes/globalChat.ts:670 |
-| GET | `/api/global-chat/sync-context` | autenticada | server/routes/globalChat.ts:1547 |
-| GET | `/api/global-chat/telemetry/compare` | autenticada | server/routes/globalChat.ts:1053 |
-| GET | `/api/global-chat/telemetry/history` | autenticada | server/routes/globalChat.ts:1043 |
-| GET | `/api/global-sessions` | autenticada | server/routes/globalChat.ts:313 |
-| POST | `/api/global-sessions` | autenticada | server/routes/globalChat.ts:318 |
-| DELETE | `/api/global-sessions/:id` | autenticada | server/routes/globalChat.ts:331 |
+| GET | `/api/global-chat/active-runs` | autenticada | server/routes/globalChat.ts:782 |
+| POST | `/api/global-chat/apply-run` | autenticada | server/routes/globalChat.ts:1247 |
+| POST | `/api/global-chat/apply-run/preview` | autenticada | server/routes/globalChat.ts:1228 |
+| GET | `/api/global-chat/audit-isolation` | autenticada | server/routes/globalChat.ts:343 |
+| POST | `/api/global-chat/autonomous-execute` | autenticada | server/routes/globalChat.ts:1355 |
+| POST | `/api/global-chat/autonomous-plan` | autenticada | server/routes/globalChat.ts:1286 |
+| POST | `/api/global-chat/cancel` | autenticada | server/routes/globalChat.ts:968 |
+| GET | `/api/global-chat/continuity-memory` | autenticada | server/routes/globalChat.ts:1607 |
+| POST | `/api/global-chat/continuity-memory/note` | autenticada | server/routes/globalChat.ts:1700 |
+| POST | `/api/global-chat/continuity-memory/verify` | autenticada | server/routes/globalChat.ts:1657 |
+| POST | `/api/global-chat/live-note` | autenticada | server/routes/globalChat.ts:1208 |
+| POST | `/api/global-chat/new-project` | autenticada | server/routes/globalChat.ts:366 |
+| GET | `/api/global-chat/operational-memory` | autenticada | server/routes/globalChat.ts:1420 |
+| POST | `/api/global-chat/operational-memory` | autenticada | server/routes/globalChat.ts:1496 |
+| POST | `/api/global-chat/pause` | autenticada | server/routes/globalChat.ts:987 |
+| POST | `/api/global-chat/projects/:projectId/backup-retry` | autenticada | server/routes/globalChat.ts:452 |
+| GET | `/api/global-chat/repairs/incremental` | autenticada | server/routes/globalChat.ts:1545 |
+| POST | `/api/global-chat/reset` | autenticada | server/routes/globalChat.ts:602 |
+| POST | `/api/global-chat/resume` | autenticada | server/routes/globalChat.ts:1130 |
+| POST | `/api/global-chat/resume-live` | autenticada | server/routes/globalChat.ts:1000 |
+| POST | `/api/global-chat/routing-preview` | autenticada | server/routes/globalChat.ts:855 |
+| GET | `/api/global-chat/runs/:runId/bus` | autenticada | server/routes/globalChat.ts:1013 |
+| GET | `/api/global-chat/runs/:runId/certification` | autenticada | server/routes/globalChat.ts:1045 |
+| POST | `/api/global-chat/runs/:runId/decision` | autenticada | server/routes/globalChat.ts:1097 |
+| GET | `/api/global-chat/runs/:runId/events` | autenticada | server/routes/globalChat.ts:802 |
+| GET | `/api/global-chat/runs/:runId/progressive-repair` | autenticada | server/routes/globalChat.ts:1560 |
+| GET | `/api/global-chat/runs/:runId/report` | autenticada | server/routes/globalChat.ts:1029 |
+| GET | `/api/global-chat/runs/:runId/telemetry` | autenticada | server/routes/globalChat.ts:1056 |
+| POST | `/api/global-chat/select-project` | autenticada | server/routes/globalChat.ts:474 |
+| POST | `/api/global-chat/stream` | autenticada | server/routes/globalChat.ts:693 |
+| GET | `/api/global-chat/sync-context` | autenticada | server/routes/globalChat.ts:1571 |
+| GET | `/api/global-chat/telemetry/compare` | autenticada | server/routes/globalChat.ts:1077 |
+| GET | `/api/global-chat/telemetry/history` | autenticada | server/routes/globalChat.ts:1067 |
+| GET | `/api/global-sessions` | autenticada | server/routes/globalChat.ts:314 |
+| POST | `/api/global-sessions` | autenticada | server/routes/globalChat.ts:319 |
+| DELETE | `/api/global-sessions/:id` | autenticada | server/routes/globalChat.ts:332 |
 | GET | `/api/health` | pública | server.ts:390 |
 | GET | `/api/intelligence/checkpoints` | autenticada | server/routes/intelligence.ts:974 |
 | POST | `/api/intelligence/client-error` | autenticada | server/routes/intelligence.ts:451 |

@@ -610,11 +610,16 @@ export abstract class GlobalOrchestratorCoreLayer {
       agentBaseSnapshots?: Map<string, { sha256: string | null; content: string | null }>;
       /** Fase 14: plan compartido para hacer cumplir la propiedad de archivos. */
       sharedPlan?: import('../types.ts').SharedRunPlan;
+      /** Fase 14.5: modo efectivo de la corrida y si el workspace era greenfield. */
+      runMode?: 'create' | 'fix' | 'continue';
+      greenfield?: boolean;
     }): {
     touched: string[];
     logs: AgentToolExecutionLog[];
     incompleteFiles: Array<{ path: string; report: FileCompletenessReport; content: string }>;
     rewriteConversionFailures: Array<{ path: string; reason: string }>;
+    /** Fase 14.5: intentos de solo metadatos bloqueados en greenfield. */
+    metadataOnlyPaths: string[];
   };
   protected abstract withFileWriteLock<T>(fileKey: string, fn: () => Promise<T> | T): Promise<T>;
   protected abstract applyWorkspaceActionsForAgentLocked(agent: AgentProfile, outputText: string, projectPath: string, allowWorkspaceWrite: boolean, override?: ManualAgentOverride, ownerUid?: string, patchManager?: StagedPatchManager, taskIdForPatch?: string, incrementalOpts?: {
@@ -629,11 +634,16 @@ export abstract class GlobalOrchestratorCoreLayer {
       agentBaseSnapshots?: Map<string, { sha256: string | null; content: string | null }>;
       /** Fase 14: plan compartido para hacer cumplir la propiedad de archivos. */
       sharedPlan?: import('../types.ts').SharedRunPlan;
+      /** Fase 14.5: modo efectivo de la corrida y si el workspace era greenfield. */
+      runMode?: 'create' | 'fix' | 'continue';
+      greenfield?: boolean;
     }): Promise<{
     touched: string[];
     logs: AgentToolExecutionLog[];
     incompleteFiles: Array<{ path: string; report: FileCompletenessReport; content: string }>;
     rewriteConversionFailures: Array<{ path: string; reason: string }>;
+    /** Fase 14.5: intentos de solo metadatos bloqueados en greenfield. */
+    metadataOnlyPaths: string[];
   }>;
   protected abstract detectRoundContradictions(executions: GlobalAgentExecution[], auditorHasErrors: boolean): string[];
   abstract runStream(input: GlobalChatRunInput, externalSignal?: AbortSignal): AsyncGenerator<GlobalChatEvent>;

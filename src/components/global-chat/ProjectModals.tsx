@@ -17,10 +17,14 @@ export interface NewProjectModalProps {
   newProjectDescDraft: string;
   setNewProjectDescDraft: React.Dispatch<React.SetStateAction<string>>;
   creatingProjectBusy: boolean;
+  creatingProjectStep: string;
+  creatingProjectError: string;
+  createdProjectBackupRetryId: string;
+  handleRetryProjectBackup: () => Promise<void>;
   handleConfirmCreateNewProject: (autoExecutePending?: boolean) => Promise<void>;
 }
 
-export function NewProjectModal({ newProjectModalOpen, setNewProjectModalOpen, clarificationPendingInstruction, instruction, inferSmartProjectDraftFromPrompt, setNewProjectNameDraft, newProjectNameDraft, newProjectTypeDraft, setNewProjectTypeDraft, newProjectStackDraft, setNewProjectStackDraft, newProjectDescDraft, setNewProjectDescDraft, creatingProjectBusy, handleConfirmCreateNewProject }: NewProjectModalProps) {
+export function NewProjectModal({ newProjectModalOpen, setNewProjectModalOpen, clarificationPendingInstruction, instruction, inferSmartProjectDraftFromPrompt, setNewProjectNameDraft, newProjectNameDraft, newProjectTypeDraft, setNewProjectTypeDraft, newProjectStackDraft, setNewProjectStackDraft, newProjectDescDraft, setNewProjectDescDraft, creatingProjectBusy, creatingProjectStep, creatingProjectError, createdProjectBackupRetryId, handleRetryProjectBackup, handleConfirmCreateNewProject }: NewProjectModalProps) {
   return (
     <>
       {/* Modal 1: Nuevo proyecto */}
@@ -129,6 +133,26 @@ export function NewProjectModal({ newProjectModalOpen, setNewProjectModalOpen, c
                 />
               </div>
             </div>
+            {/* Fase 14.5: paso actual y error visible; nunca «Creando…» eterno. */}
+            {creatingProjectBusy && creatingProjectStep && (
+              <p className="mt-4 rounded-lg border border-cyan-500/30 bg-cyan-500/10 px-3 py-2 text-[12px] text-cyan-200">
+                {creatingProjectStep}
+              </p>
+            )}
+            {!creatingProjectBusy && creatingProjectError && (
+              <div className="mt-4 rounded-lg border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-[12px] text-amber-200">
+                <p>{creatingProjectError}</p>
+                {createdProjectBackupRetryId && (
+                  <button
+                    type="button"
+                    onClick={() => void handleRetryProjectBackup()}
+                    className="btn-base mt-2 px-3 py-1 text-[12px]"
+                  >
+                    Reintentar respaldo
+                  </button>
+                )}
+              </div>
+            )}
             <div className="mt-5 flex flex-wrap justify-end gap-2">
               <button
                 type="button"
@@ -147,7 +171,7 @@ export function NewProjectModal({ newProjectModalOpen, setNewProjectModalOpen, c
                 className="btn-base btn-primary px-4 py-1.5 text-[12px]"
               >
                 {creatingProjectBusy
-                  ? 'Creando...'
+                  ? creatingProjectStep || 'Creando…'
                   : clarificationPendingInstruction
                     ? 'Crear proyecto y ejecutar'
                     : 'Crear proyecto independiente'}

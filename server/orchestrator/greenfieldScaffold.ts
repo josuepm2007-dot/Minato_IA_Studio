@@ -1,0 +1,282 @@
+// Fase 14.5 · Scaffold primero en «Crear desde cero».
+//
+// En un workspace vacío la primera ola no puede gastarse editando
+// metadatos: MINATO levanta determinísticamente el esqueleto real según
+// el stack pedido (solo archivos y dependencias declaradas; nada se
+// instala y no se toca la red) y los agentes construyen los módulos
+// sobre ese esqueleto con dueños por capa. Nunca sobrescribe archivos
+// existentes: en un proyecto con código no hay re-scaffold.
+import fs from 'node:fs';
+import path from 'node:path';
+import { estimateInstructionScope } from '../../shared/runModes.ts';
+
+export interface ScaffoldFile {
+  path: string;
+  content: string;
+  layer: 'frontend' | 'backend' | 'shared' | 'database';
+}
+
+export interface ScaffoldPlan {
+  files: ScaffoldFile[];
+  stack: string[];
+  summary: string;
+}
+
+function slugifyName(name: string): string {
+  const slug = String(name || 'minato-app')
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 48);
+  return slug || 'minato-app';
+}
+
+/**
+ * Plan de esqueleto según lo pedido en la instrucción. React+Vite+TS por
+ * defecto en frontend; Express si hay backend; Prisma si se pidió, con
+ * el proveedor de base de datos nombrado (PostgreSQL por defecto si hay
+ * base de datos sin nombre). shadcn/ui, Lucide y Recharts se declaran
+ * solo si se pidieron.
+ */
+export function buildGreenfieldScaffold(input: {
+  instruction: string;
+  projectName?: string;
+}): ScaffoldPlan {
+  const text = String(input.instruction || '');
+  const lower = text.toLowerCase();
+  const scope = estimateInstructionScope(text);
+  const name = slugifyName(input.projectName || 'minato-app');
+
+  const wantsReact = scope.hasFrontend || /react|vite|tailwind/i.test(lower);
+  const wantsBackend = scope.hasBackend;
+  const wantsPrisma = /prisma/i.test(lower);
+  const wantsDatabase = scope.hasDatabase || wantsPrisma;
+  const wantsTailwind = /tailwind/i.test(lower) || wantsReact;
+  const wantsLucide = /lucide/i.test(lower);
+  const wantsRecharts = /recharts/i.test(lower);
+  const wantsShadcn = /shadcn/i.test(lower);
+  const wantsZod = /\bzod\b/i.test(lower);
+  const dbProvider = /mysql|mariadb/i.test(lower)
+    ? 'mysql'
+    : /sqlite/i.test(lower)
+      ? 'sqlite'
+      : 'postgresql';
+
+  const stack: string[] = [];
+  if (wantsReact) stack.push('React', 'Vite', 'TypeScript');
+  if (wantsTailwind) stack.push('Tailwind CSS');
+  if (wantsShadcn) stack.push('shadcn/ui');
+  if (wantsLucide) stack.push('Lucide React');
+  if (wantsRecharts) stack.push('Recharts');
+  if (wantsBackend) stack.push('Node.js', 'Express');
+  if (wantsDatabase) stack.push(dbProvider === 'postgresql' ? 'PostgreSQL' : dbProvider);
+  if (wantsPrisma) stack.push('Prisma ORM');
+  if (wantsZod) stack.push('Zod');
+
+  const dependencies: Record<string, string> = {};
+  const devDependencies: Record<string, string> = {
+    typescript: '^5.7.3',
+  };
+  if (wantsReact) {
+    dependencies.react = '^19.0.0';
+    dependencies['react-dom'] = '^19.0.0';
+    devDependencies.vite = '^7.3.8';
+    devDependencies['@vitejs/plugin-react'] = '^4.3.4';
+    devDependencies['@types/react'] = '^19.0.10';
+    devDependencies['@types/react-dom'] = '^19.0.4';
+  }
+  if (wantsTailwind) {
+    devDependencies.tailwindcss = '^4.0.9';
+    devDependencies['@tailwindcss/vite'] = '^4.0.9';
+  }
+  if (wantsLucide) dependencies['lucide-react'] = '^0.475.0';
+  if (wantsRecharts) dependencies.recharts = '^2.15.0';
+  if (wantsShadcn) {
+    // shadcn/ui se copia al proyecto; se declaran sus utilidades base.
+    dependencies['class-variance-authority'] = '^0.7.1';
+    dependencies.clsx = '^2.1.1';
+    dependencies['tailwind-merge'] = '^3.0.1';
+  }
+  if (wantsBackend) {
+    dependencies.express = '^4.21.2';
+    dependencies.cors = '^2.8.5';
+    devDependencies['@types/express'] = '^4.17.21';
+    devDependencies['@types/cors'] = '^2.8.17';
+    devDependencies['@types/node'] = '^22.0.0';
+    devDependencies.tsx = '^4.19.3';
+  }
+  if (wantsPrisma) {
+    dependencies['@prisma/client'] = '^6.0.0';
+    devDependencies.prisma = '^6.0.0';
+  }
+  if (wantsZod) dependencies.zod = '^3.24.1';
+
+  const scripts: Record<string, string> = {};
+  if (wantsReact) {
+    scripts.dev = 'vite';
+    scripts.build = 'tsc --noEmit && vite build';
+    scripts.preview = 'vite preview';
+  }
+  if (wantsBackend) {
+    scripts.server = 'tsx backend/src/index.ts';
+    scripts['dev:server'] = 'tsx watch backend/src/index.ts';
+  }
+  if (wantsPrisma) {
+    scripts['db:generate'] = 'prisma generate';
+    scripts['db:migrate'] = 'prisma migrate dev';
+  }
+  scripts.typecheck = 'tsc --noEmit';
+
+  const files: ScaffoldFile[] = [];
+  files.push({
+    path: 'package.json',
+    layer: 'shared',
+    content:
+      JSON.stringify(
+        {
+          name,
+          version: '0.1.0',
+          private: true,
+          minatoScaffold: true,
+          type: 'module',
+          scripts,
+          dependencies,
+          devDependencies,
+        },
+        null,
+        2
+      ) + '\n',
+  });
+  files.push({
+    path: 'tsconfig.json',
+    layer: 'shared',
+    content:
+      JSON.stringify(
+        {
+          compilerOptions: {
+            target: 'ES2022',
+            module: 'ESNext',
+            moduleResolution: 'bundler',
+            jsx: 'react-jsx',
+            strict: true,
+            esModuleInterop: true,
+            skipLibCheck: true,
+            forceConsistentCasingInFileNames: true,
+            resolveJsonModule: true,
+            isolatedModules: true,
+            noEmit: true,
+          },
+          include: ['src', 'backend', 'vite.config.ts'],
+        },
+        null,
+        2
+      ) + '\n',
+  });
+  files.push({
+    path: '.gitignore',
+    layer: 'shared',
+    content: 'node_modules\ndist\n.env\n*.db\n',
+  });
+  if (wantsDatabase) {
+    files.push({
+      path: '.env.example',
+      layer: 'database',
+      content:
+        dbProvider === 'sqlite'
+          ? 'DATABASE_URL="file:./dev.db"\nPORT=3001\n'
+          : `DATABASE_URL="${dbProvider}://usuario:contrasena@localhost:5432/${name.replace(/-/g, '_')}"\nPORT=3001\n`,
+    });
+  }
+
+  if (wantsReact) {
+    files.push({
+      path: 'index.html',
+      layer: 'frontend',
+      content: `<!doctype html>\n<html lang="es">\n  <head>\n    <meta charset="UTF-8" />\n    <meta name="viewport" content="width=device-width, initial-scale=1.0" />\n    <title>${input.projectName || name}</title>\n  </head>\n  <body>\n    <div id="root"></div>\n    <script type="module" src="/src/main.tsx"></script>\n  </body>\n</html>\n`,
+    });
+    files.push({
+      path: 'vite.config.ts',
+      layer: 'frontend',
+      content: `import { defineConfig } from 'vite';\nimport react from '@vitejs/plugin-react';\n${wantsTailwind ? "import tailwindcss from '@tailwindcss/vite';\n" : ''}\nexport default defineConfig({\n  plugins: [react()${wantsTailwind ? ', tailwindcss()' : ''}],\n  server: {\n    proxy: {\n      '/api': 'http://localhost:3001',\n    },\n  },\n});\n`,
+    });
+    files.push({
+      path: 'src/main.tsx',
+      layer: 'frontend',
+      content: `import React from 'react';\nimport { createRoot } from 'react-dom/client';\nimport App from './App';\nimport './index.css';\n\ncreateRoot(document.getElementById('root')!).render(\n  <React.StrictMode>\n    <App />\n  </React.StrictMode>\n);\n`,
+    });
+    files.push({
+      path: 'src/App.tsx',
+      layer: 'frontend',
+      content: `export default function App() {\n  return (\n    <main className="min-h-screen bg-slate-950 text-slate-100">\n      <div className="mx-auto max-w-6xl px-6 py-10">\n        <h1 className="text-3xl font-bold">${input.projectName || name}</h1>\n        <p className="mt-2 text-slate-400">Esqueleto creado por MINATO. Los módulos se construyen sobre esta base.</p>\n      </div>\n    </main>\n  );\n}\n`,
+    });
+    files.push({
+      path: 'src/index.css',
+      layer: 'frontend',
+      content: wantsTailwind
+        ? '@import "tailwindcss";\n'
+        : 'body { margin: 0; font-family: system-ui, sans-serif; }\n',
+    });
+    files.push({
+      path: 'src/services/api.ts',
+      layer: 'frontend',
+      content: `const API_BASE = '/api';\n\nexport async function apiFetch<T>(path: string, init?: RequestInit): Promise<T> {\n  const res = await fetch(\`\${API_BASE}\${path}\`, {\n    headers: { 'Content-Type': 'application/json' },\n    ...init,\n  });\n  if (!res.ok) throw new Error(\`API \${res.status}: \${await res.text()}\`);\n  return res.json() as Promise<T>;\n}\n`,
+    });
+    files.push({
+      path: 'src/types/index.ts',
+      layer: 'frontend',
+      content: '// Tipos compartidos del frontend. Los módulos añaden aquí sus contratos.\nexport {};\n',
+    });
+  }
+
+  if (wantsBackend) {
+    files.push({
+      path: 'backend/src/index.ts',
+      layer: 'backend',
+      content: `import express from 'express';\nimport cors from 'cors';\nimport { healthRouter } from './routes/health';\n\nconst app = express();\napp.use(cors());\napp.use(express.json());\napp.use('/api/health', healthRouter);\n\nconst port = Number(process.env.PORT || 3001);\napp.listen(port, () => {\n  console.log(\`API escuchando en http://localhost:\${port}\`);\n});\n`,
+    });
+    files.push({
+      path: 'backend/src/routes/health.ts',
+      layer: 'backend',
+      content: `import { Router } from 'express';\n\nexport const healthRouter = Router();\n\nhealthRouter.get('/', (_req, res) => {\n  res.json({ ok: true, service: '${name}' });\n});\n`,
+    });
+    if (wantsPrisma) {
+      files.push({
+        path: 'backend/src/db/prisma.ts',
+        layer: 'database',
+        content: `import { PrismaClient } from '@prisma/client';\n\nexport const prisma = new PrismaClient();\n`,
+      });
+    }
+  }
+
+  if (wantsPrisma) {
+    files.push({
+      path: 'prisma/schema.prisma',
+      layer: 'database',
+      content: `generator client {\n  provider = "prisma-client-js"\n}\n\ndatasource db {\n  provider = "${dbProvider}"\n  url      = env("DATABASE_URL")\n}\n\n// Los modelos de cada módulo se añaden aquí antes de migrar.\n`,
+    });
+  }
+
+  return {
+    files,
+    stack,
+    summary: `Esqueleto greenfield: ${files.length} archivo(s) (${stack.join(', ') || 'base'}), sin instalar nada ni tocar la red.`,
+  };
+}
+
+/**
+ * Escribe el esqueleto solo donde no existe nada: nunca sobrescribe.
+ * Devuelve las rutas creadas.
+ */
+export function writeGreenfieldScaffold(projectPath: string, plan: ScaffoldPlan): string[] {
+  const created: string[] = [];
+  for (const file of plan.files) {
+    const abs = path.join(projectPath, file.path);
+    if (fs.existsSync(abs)) continue;
+    fs.mkdirSync(path.dirname(abs), { recursive: true });
+    fs.writeFileSync(abs, file.content, 'utf-8');
+    created.push(file.path);
+  }
+  return created;
+}

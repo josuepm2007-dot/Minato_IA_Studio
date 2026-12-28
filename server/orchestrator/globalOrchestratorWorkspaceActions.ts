@@ -16,6 +16,7 @@ import { detectRoundContradictions as detectStackContradictions } from './contra
 import { GlobalOrchestratorToolchainsLayer } from './globalOrchestratorToolchains.ts';
 import { extractMinatoActions } from './actions.ts';
 import { checkFileOwnership, recordOwnershipBlock } from './sharedRunPlan.ts';
+import { isMetadataOnlyPath } from '../../shared/runModes.ts';
 import {
   assessFullRewrite,
   checkLayerRestrictionWrite,
@@ -48,6 +49,9 @@ export abstract class GlobalOrchestratorWorkspaceActionsLayer extends GlobalOrch
       agentBaseSnapshots?: Map<string, { sha256: string | null; content: string | null }>;
       /** Fase 14: plan compartido para hacer cumplir la propiedad de archivos. */
       sharedPlan?: import('../types.ts').SharedRunPlan;
+      /** Fase 14.5: modo efectivo de la corrida y si el workspace era greenfield. */
+      runMode?: 'create' | 'fix' | 'continue';
+      greenfield?: boolean;
     }
   ): {
     touched: string[];
@@ -55,6 +59,8 @@ export abstract class GlobalOrchestratorWorkspaceActionsLayer extends GlobalOrch
     incompleteFiles: Array<{ path: string; report: FileCompletenessReport; content: string }>;
     /** Fase 14.4: reescrituras rechazadas cuya conversión a edits no fue segura. */
     rewriteConversionFailures: Array<{ path: string; reason: string }>;
+    /** Fase 14.5: intentos de solo metadatos bloqueados en greenfield. */
+    metadataOnlyPaths: string[];
   } {
     const touched: string[] = [];
     const logs: AgentToolExecutionLog[] = [];
@@ -64,6 +70,7 @@ export abstract class GlobalOrchestratorWorkspaceActionsLayer extends GlobalOrch
       content: string;
     }> = [];
     const rewriteConversionFailures: Array<{ path: string; reason: string }> = [];
+    const metadataOnlyPaths: string[] = [];
     const permCheck = validateAgentActionPermission(agent, 'write_workspace');
     const canWrite =
       allowWorkspaceWrite &&
@@ -79,7 +86,7 @@ export abstract class GlobalOrchestratorWorkspaceActionsLayer extends GlobalOrch
       outputText,
       canWrite && !incrementalOpts?.incrementalMode
     );
-    if (!actions) return { touched, logs, incompleteFiles, rewriteConversionFailures };
+    if (!actions) return { touched, logs, incompleteFiles, rewriteConversionFailures, metadataOnlyPaths };
 
     if (actions.memory && agent.allowedTools.includes('memory_rw')) {
       this.studioStore.addMemory({
@@ -115,10 +122,10 @@ export abstract class GlobalOrchestratorWorkspaceActionsLayer extends GlobalOrch
         summary:
           'Escritura directa deshabilitada para esta ejecución/agente; los cambios quedaron solo como propuesta.',
       });
-      return { touched, logs, incompleteFiles, rewriteConversionFailures };
+      return { touched, logs, incompleteFiles, rewriteConversionFailures, metadataOnlyPaths };
     }
 
-    if (!projectPath) return { touched, logs, incompleteFiles, rewriteConversionFailures };
+    if (!projectPath) return { touched, logs, incompleteFiles, rewriteConversionFailures, metadataOnlyPaths };
 
     for (const folder of actions.folders) {
       try {
@@ -274,6 +281,29 @@ export abstract class GlobalOrchestratorWorkspaceActionsLayer extends GlobalOrch
         }
 
         const normItemPath = fileItem.path.replace(/\\/g, '/').replace(/^\/+/, '').replace(/^\.\//, '');
+        // Fase 14.5: en «Crear desde cero» project.json queda fuera del
+        // alcance de los agentes constructores y README no cuenta como
+        // avance en greenfield: gastar la corrida en metadatos fue el
+        // fallo de MINATO INVENTORY PRO. Se bloquea con motivo y el
+        // orquestador redirige una vez a archivos de código reales.
+        if (
+          incrementalOpts?.runMode === 'create' &&
+          fileItem.action !== 'delete' &&
+          isMetadataOnlyPath(normItemPath)
+        ) {
+          metadataOnlyPaths.push(normItemPath);
+          logs.push({
+            id: `tool-${crypto.randomUUID().slice(0, 8)}`,
+            timestamp: new Date().toISOString(),
+            agentId: agent.id,
+            agentName: agent.name,
+            tool: 'metadata_only_guard',
+            target: fileItem.path,
+            status: 'blocked',
+            summary: `«${normItemPath}» son metadatos del proyecto, no código: en modo Crear desde cero no cuenta como avance. Escribe archivos reales de tu capa (frontend/backend/base de datos).`,
+          });
+          continue;
+        }
         // Fase 14.3: «solo frontend» significa solo frontend. Escribir en la
         // capa prohibida se bloquea con motivo visible, nunca en silencio.
         if (hasLayerRestriction(layerRestriction) && fileItem.action !== 'delete') {
@@ -918,6 +948,60 @@ export abstract class GlobalOrchestratorWorkspaceActionsLayer extends GlobalOrch
           }
         }
 
+        // Fase 14.5: si un agente reemplaza el package.json del scaffold
+        // greenfield, las dependencias declaradas del esqueleto no se
+        // pierden (los archivos del scaffold las importan): unión de
+        // dependencies/devDependencies, el agente manda en versiones.
+        if (
+          incrementalOpts?.greenfield &&
+          incrementalOpts?.runMode === 'create' &&
+          /(^|\/)package\.json$/i.test(resolvedTargetPath) &&
+          resolvedExists &&
+          !usedPatchMode
+        ) {
+          try {
+            const existingPkg = JSON.parse(
+              this.workspace.readFile(resolvedTargetPath, projectPath, ownerUid)
+            );
+            const proposedPkg = JSON.parse(resolvedFileContent);
+            let mergedAny = false;
+            for (const key of ['dependencies', 'devDependencies'] as const) {
+              const existingDeps = existingPkg?.[key];
+              if (existingDeps && typeof existingDeps === 'object') {
+                const proposedDeps =
+                  proposedPkg[key] && typeof proposedPkg[key] === 'object'
+                    ? proposedPkg[key]
+                    : {};
+                for (const [dep, version] of Object.entries(existingDeps)) {
+                  if (!(dep in proposedDeps)) {
+                    proposedDeps[dep] = version;
+                    mergedAny = true;
+                  }
+                }
+                proposedPkg[key] = proposedDeps;
+              }
+            }
+            if (existingPkg?.minatoScaffold === true && proposedPkg.minatoScaffold !== true) {
+              proposedPkg.minatoScaffold = true;
+              mergedAny = true;
+            }
+            if (mergedAny) {
+              resolvedFileContent = JSON.stringify(proposedPkg, null, 2) + '\n';
+              logs.push({
+                id: `tool-${crypto.randomUUID().slice(0, 8)}`,
+                timestamp: new Date().toISOString(),
+                agentId: agent.id,
+                agentName: agent.name,
+                tool: 'scaffold_package_merge',
+                target: resolvedTargetPath,
+                status: 'ok',
+                summary:
+                  'package.json del scaffold greenfield fusionado: se conservaron las dependencias declaradas del esqueleto que el agente no incluyó.',
+              });
+            }
+          } catch { /* JSON inválido: lo maneja json_integrity_guard */ }
+        }
+
         // Never write standalone ellipsis or comment/prose placeholder stubs to disk
         const stubCheck = detectPlaceholderOrStubContent(resolvedTargetPath, resolvedFileContent);
         if (isStandaloneEllipsisPlaceholder(resolvedFileContent) || stubCheck.isPlaceholder) {
@@ -1019,7 +1103,7 @@ export abstract class GlobalOrchestratorWorkspaceActionsLayer extends GlobalOrch
       }
     }
 
-    return { touched, logs, incompleteFiles, rewriteConversionFailures };
+    return { touched, logs, incompleteFiles, rewriteConversionFailures, metadataOnlyPaths };
   }
 
   protected async withFileWriteLock<T>(
@@ -1065,12 +1149,17 @@ export abstract class GlobalOrchestratorWorkspaceActionsLayer extends GlobalOrch
       agentBaseSnapshots?: Map<string, { sha256: string | null; content: string | null }>;
       /** Fase 14: plan compartido para hacer cumplir la propiedad de archivos. */
       sharedPlan?: import('../types.ts').SharedRunPlan;
+      /** Fase 14.5: modo efectivo de la corrida y si el workspace era greenfield. */
+      runMode?: 'create' | 'fix' | 'continue';
+      greenfield?: boolean;
     }
   ): Promise<{
     touched: string[];
     logs: AgentToolExecutionLog[];
     incompleteFiles: Array<{ path: string; report: FileCompletenessReport; content: string }>;
     rewriteConversionFailures: Array<{ path: string; reason: string }>;
+    /** Fase 14.5: intentos de solo metadatos bloqueados en greenfield. */
+    metadataOnlyPaths: string[];
   }> {
     const permCheck = validateAgentActionPermission(agent, 'write_workspace');
     const canWrite =

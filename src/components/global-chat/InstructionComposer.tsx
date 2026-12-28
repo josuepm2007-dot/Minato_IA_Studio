@@ -3,6 +3,7 @@ import type { MemoryScope, ProjectContinuityMemory, ProjectContinuityVerificatio
 import { normalizePipelineState, isVerifiedSucceeded } from '../../utils/pipelineSemantics';
 import React from 'react';
 import type { LiveStudioChatSyncContextView } from './globalChatTypes';
+import { GLOBAL_RUN_MODES, RUN_MODE_LABELS, type GlobalRunMode } from '../../../shared/runModes';
 
 export interface ComposerTopProps {
   boundProjectName: string;
@@ -36,9 +37,12 @@ export interface ComposerTopProps {
   showDocsDrawer: boolean;
   contextOverflow: ContextOverflowAlert | null;
   contextNotice: ContextOptimizationNotice | null;
+  runMode: GlobalRunMode;
+  setRunMode: React.Dispatch<React.SetStateAction<GlobalRunMode>>;
+  runModeDetection: string;
 }
 
-export function ComposerTop({ boundProjectName, boundProjectId, loadedProjectInfo, running, allowWorkspaceWrite, setAllowWorkspaceWrite, setManualReadOnlyLock, memoryScopes, toggleMemoryScope, liveStudioSyncCtx, handleInstructionChange, onStatusMessage, onOpenLiveStudio, boundProjectPath, projectContinuity, continuityIntegrity, handleResumePendingContinuityWork, continuityBusy, handleVerifyContinuityIntegrity, instruction, handleRunGlobalChat, fileInputRef, handleUploadFiles, uploadedAttachments, selectedDocumentIds, setUploadedAttachments, documents, setSelectedDocumentIds, showDocsDrawer, contextOverflow, contextNotice }: ComposerTopProps) {
+export function ComposerTop({ boundProjectName, boundProjectId, loadedProjectInfo, running, allowWorkspaceWrite, setAllowWorkspaceWrite, setManualReadOnlyLock, memoryScopes, toggleMemoryScope, liveStudioSyncCtx, handleInstructionChange, onStatusMessage, onOpenLiveStudio, boundProjectPath, projectContinuity, continuityIntegrity, handleResumePendingContinuityWork, continuityBusy, handleVerifyContinuityIntegrity, instruction, handleRunGlobalChat, fileInputRef, handleUploadFiles, uploadedAttachments, selectedDocumentIds, setUploadedAttachments, documents, setSelectedDocumentIds, showDocsDrawer, contextOverflow, contextNotice, runMode, setRunMode, runModeDetection }: ComposerTopProps) {
   return (
     <>
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -107,6 +111,36 @@ export function ComposerTop({ boundProjectName, boundProjectId, loadedProjectInf
             }
           )}
         </div>
+      </div>
+
+      {/* Fase 14.5: botones de modo explícitos. El modo elegido manda
+          sobre la clasificación automática; en Auto se muestra qué se
+          detectó antes de ejecutar. */}
+      <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Modo de ejecución">
+        <span className="text-[11.5px] text-slate-500">Modo:</span>
+        {GLOBAL_RUN_MODES.map((m) => (
+          <button
+            key={m}
+            type="button"
+            disabled={running}
+            aria-pressed={runMode === m}
+            onClick={() => setRunMode(m)}
+            className={`rounded border px-2 py-0.5 text-[11.5px] font-medium transition-colors ${
+              runMode === m
+                ? m === 'fix'
+                  ? 'border-rose-500/50 bg-rose-500/15 text-rose-200'
+                  : m === 'create'
+                    ? 'border-emerald-500/50 bg-emerald-500/15 text-emerald-200'
+                    : 'border-cyan-500/50 bg-cyan-500/15 text-cyan-200'
+                : 'border-slate-700/70 bg-slate-900 text-slate-400 hover:text-slate-200'
+            }`}
+          >
+            {RUN_MODE_LABELS[m]}
+          </button>
+        ))}
+        {instruction.trim() && (
+          <span className="text-[11px] text-slate-400">{runModeDetection}</span>
+        )}
       </div>
 
       {liveStudioSyncCtx && (

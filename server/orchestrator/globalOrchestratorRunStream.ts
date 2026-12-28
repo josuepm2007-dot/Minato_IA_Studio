@@ -57,6 +57,12 @@ import {
   sanitizeSynthesis,
 } from './minimalScopeGuards.ts';
 import {
+  decideMetadataOnlyRetry,
+  resolveRunMode,
+  shouldOverrideClassification,
+} from '../../shared/runModes.ts';
+import { buildGreenfieldScaffold, writeGreenfieldScaffold } from './greenfieldScaffold.ts';
+import {
   captureRunFileInventory,
   verifyAndRestoreMissingFiles,
   type RunFileInventory,
@@ -601,7 +607,15 @@ export abstract class GlobalOrchestratorRunStreamLayer extends GlobalOrchestrato
     const runtimeDiagnosisBlock = runtimeDiagnosis.detected
       ? formatDiagnosticPromptBlock(runtimeDiagnosis)
       : '';
-    const incrementalDecision: IncrementalRepairModeDecision =
+    // Fase 14.5: modo explícito o detección Auto sobre el workspace real.
+    // Un proyecto vacío es greenfield y nunca reparación, aunque esté
+    // seleccionado como «actualizar» y el prompt mencione errores/capas.
+    const runModeResolution = resolveRunMode({
+      requested: input.runMode || existingSession?.runMode,
+      instruction: input.instruction,
+      workspaceFiles: projectPath ? workspaceFilesList : undefined,
+    });
+    const rawIncrementalDecision: IncrementalRepairModeDecision =
       detectIncrementalRepairMode({
         instruction: input.instruction,
         operationIntent,
@@ -610,6 +624,64 @@ export abstract class GlobalOrchestratorRunStreamLayer extends GlobalOrchestrato
         workspaceFiles: workspaceFilesList,
         allowWorkspaceWrite,
       });
+    const incrementalDecision: IncrementalRepairModeDecision =
+      runModeResolution.effective === 'fix' &&
+      (runModeResolution.requested === 'fix' || rawIncrementalDecision.enabled)
+        ? {
+            ...rawIncrementalDecision,
+            enabled: hasExistingWorkspaceFiles,
+            reason: `Modo Arreglar / Corregir (Fase 14.5): ${runModeResolution.detectionLabel}`,
+          }
+        : (runModeResolution.effective === 'create' || runModeResolution.effective === 'continue') &&
+            shouldOverrideClassification(runModeResolution)
+          ? {
+              ...rawIncrementalDecision,
+              enabled: false,
+              scope: 'architectural' as const,
+              reason: `Modo ${runModeResolution.effective === 'create' ? 'Crear desde cero' : 'Continuar / Ampliar'} (Fase 14.5): ${runModeResolution.detectionLabel}`,
+            }
+          : rawIncrementalDecision;
+    // Fase 14.5: scaffold primero. En greenfield con escritura, MINATO
+    // levanta el esqueleto real (sin instalar nada) antes de reclutar;
+    // los agentes construyen módulos encima. Nunca sobrescribe.
+    let scaffoldCreatedFiles: string[] = [];
+    let scaffoldSummary = '';
+    const scaffoldWarranted =
+      runModeResolution.requested === 'create' ||
+      runModeResolution.scope.complexity === 'complex' ||
+      runModeResolution.scope.moduleCount >= 3 ||
+      (runModeResolution.scope.hasFrontend &&
+        runModeResolution.scope.hasBackend &&
+        runModeResolution.scope.hasDatabase);
+    if (
+      runModeResolution.effective === 'create' &&
+      runModeResolution.greenfield &&
+      runModeResolution.construction &&
+      scaffoldWarranted &&
+      allowWorkspaceWrite &&
+      projectPath &&
+      fs.existsSync(projectPath)
+    ) {
+      const scaffoldPlan = buildGreenfieldScaffold({
+        instruction: input.instruction,
+        projectName: projectLifecycle?.name || input.projectName || path.basename(projectPath),
+      });
+      scaffoldCreatedFiles = writeGreenfieldScaffold(projectPath, scaffoldPlan);
+      scaffoldSummary = scaffoldPlan.summary;
+      for (const f of scaffoldCreatedFiles) {
+        if (!workspaceFilesList.includes(f)) workspaceFilesList.push(f);
+      }
+    }
+    // Persistir el modo elegido en la sesión (sin migración externa).
+    if (input.runMode && existingSession && existingSession.runMode !== input.runMode) {
+      try {
+        this.studioStore.upsertGlobalSession({
+          id: sessionId,
+          ownerUid,
+          runMode: input.runMode,
+        });
+      } catch { /* persistencia del modo no bloquea la corrida */ }
+    }
     const effectiveIncrementalScope =
       runtimeDiagnosis.detected &&
       incrementalDecision.enabled &&
@@ -701,6 +773,10 @@ export abstract class GlobalOrchestratorRunStreamLayer extends GlobalOrchestrato
       incrementalScope: effectiveIncrementalScope,
       affectedFiles: affectedPathsForTeam,
       hasExistingProject: hasExistingWorkspaceFiles && operationIntent !== 'new_project',
+      runMode:
+        shouldOverrideClassification(runModeResolution)
+          ? runModeResolution.effective
+          : 'auto',
       budgetManager: this.getAutonomousControls().budgetManager,
       skillEngine: effectiveSkillEngine,
       skillRegistry: this.engineering?.skills,
@@ -844,7 +920,7 @@ export abstract class GlobalOrchestratorRunStreamLayer extends GlobalOrchestrato
     const complexity = {
       level: autonomousSelection.analysis.complexityLevel,
       recommendedRoles: Array.from(new Set(selectedAgents.map((a) => a.role))),
-      rationale: autonomousSelection.analysis.rationale,
+      rationale: `${runModeResolution.detectionLabel}.${scaffoldCreatedFiles.length ? ` Scaffold primero: ${scaffoldCreatedFiles.join(', ')}. ${scaffoldSummary}` : ''} ${autonomousSelection.analysis.rationale}`,
     };
 
     const orchestratorTarget = this.resolveOrchestratorTarget(
@@ -1152,10 +1228,12 @@ export abstract class GlobalOrchestratorRunStreamLayer extends GlobalOrchestrato
       teamAdaptations: [],
       complexityLevel: complexity.level,
       recoveryLog: [],
-      touchedFiles: [],
+      touchedFiles: [...scaffoldCreatedFiles],
       projectId: resolvedRunProjectId,
       projectPath: projectPath || undefined,
       operationIntent,
+      runMode: runModeResolution.effective,
+      runModeDetection: runModeResolution.detectionLabel,
       incrementalMode: incrementalDecision.enabled,
       incrementalScope: incrementalDecision.scope,
       projectMeta: projectLifecycle,
@@ -2978,6 +3056,8 @@ REGLA DE HONESTIDAD: NUNCA afirmes que "los archivos fueron creados" o "guardado
               projectId: verifiedProjectId || projectLifecycle?.projectId || undefined,
               agentBaseSnapshots,
               sharedPlan,
+              runMode: runModeResolution.effective,
+              greenfield: runModeResolution.greenfield,
             };
             let applied = await this.applyWorkspaceActionsForAgentLocked(
               agent,
@@ -3063,6 +3143,10 @@ REGLA DE HONESTIDAD: NUNCA afirmes que "los archivos fueron creados" o "guardado
                       rewriteConversionFailures: [
                         ...(applied.rewriteConversionFailures || []),
                         ...(reApplied.rewriteConversionFailures || []),
+                      ],
+                      metadataOnlyPaths: [
+                        ...(applied.metadataOnlyPaths || []),
+                        ...(reApplied.metadataOnlyPaths || []),
                       ],
                       incompleteFiles: applied.incompleteFiles.filter(
                         (item) =>
@@ -3198,6 +3282,10 @@ REGLA DE HONESTIDAD: NUNCA afirmes que "los archivos fueron creados" o "guardado
                       rewriteConversionFailures: [
                         ...(applied.rewriteConversionFailures || []),
                         ...(retryApplied.rewriteConversionFailures || []),
+                      ],
+                      metadataOnlyPaths: [
+                        ...(applied.metadataOnlyPaths || []),
+                        ...(retryApplied.metadataOnlyPaths || []),
                       ],
                       incompleteFiles: applied.incompleteFiles.filter(
                         (item) =>
@@ -3362,6 +3450,10 @@ REGLA DE HONESTIDAD: NUNCA afirmes que "los archivos fueron creados" o "guardado
                         ...(applied.rewriteConversionFailures || []),
                         ...(rewriteRetryApplied.rewriteConversionFailures || []),
                       ],
+                      metadataOnlyPaths: [
+                        ...(applied.metadataOnlyPaths || []),
+                        ...(rewriteRetryApplied.metadataOnlyPaths || []),
+                      ],
                     };
                   }
                 } catch (retryErr: unknown) {
@@ -3386,6 +3478,144 @@ REGLA DE HONESTIDAD: NUNCA afirmes que "los archivos fueron creados" o "guardado
                   target: rewriteFailures.map((f) => f.path).join(', '),
                   status: 'blocked',
                   summary: `Reintento por conversión a edits detenido por guarda anti-bucle: ${loopGuardRewrite.reason}`,
+                });
+              }
+            }
+
+            // Fase 14.5: en greenfield, solo metadatos no es avance. Se
+            // redirige UNA vez pidiendo archivos de código reales, con
+            // guarda anti-bucle y sin tope nuevo en UNLIMITED.
+            const metadataDecision = decideMetadataOnlyRetry({
+              metadataOnlyPaths: applied.metadataOnlyPaths || [],
+              touchedFiles: applied.touched,
+              alreadyRetried: (execObj.toolLogs || []).some(
+                (l) => l.tool === 'metadata_only_retry'
+              ),
+              cancelled: Boolean(
+                ctrl.userCancelledRun || masterAbort.signal.aborted || !allowWorkspaceWrite
+              ),
+            });
+            if (metadataDecision.shouldRetry) {
+              const loopGuardMeta = this.getAutonomousControls().budgetManager?.checkExecutionGuard({
+                identity: {
+                  ownerUid,
+                  projectId: verifiedProjectId || inputProjectId || existingSession?.projectId,
+                  sessionId,
+                  runId,
+                  executionId: runId,
+                  taskId,
+                  agentId: agent.id,
+                },
+                callSignature: `metadata-only-retry:${agent.id}:r${roundNum}`,
+                modeOverride: routingPlan.budgetMode,
+              });
+              if (!loopGuardMeta || loopGuardMeta.allowed) {
+                const metaCandidate =
+                  assignment?.fallbackCandidates?.find(
+                    (c) => c.providerName !== (execObj.providerName || assignedProvider) || c.modelId !== (execObj.modelId || assignedModel)
+                  ) || assignment?.fallbackCandidates?.[0];
+                applied.logs.push({
+                  id: `tool-${crypto.randomUUID().slice(0, 8)}`,
+                  timestamp: new Date().toISOString(),
+                  agentId: agent.id,
+                  agentName: agent.name,
+                  tool: 'metadata_only_retry',
+                  target: (applied.metadataOnlyPaths || []).join(', '),
+                  status: 'ok' as const,
+                  summary: `Redirección única por solo-metadatos (Fase 14.5): ${metadataDecision.reason}`,
+                });
+                let metaRetryOutput = '';
+                try {
+                  for await (const rev of this.executionBridge.askStreamManaged(
+                    [
+                      { role: 'system', content: sysPrompt },
+                      {
+                        role: 'user',
+                        content:
+                          `${buildUserPrompt(true)}\n\nREDIRECCIÓN POR SOLO-METADATOS: el proyecto está vacío y tu entrega solo tocaba ` +
+                          `${(applied.metadataOnlyPaths || []).join(', ')}, que son metadatos fuera de tu alcance y no cuentan como avance. ` +
+                          `El esqueleto ya existe. Entrega ahora archivos de CÓDIGO reales de tu capa en propiedad ` +
+                          `(componentes, rutas, servicios, modelos), sin tocar project.json ni README, sin placeholders y sin símbolos inventados.`,
+                      },
+                    ],
+                    metaCandidate?.providerName || execObj.providerName || assignedProvider,
+                    {
+                      modelOverride: metaCandidate?.modelId || execObj.modelId || assignedModel,
+                      freeModeOnly,
+                      allowPaid,
+                      allowProviderFallback: false,
+                      ...(metaCandidate ? { candidateOrder: [metaCandidate] } : {}),
+                      signal: agentAbort.signal,
+                      scope: {
+                        ownerUid,
+                        projectId: verifiedProjectId || inputProjectId || existingSession?.projectId || 'global-chat',
+                        sessionId,
+                        runId,
+                        executionId: runId,
+                        taskId,
+                        agentId: agent.id,
+                        agentName: agent.name,
+                        taskType: 'metadata_only_retry',
+                        budgetMode: routingPlan.budgetMode,
+                        role: agent.role,
+                        requestId: `${runId}:${agent.id}:r${roundNum}:metadata-only-retry`,
+                      },
+                    }
+                  )) {
+                    if (rev.event === 'chunk' && rev.delta) metaRetryOutput += rev.delta;
+                    else if (rev.event === 'done' && rev.response) metaRetryOutput = rev.response;
+                  }
+                  if (metaRetryOutput.trim()) {
+                    execObj.output += `\n\n[Redirección por solo-metadatos]\n${metaRetryOutput}`;
+                    const metaRetryApplied = await this.applyWorkspaceActionsForAgentLocked(
+                      agent,
+                      metaRetryOutput,
+                      projectPath,
+                      allowWorkspaceWrite,
+                      override,
+                      ownerUid,
+                      runPatchManager,
+                      `${runId}:${agent.id}:r${roundNum}`,
+                      agentIncrementalOpts
+                    );
+                    applied = {
+                      touched: Array.from(new Set([...applied.touched, ...metaRetryApplied.touched])),
+                      logs: [...applied.logs, ...metaRetryApplied.logs],
+                      incompleteFiles: applied.incompleteFiles.filter(
+                        (item) => !metaRetryApplied.touched.includes(item.path)
+                      ),
+                      rewriteConversionFailures: [
+                        ...(applied.rewriteConversionFailures || []),
+                        ...(metaRetryApplied.rewriteConversionFailures || []),
+                      ],
+                      metadataOnlyPaths: [
+                        ...(applied.metadataOnlyPaths || []),
+                        ...(metaRetryApplied.metadataOnlyPaths || []),
+                      ],
+                    };
+                  }
+                } catch (metaErr: unknown) {
+                  applied.logs.push({
+                    id: `tool-${crypto.randomUUID().slice(0, 8)}`,
+                    timestamp: new Date().toISOString(),
+                    agentId: agent.id,
+                    agentName: agent.name,
+                    tool: 'metadata_only_retry',
+                    target: (applied.metadataOnlyPaths || []).join(', '),
+                    status: 'error',
+                    summary: `La redirección por solo-metadatos falló: ${metaErr instanceof Error ? metaErr.message : String(metaErr)}. El agente queda bloqueado por evidencia si no escribió código.`,
+                  });
+                }
+              } else {
+                applied.logs.push({
+                  id: `tool-${crypto.randomUUID().slice(0, 8)}`,
+                  timestamp: new Date().toISOString(),
+                  agentId: agent.id,
+                  agentName: agent.name,
+                  tool: 'metadata_only_retry',
+                  target: (applied.metadataOnlyPaths || []).join(', '),
+                  status: 'blocked',
+                  summary: `Redirección por solo-metadatos detenida por guarda anti-bucle: ${loopGuardMeta.reason}`,
                 });
               }
             }
@@ -3499,6 +3729,8 @@ REGLA DE HONESTIDAD: NUNCA afirmes que "los archivos fueron creados" o "guardado
                 /solo an[aá]lisis|sin escribir archivos|no escrib[ií] archivos|propuesta sin aplicar/i.test(
                   execObj.output || ''
                 ),
+              greenfieldCreate:
+                runModeResolution.effective === 'create' && runModeResolution.greenfield,
               output: execObj.output || '',
             });
             execObj.completionEvidence = evidenceVerdict.evidence;
@@ -5274,24 +5506,51 @@ REGLA DE HONESTIDAD: NUNCA afirmes que "los archivos fueron creados" o "guardado
                 ? 'Pruebas disponibles pero no ejecutadas.'
                 : 'Sin suite de pruebas configurada.',
           },
-          integrationTests: {
-            executed: integrationRes.executed,
-            ok: integrationRes.ok,
-            warning: integrationRes.warning,
-            notApplicable: integrationRes.notApplicable,
-            summary: integrationRes.summary,
-            issues: integrationRes.issues,
-            durationMs: integrationRes.durationMs,
-          },
-          httpTests: {
-            executed: httpRes.executed,
-            ok: httpRes.ok,
-            warning: httpRes.warning,
-            notApplicable: httpRes.notApplicable,
-            summary: httpRes.summary,
-            issues: httpRes.issues,
-            durationMs: httpRes.durationMs,
-          },
+          // Fase 14.5: sin node_modules no se puede levantar el backend
+          // del scaffold (dependencias declaradas, sin instalar): H/I
+          // quedan no aplicables hasta npm install, no «pendientes» que
+          // bloqueen una entrega por lo demás verificada. Si la etapa
+          // sí se ejecutó y falló, el fallo se conserva.
+          integrationTests:
+            !hasWorkspaceNodeModules && !(integrationRes.executed && integrationRes.ok === false)
+              ? {
+                  executed: false,
+                  ok: null,
+                  notApplicable: true,
+                  summary:
+                    'No aplicable hasta instalar dependencias (sin node_modules): la integración frontend↔backend no puede ejecutarse todavía.',
+                  issues: integrationRes.issues,
+                  durationMs: integrationRes.durationMs,
+                }
+              : {
+                  executed: integrationRes.executed,
+                  ok: integrationRes.ok,
+                  warning: integrationRes.warning,
+                  notApplicable: integrationRes.notApplicable,
+                  summary: integrationRes.summary,
+                  issues: integrationRes.issues,
+                  durationMs: integrationRes.durationMs,
+                },
+          httpTests:
+            !hasWorkspaceNodeModules && !(httpRes.executed && httpRes.ok === false)
+              ? {
+                  executed: false,
+                  ok: null,
+                  notApplicable: true,
+                  summary:
+                    'No aplicable hasta instalar dependencias (sin node_modules): el servidor HTTP no puede levantarse todavía.',
+                  issues: httpRes.issues,
+                  durationMs: httpRes.durationMs,
+                }
+              : {
+                  executed: httpRes.executed,
+                  ok: httpRes.ok,
+                  warning: httpRes.warning,
+                  notApplicable: httpRes.notApplicable,
+                  summary: httpRes.summary,
+                  issues: httpRes.issues,
+                  durationMs: httpRes.durationMs,
+                },
           livePreview: !requiresFrontendPreview
             ? {
                 executed: false,
@@ -5337,7 +5596,9 @@ REGLA DE HONESTIDAD: NUNCA afirmes que "los archivos fueron creados" o "guardado
             issues: functionalRes.issues,
             durationMs: functionalRes.durationMs,
           },
-          requireBuildWhenApplicable: hasBuildScript,
+          // Fase 14.5: sin node_modules (scaffold sin instalar) el build
+          // no es exigible; falta npm install, no es fallo de código.
+          requireBuildWhenApplicable: hasBuildScript && hasWorkspaceNodeModules,
           requireTestsWhenApplicable: hasTestScript,
           requireLivePreviewWhenApplicable: requiresFrontendPreview,
         });
@@ -5744,6 +6005,10 @@ REGLA DE HONESTIDAD: NUNCA afirmes que "los archivos fueron creados" o "guardado
                           rewriteConversionFailures: [
                             ...(repairApplied.rewriteConversionFailures || []),
                             ...(fallbackApplied.rewriteConversionFailures || []),
+                          ],
+                          metadataOnlyPaths: [
+                            ...(repairApplied.metadataOnlyPaths || []),
+                            ...(fallbackApplied.metadataOnlyPaths || []),
                           ],
                         };
                       }

@@ -144,6 +144,10 @@ export interface ProjectHandlersDeps {
   setNewProjectModalOpen: React.Dispatch<React.SetStateAction<boolean>>;
   newProjectNameDraft: string;
   setCreatingProjectBusy: React.Dispatch<React.SetStateAction<boolean>>;
+  setCreatingProjectStep: React.Dispatch<React.SetStateAction<string>>;
+  setCreatingProjectError: React.Dispatch<React.SetStateAction<string>>;
+  setCreatedProjectBackupRetryId: React.Dispatch<React.SetStateAction<string>>;
+  createdProjectBackupRetryId: string;
   newProjectStackDraft: string;
   newProjectDescDraft: string;
   newProjectTypeDraft: "web" | "api" | "backend" | "fullstack" | "script" | "agent" | "library" | "other";
@@ -183,7 +187,7 @@ export interface ProjectHandlersDeps {
 }
 
 export function createProjectHandlers(deps: ProjectHandlersDeps) {
-  const { running, autoBusy, invalidateAutonomousPlan, setServerCanonicalProjectRoot, setAutoError, setActiveSessionId, setMode, setMaxRounds, setSelectedAgentIds, clearOperationalUiState, setSelectedHistoryRunId, setLoadedProjectInfo, onPrompt, sessions, mode, maxRounds, allowPaid, selectedAgentIds, onRefreshSessions, onAlert, instruction, setNewProjectNameDraft, setNewProjectDescDraft, setNewProjectTypeDraft, setNewProjectStackDraft, setNewProjectModalOpen, newProjectNameDraft, setCreatingProjectBusy, newProjectStackDraft, newProjectDescDraft, newProjectTypeDraft, onSyncProjectUpsert, onRefreshWorkspace, onRefreshTasks, activeSessionIdRef, setProjectContinuity, setAllowWorkspaceWrite, setManualReadOnlyLock, clarificationPendingInstruction, setClarificationPendingInstruction, onStatusMessage, handleRunGlobalChat, resettingSessionBusy, activeSession, setResettingSessionBusy, onConfirm, abortRef, userCancelledRef, setRunning, setPaused, onBusyChange, setSelectProjectSearch, setSelectProjectModalOpen, selectingProjectBusy, boundProjectId, boundProjectName, setSelectingProjectBusy, setContinuityIntegrity, universalQuickCreating, setUniversalQuickCreating, continuityBusy, setContinuityBusy, boundProjectPath, projectContinuity } = deps;
+  const { running, autoBusy, invalidateAutonomousPlan, setServerCanonicalProjectRoot, setAutoError, setActiveSessionId, setMode, setMaxRounds, setSelectedAgentIds, clearOperationalUiState, setSelectedHistoryRunId, setLoadedProjectInfo, onPrompt, sessions, mode, maxRounds, allowPaid, selectedAgentIds, onRefreshSessions, onAlert, instruction, setNewProjectNameDraft, setNewProjectDescDraft, setNewProjectTypeDraft, setNewProjectStackDraft, setNewProjectModalOpen, newProjectNameDraft, setCreatingProjectBusy, setCreatingProjectStep, setCreatingProjectError, setCreatedProjectBackupRetryId, createdProjectBackupRetryId, newProjectStackDraft, newProjectDescDraft, newProjectTypeDraft, onSyncProjectUpsert, onRefreshWorkspace, onRefreshTasks, activeSessionIdRef, setProjectContinuity, setAllowWorkspaceWrite, setManualReadOnlyLock, clarificationPendingInstruction, setClarificationPendingInstruction, onStatusMessage, handleRunGlobalChat, resettingSessionBusy, activeSession, setResettingSessionBusy, onConfirm, abortRef, userCancelledRef, setRunning, setPaused, onBusyChange, setSelectProjectSearch, setSelectProjectModalOpen, selectingProjectBusy, boundProjectId, boundProjectName, setSelectingProjectBusy, setContinuityIntegrity, universalQuickCreating, setUniversalQuickCreating, continuityBusy, setContinuityBusy, boundProjectPath, projectContinuity } = deps;
   const handleSelectSession = (session: GlobalSession) => {
     if (running || autoBusy !== null) return;
     invalidateAutonomousPlan(true);
@@ -255,6 +259,16 @@ export function createProjectHandlers(deps: ProjectHandlersDeps) {
       return;
     }
     setCreatingProjectBusy(true);
+    setCreatingProjectError('');
+    setCreatedProjectBackupRetryId('');
+    setCreatingProjectStep('Creando workspace…');
+    // Fase 14.5: paso visible y timeout de cliente. El servidor limita
+    // el respaldo a 15s; aquí nunca se espera para siempre.
+    const stepTimer = window.setTimeout(() => {
+      setCreatingProjectStep('Workspace creado. Respaldo en GitHub (máx. 15 s)…');
+    }, 1500);
+    const abort = new AbortController();
+    const abortTimer = window.setTimeout(() => abort.abort(), 45_000);
     try {
       const techStack = newProjectStackDraft
         .split(',')
@@ -262,6 +276,7 @@ export function createProjectHandlers(deps: ProjectHandlersDeps) {
         .filter(Boolean);
       const res = await apiFetch('/api/global-chat/new-project', {
         method: 'POST',
+        signal: abort.signal,
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           name: cleanName,
@@ -279,6 +294,7 @@ export function createProjectHandlers(deps: ProjectHandlersDeps) {
         project: ProjectRecord;
         session: GlobalSession;
         continuity?: ProjectContinuityMemory | null;
+        backup?: { ok: boolean; timedOut?: boolean; error?: string } | null;
       }>(res, 'No se pudo crear el nuevo proyecto.');
 
       if (onSyncProjectUpsert) {
@@ -303,6 +319,17 @@ export function createProjectHandlers(deps: ProjectHandlersDeps) {
       });
       setAllowWorkspaceWrite(true);
       setManualReadOnlyLock(false);
+      if (data.backup && !data.backup.ok) {
+        // Proyecto local creado; solo falló/venció el respaldo.
+        setCreatingProjectError(
+          `Proyecto «${data.project.name}» creado en local. ${data.backup.error || 'El respaldo en GitHub no se completó; quedó en cola.'}`
+        );
+        setCreatedProjectBackupRetryId(data.project.projectId);
+        onStatusMessage(
+          `Proyecto "${data.project.name}" creado en local; respaldo pendiente de reintento`
+        );
+        return;
+      }
       setNewProjectModalOpen(false);
       const pendingText = clarificationPendingInstruction;
       setClarificationPendingInstruction(null);
@@ -322,8 +349,51 @@ export function createProjectHandlers(deps: ProjectHandlersDeps) {
         });
       }
     } catch (err: unknown) {
-      await onAlert('Nuevo proyecto', err instanceof Error ? err.message : String(err));
+      const aborted =
+        (err instanceof DOMException && err.name === 'AbortError') || abort.signal.aborted;
+      setCreatingProjectError(
+        aborted
+          ? 'La creación tardó más de 45 s y se dejó de esperar. Revisa la lista de proyectos: el workspace puede haberse creado en local; si existe, ábrelo y reintenta el respaldo desde ahí.'
+          : err instanceof Error
+            ? err.message
+            : String(err)
+      );
     } finally {
+      window.clearTimeout(stepTimer);
+      window.clearTimeout(abortTimer);
+      setCreatingProjectStep('');
+      setCreatingProjectBusy(false);
+    }
+  };
+
+  const handleRetryProjectBackup = async () => {
+    setCreatingProjectBusy(true);
+    setCreatingProjectStep('Reintentando respaldo en GitHub (máx. 15 s)…');
+    try {
+      const projectId = createdProjectBackupRetryId || boundProjectId;
+      if (!projectId) throw new Error('No hay proyecto cargado para reintentar el respaldo.');
+      const res = await apiFetch(
+        `/api/global-chat/projects/${encodeURIComponent(projectId)}/backup-retry`,
+        { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' }
+      );
+      const data = await readJsonResponse<{
+        ok: boolean;
+        backup?: { ok: boolean; error?: string };
+      }>(res, 'No se pudo reintentar el respaldo.');
+      if (data.backup?.ok) {
+        setCreatingProjectError('');
+        setCreatedProjectBackupRetryId('');
+        setNewProjectModalOpen(false);
+        onStatusMessage('Respaldo en GitHub completado');
+      } else {
+        setCreatingProjectError(
+          data.backup?.error || 'El respaldo sigue sin completarse; quedó en cola.'
+        );
+      }
+    } catch (err: unknown) {
+      setCreatingProjectError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setCreatingProjectStep('');
       setCreatingProjectBusy(false);
     }
   };
@@ -690,5 +760,5 @@ export function createProjectHandlers(deps: ProjectHandlersDeps) {
     }
   };
 
-  return { handleSelectSession, handleCreateSession, handleOpenNewProjectModal, handleConfirmCreateNewProject, handleResetGlobalChat, handleOpenSelectProjectModal, handleSelectProjectForUpdate, handleUniversalOneClickCreate, handleVerifyContinuityIntegrity, handleResumePendingContinuityWork, handleDeleteSession };
+  return { handleSelectSession, handleCreateSession, handleOpenNewProjectModal, handleConfirmCreateNewProject, handleResetGlobalChat, handleOpenSelectProjectModal, handleSelectProjectForUpdate, handleUniversalOneClickCreate, handleVerifyContinuityIntegrity, handleResumePendingContinuityWork, handleDeleteSession, handleRetryProjectBackup };
 }

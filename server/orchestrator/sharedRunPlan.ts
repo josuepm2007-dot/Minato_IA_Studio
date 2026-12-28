@@ -11,6 +11,7 @@ import type {
   SharedRunPlan,
 } from '../types.ts';
 import { matchesDomainPathPattern } from './autonomousDirector.ts';
+import { isMetadataOnlyPath } from '../../shared/runModes.ts';
 
 export const SHARED_FILE_OWNER_CANDIDATES = [
   'package.json',
@@ -160,6 +161,7 @@ export function formatSharedRunPlanForAgent(plan: SharedRunPlan, selfAgentId: st
   lines.push(
     '',
     'REGLA DE PROPIEDAD: escribe SOLO en tus rutas en propiedad. Escribir en el archivo de otro agente se bloquea y queda registrado; si necesitas un cambio ajeno, propónselo a su dueño en tu respuesta.',
+    'MODO CREAR (Fase 14.5): si el proyecto está vacío, el esqueleto ya existe o se crea primero; project.json y README son metadatos fuera de tu alcance y no cuentan como avance: escribe archivos de código reales de tu capa.',
     'ALCANCE MÍNIMO (Fase 14.3): toca solo los archivos que la tarea necesita; si la tarea limita la capa («solo frontend»/«solo backend»), escribir en la otra capa se bloquea. Edit antes que reescritura: en archivos existentes entrega edits puntuales (search/replace); la reescritura completa solo procede si el cambio es mayoritario o la justificas con «reescritura completa justificada: <motivo>». No uses símbolos, imports ni componentes que no existan en el proyecto o que no crees tú en esta corrida. Nunca entregues contenido placeholder («...»).'
   );
   return lines.join('\n');
@@ -275,6 +277,8 @@ export interface CompletionEvidenceInput {
   validation?: { ran: boolean; ok: boolean | null; summary?: string };
   /** Declaró explícitamente que es solo análisis. */
   analysisOnlyDeclared: boolean;
+  /** Fase 14.5: corrida greenfield en modo crear. */
+  greenfieldCreate?: boolean;
   output: string;
 }
 
@@ -318,6 +322,20 @@ export function evaluateCompletionEvidence(
       status: 'blocked',
       evidence,
       reason: 'Sin salida ni declaración de solo-análisis: no hay evidencia de finalización.',
+    };
+  }
+
+  // Fase 14.5: en greenfield, tocar solo metadatos no es avance.
+  if (
+    input.greenfieldCreate &&
+    input.touchedFiles.length > 0 &&
+    input.touchedFiles.every((f) => isMetadataOnlyPath(f))
+  ) {
+    return {
+      evidenced: false,
+      status: 'blocked',
+      evidence,
+      reason: `Solo tocó metadatos (${input.touchedFiles.join(', ')}) en un proyecto vacío: eso no cuenta como avance ni como completado.`,
     };
   }
 
