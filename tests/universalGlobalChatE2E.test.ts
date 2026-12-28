@@ -139,7 +139,7 @@ describe('MINATO UNLIMITED — 3 Universal End-to-End Executions from Chat Globa
             },
           ],
         })}\n\`\`\``;
-      } else if (bodyStr.includes('Backend Developer') && !bodyStr.includes('Full-Stack Developer')) {
+      } else if (bodyStr.includes('Actúas como Backend Developer')) {
         // Note: intentionally omit closing braces on server/store.mjs to prove real anti-truncation continuation
         reply = `Capa de persistencia e infraestructura backend implementadas.\n\`\`\`minato-actions\n${JSON.stringify({
           folders: ['server', 'src', 'tests'],
@@ -212,7 +212,7 @@ export function createInventoryHandlers(dataFile) {
             },
           ],
         })}\n\`\`\``;
-      } else if (bodyStr.includes('Full-Stack Developer')) {
+      } else if (bodyStr.includes('Actúas como Full-Stack Developer')) {
         reply = `Suite automatizada e integración de pruebas implementadas.\n\`\`\`minato-actions\n${JSON.stringify({
           folders: ['tests'],
           files: [
@@ -250,7 +250,7 @@ test('persists inventory orders on disk and rejects invalid stock quantities', (
             },
           ],
         })}\n\`\`\``;
-      } else if (bodyStr.includes('Frontend Developer')) {
+      } else if (bodyStr.includes('Actúas como Frontend Developer')) {
         reply = `Interfaz React empresarial creada.\n\`\`\`minato-actions\n${JSON.stringify({
           files: [
             {
@@ -355,7 +355,7 @@ if (rootEl) createRoot(rootEl).render(<App />);
     } finally {
       h.cleanup();
     }
-  }, 30_000);
+  }, 60_000);
 
   it('E2E Test B: Interactive 3D Experience (Three.js Navigation + Models + Autonomous Repair + Live Studio Preview)', async () => {
     const h = createUniversalHarness();
@@ -424,8 +424,8 @@ export function mountOrbitalScene(canvas: HTMLCanvasElement) {
             },
           ],
         })}\n\`\`\``;
-      } else if (bodyStr.includes('Frontend Developer') || bodyStr.includes('UI/UX Designer')) {
-        if (bodyStr.includes('Frontend Developer')) {
+      } else if (bodyStr.includes('Actúas como Frontend Developer') || bodyStr.includes('UI/UX Designer')) {
+        if (bodyStr.includes('Actúas como Frontend Developer')) {
           // Intentionally emit requestAnimationFrame WITHOUT cancelAnimationFrame on initial write
           // so post-wave WebGL static validator triggers real autonomous repair loop!
           reply = `Escena 3D y modelos procedurales generados.\n\`\`\`minato-actions\n${JSON.stringify({
@@ -590,7 +590,7 @@ if (canvas) {
     } finally {
       h.cleanup();
     }
-  }, 30_000);
+  }, 60_000);
 
   it('E2E Test C: Software Tool (Data Processing Logic, Rule Engine & Executed Automated Test Suite)', async () => {
     const h = createUniversalHarness();
@@ -610,7 +610,7 @@ if (canvas) {
           tasks: {},
           dependencies: {},
         });
-      } else if (bodyStr.includes('Backend Developer') || bodyStr.includes('Full-Stack Developer')) {
+      } else if (bodyStr.includes('Actúas como Backend Developer') || bodyStr.includes('Actúas como Full-Stack Developer')) {
         reply = `Motor de procesamiento de datos y agregación implementado.\n\`\`\`minato-actions\n${JSON.stringify({
           folders: ['src', 'tests'],
           files: [
@@ -759,7 +759,7 @@ test('parses CSV batch, filters invalid rows, and computes category statistics',
     } finally {
       h.cleanup();
     }
-  }, 30_000);
+  }, 60_000);
 });
 
 async function startRealHttpServer() {
@@ -879,7 +879,7 @@ describe('MINATO UNLIMITED — Real HTTP/SSE Zero-Config & CLI Subprocess E2E', 
           tasks: {},
           dependencies: {},
         });
-      } else if (bodyStr.includes('Backend Developer') && !bodyStr.includes('Full-Stack Developer')) {
+      } else if (bodyStr.includes('Actúas como Backend Developer')) {
         reply = `Backend con autenticación y persistencia implementado.\n\`\`\`minato-actions\n${JSON.stringify({
           folders: ['server', 'src', 'tests'],
           files: [
@@ -955,7 +955,7 @@ export class EnterpriseDb {
             },
           ],
         })}\n\`\`\``;
-      } else if (bodyStr.includes('Full-Stack Developer')) {
+      } else if (bodyStr.includes('Actúas como Full-Stack Developer')) {
         reply = `Pruebas de autenticación, DB y panel admin creadas.\n\`\`\`minato-actions\n${JSON.stringify({
           files: [
             {
@@ -984,7 +984,7 @@ test('authenticates admin user against disk persistence and logs audit trail', (
             },
           ],
         })}\n\`\`\``;
-      } else if (bodyStr.includes('Frontend Developer')) {
+      } else if (bodyStr.includes('Actúas como Frontend Developer')) {
         reply = `Panel administrativo React generado.\n\`\`\`minato-actions\n${JSON.stringify({
           files: [
             {
@@ -1070,7 +1070,7 @@ if (root) createRoot(root).render(<AdminPanel />);
     } finally {
       await h.cleanup();
     }
-  }, 30_000);
+  }, 60_000);
 
   it('HTTP Prueba B: zero-config POST /api/global-chat/stream builds Three.js 3D app, validates via Live Studio & serves /live-preview HTTP HTML', async () => {
     const h = await startRealHttpServer();
@@ -1089,7 +1089,7 @@ if (root) createRoot(root).render(<AdminPanel />);
           tasks: {},
           dependencies: {},
         });
-      } else if (bodyStr.includes('Frontend Developer')) {
+      } else if (bodyStr.includes('Actúas como Frontend Developer')) {
         reply = `Experiencia 3D Three.js generada.\n\`\`\`minato-actions\n${JSON.stringify({
           folders: ['src'],
           files: [
@@ -1211,7 +1211,7 @@ if (canvas) mountWorld(canvas);
     } finally {
       await h.cleanup();
     }
-  }, 30_000);
+  }, 60_000);
 
   it('HTTP Prueba C: zero-config POST /api/global-chat/stream creates CLI tool, passes tests, and executes real CLI subprocess over sample CSV', async () => {
     const h = await startRealHttpServer();
@@ -1230,7 +1230,7 @@ if (canvas) mountWorld(canvas);
           tasks: {},
           dependencies: {},
         });
-      } else if (bodyStr.includes('Backend Developer') || bodyStr.includes('Full-Stack Developer')) {
+      } else if (bodyStr.includes('Actúas como Backend Developer') || bodyStr.includes('Actúas como Full-Stack Developer')) {
         reply = `Herramienta CLI ejecutable generada.\n\`\`\`minato-actions\n${JSON.stringify({
           folders: ['src', 'tests', 'data'],
           files: [
@@ -1371,7 +1371,7 @@ test('CLI outputs aggregated JSON totals for sample CSV', () => {
     } finally {
       await h.cleanup();
     }
-  }, 30_000);
+  }, 60_000);
 
   it('HTTP Prueba D: zero-config POST /api/global-chat/stream dynamically architects a custom Dependency Graph & Cycle Analyzer (UI + Engine + Tests)', async () => {
     const h = await startRealHttpServer();
@@ -1390,7 +1390,7 @@ test('CLI outputs aggregated JSON totals for sample CSV', () => {
           tasks: {},
           dependencies: {},
         });
-      } else if (bodyStr.includes('Backend Developer') || bodyStr.includes('Full-Stack Developer')) {
+      } else if (bodyStr.includes('Actúas como Backend Developer') || bodyStr.includes('Actúas como Full-Stack Developer')) {
         reply = `Motor de análisis topológico y suite de pruebas creados.\n\`\`\`minato-actions\n${JSON.stringify({
           folders: ['src', 'tests'],
           files: [
@@ -1455,7 +1455,7 @@ test('computes topological order for DAG and flags cycles cleanly', () => {
             },
           ],
         })}\n\`\`\``;
-      } else if (bodyStr.includes('Frontend Developer')) {
+      } else if (bodyStr.includes('Actúas como Frontend Developer')) {
         reply = `Interfaz interactiva del analizador de grafos creada.\n\`\`\`minato-actions\n${JSON.stringify({
           files: [
             {
@@ -1524,7 +1524,7 @@ evaluate();
     } finally {
       await h.cleanup();
     }
-  }, 30_000);
+  }, 60_000);
 });
 
 

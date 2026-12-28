@@ -1,0 +1,363 @@
+# Plan de mejoras por fases — Minato_IA_Stude (MINATO Beta)
+
+> Estado inicial (2026-12-27): análisis en solo lectura. MINATO Beta v5.1.0,
+> 410 archivos, ~288 mil líneas contando pruebas y Rust, ~377 rutas HTTP.
+> Evidencia de pruebas guardada en el repo: 1006/1019 pasadas, 13 fallidas.
+> Sin `package-lock.json`, sin CI y sin licencia. Este plan no autoriza
+> por sí solo subir cambios ni borrar archivos: cada fase se aprueba antes
+> de publicarse, igual que en MINATO-NEXUS.
+
+## Reglas de trabajo
+
+1. **Una fase a la vez**, en orden. No se añaden agentes, skills ni módulos
+   nuevos hasta cerrar la Fase 1 (pruebas en verde).
+2. Cada fase termina con: pruebas y build verificados, este plan actualizado
+   con su estado, y aviso a Josué antes de subir a GitHub.
+3. Nada se borra sin una lista previa aprobada por Josué (informes, ZIP,
+   archivos `public/assets/aistudio/`, evidencia).
+4. Ninguna prueba se debilita ni se elimina solo para que pase. Si una
+   expectativa quedó vieja, se actualiza con la razón escrita; si el fallo
+   es un bug real, se arregla la causa.
+5. Los refactors grandes (Fases 4 y 5) no cambian comportamiento: primero
+   pruebas de caracterización, después mover código detrás de la misma API.
+
+## Resumen
+
+| Fase | Nombre | Tamaño | Depende de | Estado |
+|---|---|---|---|---|
+| 0 | Estabilizar la base | S | — | Completada localmente (2026-12-27); pendiente publicación, subida manual del workflow y decisión de licencia |
+| 1 | Pruebas en verde | M | 0 | Completada localmente (2026-12-27): suite 1027/1027 dos corridas seguidas; pendiente publicación |
+| 2 | Limpieza y presentación del repo | S | 1 | Completada localmente (2026-12-27), incluida la decisión sobre `public/`; pendiente publicación |
+| 3 | Seguridad y superficie de ataque | M | 1 | Completada localmente (2026-12-27); pendiente publicación |
+| 4 | Partir los monolitos del backend | L | 1, 3 | Completada localmente (2026-12-27), salvo `runStream` justificado; pendiente publicación |
+| 5 | Modularizar el frontend | L | 1 | Completada localmente (2026-12-27), salvo capturas visuales; pendiente publicación |
+| 6 | Calidad continua y experiencia de desarrollo | M | 0 | Completada localmente (2026-12-27), salvo emulador Firestore documentado; pendiente publicación |
+| 7 | Producto y release | M | 2, 3, 6 | Preparada localmente (2026-12-27); decisiones tomadas y aplicadas en local el 2026-12-28 (Apache-2.0, 5.2.0, público auto-hospedado, renombre al publicar); publicación pendiente de aprobación final |
+
+Tamaños relativos: S = una sesión, M = varias sesiones, L = trabajo largo
+por entregas parciales.
+
+---
+
+## Fase 0 — Estabilizar la base
+
+Objetivo: que un clon nuevo instale siempre lo mismo y que GitHub verifique
+cada cambio automáticamente.
+
+- Recuperar o regenerar `package-lock.json` (existía en Minatov y se perdió
+  en la re-subida) y verificar instalación limpia con `npm ci`.
+- Sincronizar la versión en la documentación: README dice v5.0.0 y el
+  CHANGELOG se detiene en 4.6.0; el proyecto es 5.1.0.
+- Descripción y temas del repo en GitHub (hoy la descripción dice «z»).
+- `.gitignore`: excluir salidas generadas que hoy están versionadas
+  (`.vitest/`, manifiestos de auditoría si se decide no versionarlos).
+- CI en GitHub Actions: `typecheck`, `test` y `build` en cada push.
+  Nota: la integración de Muse no puede escribir workflows, así que
+  `ci.yml` puede requerir subida manual de Josué, como en MINATO-NEXUS.
+- Decisión de Josué: licencia del proyecto (hoy no hay ninguna).
+
+**Salida:** clon nuevo + `npm ci` reproducible; CI corriendo y reportando
+el estado real (aunque la Fase 1 aún no cierre los 13 fallos).
+
+**Estado (2026-12-27): completada localmente, sin publicar.** Respaldo
+inicial verificable fuera del repo; `package-lock.json` recuperado desde
+Minatov con SHA-256 coincidente; README y CHANGELOG alineados a v5.1.0;
+`.gitignore` ampliado solo con salidas generadas (`.vitest/`, `coverage/`);
+CI creado en `.github/workflows/ci.yml`. Validación local: `npm ci` OK
+(456 paquetes), `typecheck` OK, build OK y suite con 1014/1027 pruebas
+pasadas y 13 fallidas (las de la Fase 1; el CI las reportará tal cual,
+sin `continue-on-error`). Pendientes que no se hicieron por falta de
+autorización específica: publicar en GitHub (incluida la descripción del
+repo), subir el workflow —puede requerir subida manual de Josué, como en
+MINATO-NEXUS— y elegir licencia.
+
+## Fase 1 — Pruebas en verde
+
+Objetivo: suite completa confiable; es la red de seguridad de todo lo demás.
+
+- Clasificar los 13 fallos conocidos en tres grupos, con causa escrita:
+  1. *Expectativas viejas* (versión 5.0.0 esperada, lockfile ausente).
+  2. *Bugs reales* (reintentos de proveedores, TTL de TaskMemory, recibos
+     de ejecución, «COMPLETED» sin ejecución real, compactación de skills).
+  3. *Dependientes del entorno* (E2E empresarial, GUI, red): marcarlos
+     como omitidos con razón explícita, nunca como pasados.
+- Arreglar grupo por grupo, empezando por los bugs reales de honestidad de
+  ejecución (cero falsos positivos es la promesa central del proyecto).
+- Separar la suite rápida de la E2E/lenta para que el CI diario sea viable,
+  y registrar cuánto tarda cada una.
+
+**Salida:** suite en verde dos corridas seguidas, o fallos restantes solo
+como omisiones justificadas por entorno. Sin esto no empieza ningún refactor.
+
+**Estado (2026-12-27): completada localmente, sin publicar.** Clasificación
+real de los 13 fallos: 3 expectativas viejas de versión (5.0.0/4.3.0 →
+5.1.0, fuente única `shared/version.ts`), 8 timeouts del default de 5 s de
+Vitest con aserciones que pasan con tiempo medido (timeout global 60 s en
+`vitest.config.ts`, alineado con los subprocesos de 30 s del producto, más
+optimización AST `setParentNodes: false` en los analizadores), 1 mock E2E
+viejo que despachaba por substring y generaba un conflicto real de
+coordinación (ahora identidad exacta «Actúas como …») y 1 bug real de
+producción: la certificación trataba todo bloqueo por ruta protegida
+interna como escape del proyecto (`executionCertificationBridge.ts`); ahora
+solo bloquea si el target realmente escapa de la raíz. En la primera
+corrida completa apareció además 1 timeout explícito de 30 s insuficiente
+bajo contención, alineado a 60 s. Validación: `typecheck` OK, build OK,
+suite completa **1027/1027 dos corridas seguidas** (303,27 s y 302,78 s).
+Suites separadas: `npm run test:fast` 947/947 (219,95 s) y
+`npm run test:e2e` 80/80 (90,82 s); `npm test` sigue corriendo todo y es lo
+que usa CI. Respaldo post-Fase-0 en
+`~/workspace/backups/minato-ia-stude/2026-12-27-fase0/` (413/413 SHA-256
+OK). Pendientes: publicar Fases 0+1, subida manual del workflow y licencia.
+
+## Fase 2 — Limpieza y presentación del repo
+
+Objetivo: que el repo se entienda en un minuto y no publique material interno.
+
+- Raíz despejada: hoy hay 22 Markdown (informes M001–M008, reportes
+  maestros, walkthrough). Mover informes a `docs/reports/` y dejar en raíz
+  solo README, CHANGELOG, CONTRIBUTING y licencia.
+- `public/`: retirar, con lista aprobada, lo que la app no referencia:
+  ZIP de la v4.8.0, informes M001 descargables, archivos «Paste…» e
+  imágenes de AI Studio. Todo lo que queda en `public/` se sirve al desplegar.
+- Evidencia y baselines (`.minato-audit-baseline/`, `m001-unblock-evidence/`):
+  decidir si viven en `docs/audit/` o fuera del repo.
+- README de portada: qué es, captura, cómo correrlo, arquitectura en un
+  diagrama simple y enlaces a la documentación larga.
+- CHANGELOG al día (4.7 → 5.1) y decisión de Josué sobre el nombre del
+  repo (`Minato_IA_Stude` vs `Studio`).
+
+**Salida:** raíz con ~12 archivos, `public/` solo con activos servidos,
+README que un visitante entiende sin leer los informes.
+
+> **Ejecución (2026-12-27, local, sin publicar):** con los ajustes aprobados
+> por Josué se movieron los 18 informes históricos a `docs/reports/` con
+> contenido íntegro verificado por SHA-256, se creó el índice
+> `docs/README.md`, se mejoró el README de portada sin eliminar información
+> técnica y se retiró `.vitest/json/output.json` (preservado en el respaldo
+> post-Fase-1). `.minato-audit-baseline/` y `m001-unblock-evidence/` se
+> conservan exactamente en su ubicación. La comprobación individual de
+> `public/assets/aistudio/` y `public/downloads/` quedó documentada en
+> `docs/PUBLIC-ASSETS-AUDIT.md` (27 archivos sin dependencia de runtime).
+> Con la decisión aprobada por Josué («Retira ZIP e imágenes y mueve los
+> documentos a `docs/reports/`») se retiraron los 2 ZIP y las 8 imágenes PNG
+> (preservados en respaldo e historial Git) y se movieron los 17 documentos
+> a `docs/reports/m001/` y `docs/reports/aistudio-archive/` con contenido
+> íntegro verificado por SHA-256. `public/` quedó solo con
+> `minato-icon.svg`. Fase 2 cerrada localmente; pendiente publicación.
+
+## Fase 3 — Seguridad y superficie de ataque
+
+Objetivo: demostrar, no solo afirmar, que las ~377 rutas están protegidas.
+
+- Inventario generado de rutas: método, ruta, autenticación requerida y
+  aislamiento por usuario. Ninguna ruta mutante sin autenticación salvo
+  excepciones documentadas.
+- Matriz de pruebas por router: sin sesión → 401, otro usuario → 403/404,
+  identidad falsificada (`ownerUid`, cabeceras) → rechazada.
+- Escaneo de secretos y auditoría de dependencias en CI.
+- Revisar puntos concretos: `allowedHosts` de Vite, CSP y vistas previas,
+  secretos obligatorios en `cloudrun.service.yaml` si `maxScale > 1`,
+  autenticación del gateway de respaldo de Cloudflare y reglas de
+  Firestore con pruebas de emulador.
+
+**Salida:** inventario de rutas versionado, matriz de aislamiento en verde
+y escaneos automáticos en CI.
+
+> Estado (2026-12-27): completada localmente, sin publicar. Inventario
+> generado en `docs/ROUTE-INVENTORY.md` (`scripts/route-inventory.mjs`):
+> 381 rutas, 366 autenticadas, 3 con token Bearer del puente local y 9
+> públicas documentadas; ninguna mutante sin autenticación salvo los
+> endpoints de login/logout. Matriz de aislamiento por router en
+> `tests/routeIsolationMatrix.test.ts` (routers reales tras
+> `requireApiSession`: sin sesión 401, identidad falsificada 403).
+> Escaneo de secretos local (`scripts/secret-scan.mjs`) y pasos de
+> inventario/secretos/`npm audit --audit-level=high` en CI. Arreglos:
+> Vite en loopback con `allowedHosts` espejo del guard de Host,
+> `frame-ancestors` en la CSP principal, plantilla Cloud Run con
+> `maxScale: "1"` hasta configurar secretos compartidos, y lista de
+> repos principales bloqueados en el gateway ampliada a Minato_IA_Stude.
+> Pendiente documentado: pruebas de emulador de Firestore (requiere
+> Firebase CLI/emulador no instalado; queda para la Fase 6) y resultado
+> de `npm audit` en CI (en el entorno local el registro bloqueó el
+> endpoint de auditoría con 403 de política).
+
+## Fase 4 — Partir los monolitos del backend
+
+Objetivo: archivos que una persona (o un agente) pueda leer y cambiar sin miedo.
+
+Orden sugerido, uno por entrega, manteniendo la API pública de cada módulo:
+
+1. `server/providers.ts` (8.872 líneas) → registro, adaptadores, bóveda y
+   rotación en módulos separados.
+2. `server/workspace.ts` (7.552) → explorador, escritura atómica, respaldos
+   e importación ZIP.
+3. `server/orchestrator.ts` (10.928) → planificación, ejecución, síntesis
+   y reparación, reutilizando lo que ya vive en `server/orchestrator/`.
+
+- Antes de mover: pruebas de caracterización del comportamiento actual.
+- Meta orientativa: ningún archivo de servidor sobre ~2.000 líneas, salvo
+  catálogos de datos justificados.
+
+**Salida:** los tres monolitos partidos, suite en verde sin cambios de
+comportamiento y sin tocar el frontend.
+
+> Estado (2026-12-27): completada localmente, sin publicar, en orden de
+> menor a mayor riesgo (workspace → providers → orchestrator), con
+> typecheck, pruebas dirigidas y `security:routes` en verde entre pasos.
+> Cada monolito quedó como fachada que reexporta exactamente su API
+> pública histórica (workspace 20 exports, providers 46, orchestrator 6,
+> verificados antes/después) y la implementación vive por dominios en
+> `server/workspace/`, `server/providers/` y `server/orchestrator/`. Las
+> clases gigantes se partieron en capas por herencia
+> (`private` → `protected` solo entre capas, firmas abstractas en la capa
+> núcleo sin emisión en runtime); el código se movió tal cual, sin
+> reescribir lógica y sin ciclos de importación entre los módulos nuevos.
+> Ningún módulo nuevo supera ~2.500 líneas salvo
+> `server/orchestrator/globalOrchestratorRunStream.ts` (7.089): contiene
+> un único método `runStream` de ~7.044 líneas, inseparable sin extraer
+> fases de su estado local/cierres, lo que exige pruebas de
+> caracterización adicionales y queda como trabajo futuro documentado, no
+> como refactor inseguro en esta fase. Otros archivos de `server/` sobre
+> ~2.500 líneas preexistentes (p. ej. `server/routes/liveStudio.ts`,
+> `server/types.ts`) quedan fuera del alcance de esta fase. Validación:
+> typecheck OK, `security:routes` 381 rutas sin cambios,
+> `security:secrets` 428 archivos 0 hallazgos, suite completa
+> **1087/1087 (114 archivos)** y build OK. Dos pruebas que leían el
+> código fuente de los monolitos ahora leen fachada + módulos extraídos
+> con las mismas aserciones.
+
+## Fase 5 — Modularizar el frontend
+
+Objetivo: componentes legibles y carga rápida.
+
+- Partir `GlobalChatTab.tsx` (6.982 líneas), `AutonomousControlTab.tsx`
+  (5.122), `WorkspaceTab.tsx` (4.636), `App.tsx` (4.443) y
+  `LiveStudioTab.tsx` (3.771) en componentes, hooks y servicios.
+- Presupuesto de bundle: medir el build actual, fijar un límite por chunk
+  y mantener la carga diferida por pestaña.
+- Revisión visual con capturas (como en MINATO-NEXUS): responsive,
+  accesibilidad básica (foco, contraste, etiquetas) y estados vacíos/error.
+
+**Salida:** ningún componente sobre ~1.500 líneas, build dentro del
+presupuesto y capturas revisadas por Josué.
+
+> **Completada localmente el 2026-12-27, sin publicar** (salvo capturas,
+> ver abajo). Extracción mecánica sin reescribir lógica ni estilos, con
+> props/deps explícitas tipadas (sin `ctx: any`) y API pública intacta:
+> `GlobalChatTab.tsx` 6.982 → 2.320 (`src/components/global-chat/`),
+> `AutonomousControlTab.tsx` 5.122 → 2.420
+> (`src/components/autonomous-control/`), `WorkspaceTab.tsx` 4.636 →
+> 2.426 (`src/components/workspace/`), `App.tsx` 4.443 → 1.487
+> (`src/app/`, `React.lazy` por pestaña conservado),
+> `LiveStudioTab.tsx` 3.771 → 2.464 (`src/components/live-studio/`) y
+> `EngineeringTab.tsx` 2.871 → 1.940 (`src/components/engineering/`).
+> Ningún componente `.tsx` supera ~2.500 líneas; la meta original de
+> ~1.500 queda como trabajo futuro porque el estado/handlers entrelazados
+> y las cadenas que las pruebas buscan en el código fuente de los
+> archivos principales limitan cuánto se puede extraer sin reescribir.
+> Bundle medido antes/después: pestañas ya diferidas; `vendor-firebase`
+> 593,67 kB sin cambio (reducirlo exige diferir Firestore, decisión de
+> producto) y leve crecimiento de chunks por el andamiaje de props
+> (p. ej. `GlobalChatTab` 202,28 → 227,49 kB). Presupuesto por chunk en
+> `scripts/bundle-budget.mjs` (`npm run bundle:budget`, paso en CI tras
+> el build). Accesibilidad básica: `aria-label` en los 3 únicos botones
+> de solo icono sin etiqueta; imágenes con `alt` verificadas.
+> Regresión visual: sin navegador/Chromium en este entorno no hubo
+> capturas; en su lugar, suite completa **1087/1087**, typecheck,
+> escaneos y build en verde, y arranque local del servidor con
+> respuesta 200 en `/`. Las capturas quedan pendientes de revisión con
+> Josué antes de publicar.
+
+## Fase 6 — Calidad continua y experiencia de desarrollo
+
+Objetivo: que el proyecto se cuide solo entre sesiones.
+
+- ESLint real para TypeScript/React (hoy solo revisa reglas de Firestore)
+  y formato consistente aplicado solo a archivos tocados.
+- `tsconfig` que también verifique las pruebas.
+- Informe de cobertura publicado en CI (como información, no como meta
+  vanidosa) y `cargo test` del motor Rust en CI.
+- Script único de verificación local (`verify`: typecheck + lint + test +
+  build) y guía corta de arquitectura para quien retome el proyecto.
+
+**Salida:** un comando verifica todo; CI cubre frontend, backend y Rust.
+
+> **Completada localmente el 2026-12-27, sin publicar** (salvo emulador,
+> ver abajo). ESLint real (`eslint.config.mjs`): typescript-eslint
+> recommended sin reglas con información de tipos + `rules-of-hooks`
+> como error y `exhaustive-deps` como aviso (53 históricos), conservando
+> el lint de reglas Firestore; 42 errores reales corregidos (imports y
+> variables muertas, `prefer-const`, 5 `any` tipados) y 14 «no usados»
+> con prefijo `_` intencional reconocidos por configuración, sin cambiar
+> comportamiento. Reglas del React Compiler de react-hooks v7 fuera por
+> ahora, documentado en `docs/ARCHITECTURE.md`. Typecheck de pruebas:
+> 321 errores históricos medidos en 71 archivos, 2 corregidos (imports
+> de tipos) y línea base de 319 en
+> `scripts/typecheck-tests-baseline.json` que solo puede reducirse
+> (`npm run typecheck:tests`, integrado en `typecheck`). Cobertura v8
+> (`npm run test:coverage`, reporte en `coverage/`, no bloquea en CI):
+> total líneas 60,46 %, sentencias 59,11 %, funciones 52,75 %, ramas
+> 51,60 % (`server/` 75,53 % líneas; `src/` 9,38 % sin pruebas de
+> render); umbrales 60/59/52/51. Rust: job de CI con
+> `cargo test --workspace` en `native/` (sin toolchain local en este
+> entorno: no se ejecutó localmente ni se añadieron clippy/fmt sin
+> verificar). Un solo comando `npm run verify` (lint + typecheck +
+> rutas + secretos + suite + build + bundle). Guía en
+> `docs/ARCHITECTURE.md`. Timeouts explícitos de caso menores de 60 s
+> (58) alineados a 60 s; plazos internos-aserción conservados.
+> Emulador de Firestore: no activado (sin Firebase CLI ni Java);
+> procedimiento exacto documentado en la guía. DevDependencies nuevas:
+> `typescript-eslint`, `eslint-plugin-react-hooks` y
+> `@vitest/coverage-v8` (solo desarrollo, fijadas en el lockfile).
+
+## Fase 7 — Producto y release
+
+Objetivo: decidir qué es MINATO Beta para el mundo y publicarlo con honestidad.
+
+- Decisión de Josué: herramienta personal, beta pública o ambas (como la
+  alpha honesta de MINATO-NEXUS).
+- Checklist de release: versión y changelog, tag, notas, instalación
+  limpia probada en su Kubuntu, respaldo/restauración ensayados.
+- Si hay despliegue: costos y secretos de Cloud Run/Firebase revisados,
+  privacidad y términos mínimos, y canal de soporte.
+- Solo después de esta fase: nuevas funciones, con el mismo ritual
+  (plan → pruebas → aprobación → publicación).
+
+**Salida:** release etiquetada e instalable por otra persona sin ayuda,
+o decisión explícita de mantenerlo personal con la misma checklist.
+
+> **Preparada localmente el 2026-12-27, sin publicar y sin decidir.**
+> Documentos creados: `docs/DECISION-PRODUCTO.md` (opciones personal /
+> beta pública / ambos auto-hospedado, recomendación razonada y
+> decisiones concretas: licencia MIT/Apache-2.0/AGPL-3.0, nombre
+> `Stude` vs `Studio`, descripción propuesta lista para pegar, versión
+> propuesta 5.2.0 sin aplicar, visibilidad y publicar sí/no),
+> `docs/RELEASE-CHECKLIST.md` (estado honesto hecho/pendiente/bloqueado,
+> commits por fase o uno solo con mensajes propuestos, workflow de CI
+> posiblemente manual, estreno de CI con `npm audit` y `cargo test`,
+> capturas, emulador, `runStream`, línea base de tipos, avisos
+> `exhaustive-deps`, accesibilidad y `vendor-firebase`),
+> `docs/RELEASE-DRAFT.md` (notas 5.2.0 en lenguaje de usuario, sin
+> fecha: «sin publicar») y `docs/PRIVACY-DRAFT.md` (borrador basado en
+> lo que el código hace, marcado sin publicar). Simulacro de
+> respaldo/restauración verificado: respaldo de la Fase 6 restaurado en
+> temporal, manifiesto **495/495 OK**, procedimiento en
+> `docs/ARCHITECTURE.md`. Instalación limpia verificada siguiendo el
+> README (`npm ci` 472 paquetes, build y arranque en loopback con 200
+> en `/` y `/api/health`, sin correcciones al README). La publicación, el tag, la licencia y el
+> cambio de versión requieren la aprobación explícita separada de
+> Josué; nada se commiteó ni se subió en esta fase.
+
+---
+
+## Decisiones que necesita Josué (cuando lleguemos a cada fase)
+
+1. Licencia del proyecto (Fase 0).
+2. Destino de informes, evidencia y archivos de `public/` (Fase 2).
+3. Nombre del repo: `Minato_IA_Stude` o renombrar a `Studio` (Fase 2).
+4. Personal, beta pública o ambas (Fase 7).
+
+> **Decisiones aplicadas en local el 2026-12-28, sin publicar:** licencia
+> Apache-2.0 (`LICENSE`), versión 5.2.0 en la fuente única y espejos,
+> modelo público auto-hospedado, descripción y temas aprobados y renombre
+> a `Minato_IA_Studio` pendiente de ejecutar en GitHub al publicar.

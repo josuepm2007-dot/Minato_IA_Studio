@@ -395,7 +395,7 @@ describe('MINATO AI RESILIENCE ENGINE — Verification Suite (Tests A–W)', () 
     } finally {
       h.cleanup();
     }
-  }, 15_000);
+  }, 60_000);
 
   it('Tests J–L: auto-recovers expired cooldown keys, cycles circuit breaker open -> half_open -> closed, and distributes concurrent load via WRR without corruption', async () => {
     const h = createResilienceHarness();

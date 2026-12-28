@@ -28,9 +28,20 @@ export default defineConfig({
     },
   },
   server: {
-    host: '0.0.0.0',
+    // Fase 3 (2026-12-27): loopback por defecto, como el listen de
+    // server.ts. allowedHosts espeja createHostAllowlistGuard
+    // (server/security.ts): local + dominios de preview gestionados
+    // (AI Studio / Cloud Run / Firebase), sin comodín total.
+    host: '127.0.0.1',
     port: 3000,
-    allowedHosts: true,
+    allowedHosts: [
+      'localhost',
+      '127.0.0.1',
+      '.run.app',
+      '.usercontent.goog',
+      '.web.app',
+      '.firebaseapp.com',
+    ],
     hmr: false,
   },
 });

@@ -1,0 +1,432 @@
+# Inventario de rutas HTTP — MINATO Beta
+
+Generado por `node scripts/route-inventory.mjs` (Fase 3, 2026-12-27). No editar a mano: regenerar con el script y verificar con `--check`.
+
+## Resumen
+
+- Rutas declaradas: **381** (DELETE 20, GET 141, PATCH 8, POST 210, PUT 2).
+- autenticada: **369**
+- pública: **9**
+- token: **3**
+- Middleware con token propio fuera del conteo: `ALL /live-preview/*` (token de vista previa firmado, TTL 2 h, aislamiento por proyecto; `createLivePreviewMiddleware` en `server/routes/liveStudio.ts`).
+- Estáticos/SPA en producción: `express.static(dist)` + fallback HTML, públicos por diseño (la API sigue tras `requireApiSession`).
+
+## Excepciones públicas documentadas
+
+| Método | Ruta | Razón |
+|---|---|---|
+| GET | `*` | Fallback de la SPA en producción; la API sigue tras requireApiSession. |
+| GET | `/` | SPA pública; el desafío de arranque se emite en el HTML. |
+| GET | `/@vite/client` | Cliente HMR de Vite, solo en desarrollo; no expone datos de la API. |
+| POST | `/api/auth/firebase` | Login: verifica el ID token de Firebase antes de emitir sesión. |
+| POST | `/api/auth/logout` | Logout idempotente: revoca la sesión presentada, si existe. |
+| GET | `/api/auth/session` | Consulta de sesión: responde 401 si no hay sesión válida. |
+| POST | `/api/auth/session` | Login local: exige desafío de arranque de un solo uso o credencial admin. |
+| GET | `/api/health` | Salud/versión sin datos sensibles; necesaria antes de autenticar. |
+| GET | `/index.html` | SPA pública; el desafío de arranque se emite en el HTML. |
+
+## Rutas con token propio (sin sesión de navegador)
+
+| Método | Ruta | Autenticación | Origen |
+|---|---|---|---|
+| POST | `/api/local-bridge/agent/poll` | token Bearer propio del puente local | server/localBridge.ts:584 |
+| POST | `/api/local-bridge/agent/respond` | token Bearer propio del puente local | server/localBridge.ts:596 |
+| POST | `/api/local-bridge/agent/stream` | token Bearer propio del puente local | server/localBridge.ts:607 |
+
+## Todas las rutas
+
+| Método | Ruta | Autenticación | Origen |
+|---|---|---|---|
+| GET | `*` | pública | server.ts:1004 |
+| GET | `/` | pública | server.ts:963 |
+| GET | `/@vite/client` | pública | server.ts:915 |
+| POST | `/api/agent/analyze` | autenticada | server/routes/agent.ts:69 |
+| POST | `/api/agent/analyze-syntax` | autenticada | server/routes/agent.ts:572 |
+| POST | `/api/agent/apply` | autenticada | server/routes/agent.ts:437 |
+| POST | `/api/agent/apply-all` | autenticada | server/routes/agent.ts:473 |
+| GET | `/api/agent/audit` | autenticada | server/routes/agent.ts:589 |
+| POST | `/api/agent/autonomous` | autenticada | server/routes/agent.ts:295 |
+| POST | `/api/agent/command` | autenticada | server/routes/agent.ts:514 |
+| POST | `/api/agent/diagnose` | autenticada | server/routes/agent.ts:216 |
+| POST | `/api/agent/preview` | autenticada | server/routes/agent.ts:403 |
+| POST | `/api/agent/propose` | autenticada | server/routes/agent.ts:138 |
+| POST | `/api/agent/tests` | autenticada | server/routes/agent.ts:545 |
+| GET | `/api/agents` | autenticada | server/routes/globalChat.ts:277 |
+| POST | `/api/agents` | autenticada | server/routes/globalChat.ts:282 |
+| DELETE | `/api/agents/:id` | autenticada | server/routes/globalChat.ts:301 |
+| POST | `/api/approvals/confirm` | autenticada | server.ts:580 |
+| POST | `/api/auth/firebase` | pública | server.ts:430 |
+| POST | `/api/auth/logout` | pública | server.ts:542 |
+| GET | `/api/auth/session` | pública | server.ts:398 |
+| POST | `/api/auth/session` | pública | server.ts:475 |
+| POST | `/api/autonomous/acp/cancel` | autenticada | server/routes/autonomous.ts:1035 |
+| GET | `/api/autonomous/acp/compatibility` | autenticada | server/routes/autonomous.ts:1031 |
+| GET | `/api/autonomous/activity` | autenticada | server/routes/autonomous.ts:1139 |
+| GET | `/api/autonomous/approvals` | autenticada | server/routes/autonomous.ts:365 |
+| GET | `/api/autonomous/approvals/:id` | autenticada | server/routes/autonomous.ts:383 |
+| POST | `/api/autonomous/approvals/:id/resolve` | autenticada | server/routes/autonomous.ts:397 |
+| GET | `/api/autonomous/audit-events` | autenticada | server/routes/autonomous.ts:1133 |
+| GET | `/api/autonomous/audit/repos` | autenticada | server/routes/autonomous.ts:340 |
+| POST | `/api/autonomous/browser/action` | autenticada | server/routes/autonomous.ts:554 |
+| POST | `/api/autonomous/browser/endpoints` | autenticada | server/routes/autonomous.ts:568 |
+| POST | `/api/autonomous/browser/open` | autenticada | server/routes/autonomous.ts:538 |
+| GET | `/api/autonomous/browser/policy` | autenticada | server/routes/autonomous.ts:601 |
+| POST | `/api/autonomous/browser/policy` | autenticada | server/routes/autonomous.ts:605 |
+| DELETE | `/api/autonomous/browser/policy/:domain` | autenticada | server/routes/autonomous.ts:615 |
+| POST | `/api/autonomous/browser/research` | autenticada | server/routes/autonomous.ts:586 |
+| GET | `/api/autonomous/browser/status` | autenticada | server/routes/autonomous.ts:527 |
+| DELETE | `/api/autonomous/browser/tabs/:tabId` | autenticada | server/routes/autonomous.ts:580 |
+| GET | `/api/autonomous/budgets` | autenticada | server/routes/autonomous.ts:1182 |
+| PUT | `/api/autonomous/budgets/config` | autenticada | server/routes/autonomous.ts:1200 |
+| POST | `/api/autonomous/budgets/reset-stop` | autenticada | server/routes/autonomous.ts:1212 |
+| POST | `/api/autonomous/computer-use/action` | autenticada | server/routes/autonomous.ts:498 |
+| GET | `/api/autonomous/computer-use/probe` | autenticada | server/routes/autonomous.ts:492 |
+| POST | `/api/autonomous/computer-use/worker-connect` | autenticada | server/routes/autonomous.ts:514 |
+| GET | `/api/autonomous/computer-use/worker-status` | autenticada | server/routes/autonomous.ts:509 |
+| GET | `/api/autonomous/dashboard` | autenticada | server/routes/autonomous.ts:201 |
+| GET | `/api/autonomous/events` | autenticada | server/routes/autonomous.ts:282 |
+| POST | `/api/autonomous/execute` | autenticada | server/routes/autonomous.ts:223 |
+| POST | `/api/autonomous/intent-preview` | autenticada | server/routes/autonomous.ts:217 |
+| GET | `/api/autonomous/memory` | autenticada | server/routes/autonomous.ts:1066 |
+| POST | `/api/autonomous/memory` | autenticada | server/routes/autonomous.ts:1095 |
+| DELETE | `/api/autonomous/memory/:id` | autenticada | server/routes/autonomous.ts:1106 |
+| GET | `/api/autonomous/multiagent/runs` | autenticada | server/routes/autonomous.ts:1025 |
+| POST | `/api/autonomous/profile` | autenticada | server/routes/autonomous.ts:206 |
+| GET | `/api/autonomous/providers/availability` | autenticada | server/routes/autonomous.ts:1296 |
+| POST | `/api/autonomous/providers/availability/probe` | autenticada | server/routes/autonomous.ts:1309 |
+| GET | `/api/autonomous/providers/recovery` | autenticada | server/routes/autonomous.ts:1243 |
+| POST | `/api/autonomous/providers/recovery/circuit-reset` | autenticada | server/routes/autonomous.ts:1278 |
+| PUT | `/api/autonomous/providers/recovery/policy` | autenticada | server/routes/autonomous.ts:1266 |
+| GET | `/api/autonomous/recovery-context` | autenticada | server/routes/autonomous.ts:676 |
+| GET | `/api/autonomous/skills/lifecycle` | autenticada | server/routes/autonomous.ts:1019 |
+| POST | `/api/autonomous/stop` | autenticada | server/routes/autonomous.ts:248 |
+| GET | `/api/autonomous/tasks` | autenticada | server/routes/autonomous.ts:1117 |
+| GET | `/api/autonomous/tasks/:taskId/receipt` | autenticada | server/routes/autonomous.ts:1123 |
+| GET | `/api/autonomous/tools` | autenticada | server/routes/autonomous.ts:898 |
+| POST | `/api/autonomous/tools/custom` | autenticada | server/routes/autonomous.ts:1045 |
+| POST | `/api/autonomous/tools/dispatch` | autenticada | server/routes/autonomous.ts:971 |
+| GET | `/api/autonomous/tools/executions` | autenticada | server/routes/autonomous.ts:1013 |
+| GET | `/api/autonomous/tools/readiness` | autenticada | server/routes/autonomous.ts:918 |
+| POST | `/api/autonomous/tools/select` | autenticada | server/routes/autonomous.ts:929 |
+| GET | `/api/autonomous/tools/universal` | autenticada | server/routes/autonomous.ts:912 |
+| GET | `/api/autonomous/workflows` | autenticada | server/routes/autonomous.ts:621 |
+| POST | `/api/autonomous/workflows` | autenticada | server/routes/autonomous.ts:631 |
+| DELETE | `/api/autonomous/workflows/:id` | autenticada | server/routes/autonomous.ts:646 |
+| POST | `/api/autonomous/workflows/:id/run` | autenticada | server/routes/autonomous.ts:690 |
+| POST | `/api/autonomous/workflows/organize/execute` | autenticada | server/routes/autonomous.ts:853 |
+| POST | `/api/autonomous/workflows/organize/propose` | autenticada | server/routes/autonomous.ts:813 |
+| POST | `/api/autonomous/workflows/record/start` | autenticada | server/routes/autonomous.ts:786 |
+| POST | `/api/autonomous/workflows/record/step` | autenticada | server/routes/autonomous.ts:792 |
+| POST | `/api/autonomous/workflows/record/stop` | autenticada | server/routes/autonomous.ts:803 |
+| POST | `/api/autonomous/workflows/recover-overdue` | autenticada | server/routes/autonomous.ts:661 |
+| POST | `/api/autonomous/workflows/runs/:runId/resume` | autenticada | server/routes/autonomous.ts:736 |
+| GET | `/api/autonomous/workflows/scheduler` | autenticada | server/routes/autonomous.ts:656 |
+| GET | `/api/backups` | autenticada | server/routes/workspace.ts:2117 |
+| POST | `/api/backups/restore` | autenticada | server/routes/workspace.ts:2150 |
+| POST | `/api/backups/restore-bulk` | autenticada | server/routes/workspace.ts:2192 |
+| POST | `/api/chat/stream` | autenticada | server/routes/chat.ts:336 |
+| GET | `/api/conversations` | autenticada | server/routes/chat.ts:108 |
+| POST | `/api/conversations` | autenticada | server/routes/chat.ts:128 |
+| DELETE | `/api/conversations/:id` | autenticada | server/routes/chat.ts:225 |
+| PATCH | `/api/conversations/:id` | autenticada | server/routes/chat.ts:152 |
+| GET | `/api/conversations/:id/messages` | autenticada | server/routes/chat.ts:241 |
+| POST | `/api/conversations/:id/restore` | autenticada | server/routes/chat.ts:209 |
+| POST | `/api/conversations/:id/trash` | autenticada | server/routes/chat.ts:193 |
+| GET | `/api/credentials/audit` | autenticada | server/routes/providers.ts:67 |
+| POST | `/api/credentials/seal` | autenticada | server/routes/providers.ts:81 |
+| GET | `/api/credentials/status` | autenticada | server/routes/providers.ts:44 |
+| GET | `/api/documents` | autenticada | server/routes/studio.ts:80 |
+| POST | `/api/documents` | autenticada | server/routes/studio.ts:86 |
+| DELETE | `/api/documents/:id` | autenticada | server/routes/studio.ts:256 |
+| PATCH | `/api/documents/:id` | autenticada | server/routes/studio.ts:121 |
+| GET | `/api/documents/:id/download` | autenticada | server/routes/studio.ts:221 |
+| POST | `/api/documents/:id/restore` | autenticada | server/routes/studio.ts:182 |
+| GET | `/api/documents/:id/versions` | autenticada | server/routes/studio.ts:166 |
+| GET | `/api/engineering/bus` | autenticada | server/routes/engineering.ts:865 |
+| GET | `/api/engineering/capabilities` | autenticada | server/routes/engineering.ts:883 |
+| POST | `/api/engineering/capabilities/:id/self-test` | autenticada | server/routes/engineering.ts:908 |
+| POST | `/api/engineering/capabilities/resolve` | autenticada | server/routes/engineering.ts:887 |
+| GET | `/api/engineering/evaluations` | autenticada | server/routes/engineering.ts:571 |
+| POST | `/api/engineering/evaluations/run-suite` | autenticada | server/routes/engineering.ts:579 |
+| GET | `/api/engineering/extensions` | autenticada | server/routes/engineering.ts:950 |
+| POST | `/api/engineering/extensions` | autenticada | server/routes/engineering.ts:956 |
+| DELETE | `/api/engineering/extensions/:id` | autenticada | server/routes/engineering.ts:993 |
+| POST | `/api/engineering/extensions/:id/toggle` | autenticada | server/routes/engineering.ts:973 |
+| GET | `/api/engineering/learnings` | autenticada | server/routes/engineering.ts:422 |
+| POST | `/api/engineering/learnings/:id/approve` | autenticada | server/routes/engineering.ts:492 |
+| POST | `/api/engineering/learnings/:id/evaluate` | autenticada | server/routes/engineering.ts:468 |
+| POST | `/api/engineering/learnings/:id/reject` | autenticada | server/routes/engineering.ts:521 |
+| POST | `/api/engineering/learnings/:id/revert` | autenticada | server/routes/engineering.ts:546 |
+| POST | `/api/engineering/learnings/record` | autenticada | server/routes/engineering.ts:440 |
+| GET | `/api/engineering/overview` | autenticada | server/routes/engineering.ts:137 |
+| POST | `/api/engineering/persistence/backup` | autenticada | server/routes/engineering.ts:816 |
+| GET | `/api/engineering/persistence/health` | autenticada | server/routes/engineering.ts:802 |
+| POST | `/api/engineering/persistence/rollback` | autenticada | server/routes/engineering.ts:834 |
+| POST | `/api/engineering/preflight` | autenticada | server/routes/engineering.ts:924 |
+| GET | `/api/engineering/quality-gates` | autenticada | server/routes/engineering.ts:590 |
+| POST | `/api/engineering/quality-gates` | autenticada | server/routes/engineering.ts:594 |
+| POST | `/api/engineering/security-audit` | autenticada | server/routes/engineering.ts:622 |
+| GET | `/api/engineering/skills` | autenticada | server/routes/engineering.ts:330 |
+| POST | `/api/engineering/skills` | autenticada | server/routes/engineering.ts:337 |
+| POST | `/api/engineering/skills/:id/status` | autenticada | server/routes/engineering.ts:349 |
+| POST | `/api/engineering/skills/:id/test` | autenticada | server/routes/engineering.ts:363 |
+| GET | `/api/engineering/skills/export` | autenticada | server/routes/engineering.ts:372 |
+| POST | `/api/engineering/skills/import` | autenticada | server/routes/engineering.ts:376 |
+| GET | `/api/engineering/workflows` | autenticada | server/routes/engineering.ts:163 |
+| POST | `/api/engineering/workflows/run` | autenticada | server/routes/engineering.ts:170 |
+| POST | `/api/engineering/workflows/runs/:runId/cancel` | autenticada | server/routes/engineering.ts:320 |
+| POST | `/api/engineering/workflows/runs/:runId/pause` | autenticada | server/routes/engineering.ts:302 |
+| POST | `/api/engineering/workflows/runs/:runId/resume` | autenticada | server/routes/engineering.ts:311 |
+| GET | `/api/engineering/worktrees` | autenticada | server/routes/engineering.ts:647 |
+| POST | `/api/engineering/worktrees/cleanup` | autenticada | server/routes/engineering.ts:774 |
+| POST | `/api/engineering/worktrees/create` | autenticada | server/routes/engineering.ts:674 |
+| POST | `/api/engineering/worktrees/diff` | autenticada | server/routes/engineering.ts:700 |
+| POST | `/api/engineering/worktrees/merge` | autenticada | server/routes/engineering.ts:727 |
+| GET | `/api/files/:id` | autenticada | server/routes/chat.ts:321 |
+| POST | `/api/files/analyze` | autenticada | server/routes/chat.ts:259 |
+| GET | `/api/formats` | autenticada | server/routes/chat.ts:255 |
+| GET | `/api/global-chat/active-runs` | autenticada | server/routes/globalChat.ts:757 |
+| POST | `/api/global-chat/apply-run` | autenticada | server/routes/globalChat.ts:1202 |
+| GET | `/api/global-chat/audit-isolation` | autenticada | server/routes/globalChat.ts:341 |
+| POST | `/api/global-chat/autonomous-execute` | autenticada | server/routes/globalChat.ts:1307 |
+| POST | `/api/global-chat/autonomous-plan` | autenticada | server/routes/globalChat.ts:1238 |
+| POST | `/api/global-chat/cancel` | autenticada | server/routes/globalChat.ts:943 |
+| GET | `/api/global-chat/continuity-memory` | autenticada | server/routes/globalChat.ts:1559 |
+| POST | `/api/global-chat/continuity-memory/note` | autenticada | server/routes/globalChat.ts:1652 |
+| POST | `/api/global-chat/continuity-memory/verify` | autenticada | server/routes/globalChat.ts:1609 |
+| POST | `/api/global-chat/live-note` | autenticada | server/routes/globalChat.ts:1183 |
+| POST | `/api/global-chat/new-project` | autenticada | server/routes/globalChat.ts:364 |
+| GET | `/api/global-chat/operational-memory` | autenticada | server/routes/globalChat.ts:1372 |
+| POST | `/api/global-chat/operational-memory` | autenticada | server/routes/globalChat.ts:1448 |
+| POST | `/api/global-chat/pause` | autenticada | server/routes/globalChat.ts:962 |
+| GET | `/api/global-chat/repairs/incremental` | autenticada | server/routes/globalChat.ts:1497 |
+| POST | `/api/global-chat/reset` | autenticada | server/routes/globalChat.ts:578 |
+| POST | `/api/global-chat/resume` | autenticada | server/routes/globalChat.ts:1105 |
+| POST | `/api/global-chat/resume-live` | autenticada | server/routes/globalChat.ts:975 |
+| POST | `/api/global-chat/routing-preview` | autenticada | server/routes/globalChat.ts:830 |
+| GET | `/api/global-chat/runs/:runId/bus` | autenticada | server/routes/globalChat.ts:988 |
+| GET | `/api/global-chat/runs/:runId/certification` | autenticada | server/routes/globalChat.ts:1020 |
+| POST | `/api/global-chat/runs/:runId/decision` | autenticada | server/routes/globalChat.ts:1072 |
+| GET | `/api/global-chat/runs/:runId/events` | autenticada | server/routes/globalChat.ts:777 |
+| GET | `/api/global-chat/runs/:runId/progressive-repair` | autenticada | server/routes/globalChat.ts:1512 |
+| GET | `/api/global-chat/runs/:runId/report` | autenticada | server/routes/globalChat.ts:1004 |
+| GET | `/api/global-chat/runs/:runId/telemetry` | autenticada | server/routes/globalChat.ts:1031 |
+| POST | `/api/global-chat/select-project` | autenticada | server/routes/globalChat.ts:450 |
+| POST | `/api/global-chat/stream` | autenticada | server/routes/globalChat.ts:669 |
+| GET | `/api/global-chat/sync-context` | autenticada | server/routes/globalChat.ts:1523 |
+| GET | `/api/global-chat/telemetry/compare` | autenticada | server/routes/globalChat.ts:1052 |
+| GET | `/api/global-chat/telemetry/history` | autenticada | server/routes/globalChat.ts:1042 |
+| GET | `/api/global-sessions` | autenticada | server/routes/globalChat.ts:312 |
+| POST | `/api/global-sessions` | autenticada | server/routes/globalChat.ts:317 |
+| DELETE | `/api/global-sessions/:id` | autenticada | server/routes/globalChat.ts:330 |
+| GET | `/api/health` | pública | server.ts:389 |
+| GET | `/api/intelligence/checkpoints` | autenticada | server/routes/intelligence.ts:974 |
+| POST | `/api/intelligence/client-error` | autenticada | server/routes/intelligence.ts:451 |
+| POST | `/api/intelligence/db/design` | autenticada | server/routes/intelligence.ts:1021 |
+| GET | `/api/intelligence/error-vault` | autenticada | server/routes/intelligence.ts:575 |
+| POST | `/api/intelligence/error-vault` | autenticada | server/routes/intelligence.ts:718 |
+| GET | `/api/intelligence/error-vault/:id` | autenticada | server/routes/intelligence.ts:654 |
+| PATCH | `/api/intelligence/error-vault/:id` | autenticada | server/routes/intelligence.ts:672 |
+| GET | `/api/intelligence/error-vault/export` | autenticada | server/routes/intelligence.ts:618 |
+| GET | `/api/intelligence/executions` | autenticada | server/routes/intelligence.ts:132 |
+| POST | `/api/intelligence/executions/event` | autenticada | server/routes/intelligence.ts:297 |
+| GET | `/api/intelligence/executions/export` | autenticada | server/routes/intelligence.ts:225 |
+| GET | `/api/intelligence/executions/stream` | autenticada | server/routes/intelligence.ts:359 |
+| GET | `/api/intelligence/export` | autenticada | server/routes/intelligence.ts:865 |
+| GET | `/api/intelligence/gemini-package` | autenticada | server/routes/intelligence.ts:917 |
+| POST | `/api/intelligence/languages/audit` | autenticada | server/routes/intelligence.ts:989 |
+| GET | `/api/intelligence/logs` | autenticada | server/routes/intelligence.ts:87 |
+| GET | `/api/intelligence/logs/:id` | autenticada | server/routes/intelligence.ts:437 |
+| GET | `/api/intelligence/logs/stream` | autenticada | server/routes/intelligence.ts:402 |
+| GET | `/api/intelligence/native-engine` | autenticada | server/routes/intelligence.ts:1126 |
+| POST | `/api/intelligence/native-engine/batch-hash` | autenticada | server/routes/intelligence.ts:1149 |
+| POST | `/api/intelligence/native-engine/json-diff` | autenticada | server/routes/intelligence.ts:1191 |
+| POST | `/api/intelligence/native-engine/probe` | autenticada | server/routes/intelligence.ts:1134 |
+| POST | `/api/intelligence/repair` | autenticada | server/routes/intelligence.ts:796 |
+| POST | `/api/intelligence/repair/preview` | autenticada | server/routes/intelligence.ts:771 |
+| POST | `/api/knowledge/index` | autenticada | server/routes/knowledge.ts:42 |
+| POST | `/api/knowledge/search` | autenticada | server/routes/knowledge.ts:69 |
+| GET | `/api/knowledge/sources` | autenticada | server/routes/knowledge.ts:33 |
+| DELETE | `/api/knowledge/sources/:sourceId` | autenticada | server/routes/knowledge.ts:87 |
+| GET | `/api/live-studio/architecture` | autenticada | server/routes/liveStudio.ts:2370 |
+| GET | `/api/live-studio/backend/logs` | autenticada | server/routes/liveStudio.ts:2404 |
+| POST | `/api/live-studio/backend/restart` | autenticada | server/routes/liveStudio.ts:2463 |
+| POST | `/api/live-studio/backend/start` | autenticada | server/routes/liveStudio.ts:2421 |
+| GET | `/api/live-studio/backend/status` | autenticada | server/routes/liveStudio.ts:2388 |
+| POST | `/api/live-studio/backend/stop` | autenticada | server/routes/liveStudio.ts:2443 |
+| POST | `/api/live-studio/delete` | autenticada | server/routes/liveStudio.ts:1941 |
+| GET | `/api/live-studio/diff` | autenticada | server/routes/liveStudio.ts:1784 |
+| GET | `/api/live-studio/events` | autenticada | server/routes/liveStudio.ts:1629 |
+| POST | `/api/live-studio/exec` | autenticada | server/routes/liveStudio.ts:1993 |
+| POST | `/api/live-studio/folder/create` | autenticada | server/routes/liveStudio.ts:1827 |
+| GET | `/api/live-studio/incidents` | autenticada | server.ts:744 |
+| GET | `/api/live-studio/journal` | autenticada | server.ts:728 |
+| POST | `/api/live-studio/journal` | autenticada | server.ts:752 |
+| POST | `/api/live-studio/preview-token` | autenticada | server/routes/liveStudio.ts:2295 |
+| POST | `/api/live-studio/rename` | autenticada | server/routes/liveStudio.ts:1879 |
+| GET | `/api/live-studio/search` | autenticada | server/routes/liveStudio.ts:1765 |
+| GET | `/api/live-studio/state` | autenticada | server/routes/liveStudio.ts:1573 |
+| POST | `/api/live-studio/sync/flush` | autenticada | server/routes/liveStudio.ts:2633 |
+| POST | `/api/live-studio/sync/repair` | autenticada | server/routes/liveStudio.ts:2716 |
+| POST | `/api/live-studio/sync/resolve-conflict` | autenticada | server/routes/liveStudio.ts:2658 |
+| POST | `/api/live-studio/sync/runtime-error` | autenticada | server/routes/liveStudio.ts:2592 |
+| GET | `/api/live-studio/sync/state` | autenticada | server/routes/liveStudio.ts:2563 |
+| POST | `/api/live-studio/template/web` | autenticada | server/routes/liveStudio.ts:2091 |
+| POST | `/api/live-studio/validate` | autenticada | server/routes/liveStudio.ts:2485 |
+| POST | `/api/local-bridge/agent/poll` | token | server/localBridge.ts:584 |
+| POST | `/api/local-bridge/agent/respond` | token | server/localBridge.ts:596 |
+| POST | `/api/local-bridge/agent/stream` | token | server/localBridge.ts:607 |
+| GET | `/api/mcp/activity` | autenticada | server/routes/mcp.ts:176 |
+| GET | `/api/mcp/servers` | autenticada | server/routes/mcp.ts:29 |
+| POST | `/api/mcp/servers` | autenticada | server/routes/mcp.ts:36 |
+| DELETE | `/api/mcp/servers/:id` | autenticada | server/routes/mcp.ts:56 |
+| POST | `/api/mcp/servers/:id/connect` | autenticada | server/routes/mcp.ts:66 |
+| POST | `/api/mcp/servers/:id/disconnect` | autenticada | server/routes/mcp.ts:78 |
+| GET | `/api/mcp/servers/:id/resources` | autenticada | server/routes/mcp.ts:102 |
+| POST | `/api/mcp/servers/:id/resources/read` | autenticada | server/routes/mcp.ts:114 |
+| GET | `/api/mcp/servers/:id/tools` | autenticada | server/routes/mcp.ts:90 |
+| POST | `/api/mcp/servers/:id/tools/call` | autenticada | server/routes/mcp.ts:131 |
+| GET | `/api/media` | autenticada | server/routes/media.ts:23 |
+| DELETE | `/api/media/:id` | autenticada | server/routes/media.ts:176 |
+| GET | `/api/media/file/:id` | autenticada | server/routes/media.ts:28 |
+| POST | `/api/media/generate` | autenticada | server/routes/media.ts:45 |
+| POST | `/api/media/save-to-project` | autenticada | server/routes/media.ts:84 |
+| GET | `/api/memory` | autenticada | server/routes/studio.ts:280 |
+| POST | `/api/memory` | autenticada | server/routes/studio.ts:319 |
+| DELETE | `/api/memory/:id` | autenticada | server/routes/studio.ts:359 |
+| PATCH | `/api/memory/:id` | autenticada | server/routes/studio.ts:342 |
+| GET | `/api/memory/search` | autenticada | server/routes/studio.ts:296 |
+| GET | `/api/providers` | autenticada | server/routes/providers.ts:368 |
+| POST | `/api/providers` | autenticada | server/routes/providers.ts:506 |
+| DELETE | `/api/providers/:name` | autenticada | server/routes/providers.ts:715 |
+| POST | `/api/providers/:name/keys` | autenticada | server/routes/providers.ts:619 |
+| DELETE | `/api/providers/:name/keys/:keyId` | autenticada | server/routes/providers.ts:671 |
+| PATCH | `/api/providers/:name/keys/:keyId` | autenticada | server/routes/providers.ts:647 |
+| POST | `/api/providers/:name/keys/:keyId/test` | autenticada | server/routes/providers.ts:693 |
+| POST | `/api/providers/:name/reset-health` | autenticada | server/routes/providers.ts:385 |
+| GET | `/api/providers/catalog` | autenticada | server/routes/providers.ts:469 |
+| POST | `/api/providers/discover` | autenticada | server/routes/providers.ts:484 |
+| POST | `/api/providers/health-check` | autenticada | server/routes/providers.ts:403 |
+| DELETE | `/api/providers/local-bridge/session` | autenticada | server/localBridge.ts:558 |
+| POST | `/api/providers/local-bridge/session` | autenticada | server/localBridge.ts:542 |
+| GET | `/api/providers/local-bridge/status` | autenticada | server/localBridge.ts:537 |
+| POST | `/api/providers/models` | autenticada | server/routes/providers.ts:759 |
+| GET | `/api/providers/resilience` | autenticada | server/routes/providers.ts:380 |
+| PATCH | `/api/providers/resilience/budget` | autenticada | server/routes/providers.ts:452 |
+| POST | `/api/providers/rotate-key` | autenticada | server/routes/providers.ts:589 |
+| POST | `/api/providers/sync` | autenticada | server/routes/providers.ts:546 |
+| POST | `/api/providers/test` | autenticada | server/routes/providers.ts:728 |
+| GET | `/api/repos` | autenticada | server/routes/repos.ts:30 |
+| DELETE | `/api/repos/:id` | autenticada | server/routes/repos.ts:318 |
+| POST | `/api/repos/activate` | autenticada | server/routes/repos.ts:279 |
+| POST | `/api/repos/diagnose` | autenticada | server/routes/repos.ts:296 |
+| POST | `/api/repos/evaluate` | autenticada | server/routes/repos.ts:211 |
+| POST | `/api/repos/file` | autenticada | server/routes/repos.ts:170 |
+| POST | `/api/repos/import` | autenticada | server/routes/repos.ts:238 |
+| POST | `/api/repos/inspect` | autenticada | server/routes/repos.ts:110 |
+| POST | `/api/repos/search` | autenticada | server/routes/repos.ts:63 |
+| POST | `/api/research/cache/clear` | autenticada | server/routes/research.ts:316 |
+| POST | `/api/research/deep` | autenticada | server/routes/research.ts:141 |
+| GET | `/api/research/engines` | autenticada | server/routes/research.ts:49 |
+| POST | `/api/research/fetch` | autenticada | server/routes/research.ts:126 |
+| GET | `/api/research/projects/:projectId/research` | autenticada | server/routes/research.ts:212 |
+| POST | `/api/research/projects/:projectId/research` | autenticada | server/routes/research.ts:224 |
+| DELETE | `/api/research/projects/:projectId/research/:researchId` | autenticada | server/routes/research.ts:297 |
+| POST | `/api/research/search` | autenticada | server/routes/research.ts:56 |
+| GET | `/api/settings` | autenticada | server/routes/studio.ts:61 |
+| PATCH | `/api/settings` | autenticada | server/routes/studio.ts:66 |
+| GET | `/api/status` | autenticada | server.ts:599 |
+| GET | `/api/studio/community-quota` | autenticada | server/routes/studio.ts:583 |
+| POST | `/api/studio/favorites` | autenticada | server/routes/studio.ts:541 |
+| GET | `/api/studio/operational-stats` | autenticada | server/routes/studio.ts:535 |
+| GET | `/api/studio/scorecards` | autenticada | server/routes/studio.ts:552 |
+| GET | `/api/studio/usage` | autenticada | server/routes/studio.ts:528 |
+| GET | `/api/tasks` | autenticada | server/routes/studio.ts:370 |
+| POST | `/api/tasks/:id/cancel` | autenticada | server/routes/studio.ts:375 |
+| POST | `/api/tasks/:id/pause` | autenticada | server/routes/studio.ts:408 |
+| POST | `/api/tasks/:id/reassign` | autenticada | server/routes/studio.ts:494 |
+| POST | `/api/tasks/:id/resume` | autenticada | server/routes/studio.ts:434 |
+| POST | `/api/tasks/:id/retry` | autenticada | server/routes/studio.ts:461 |
+| GET | `/api/vault/audit` | autenticada | server/routes/providers.ts:67 |
+| POST | `/api/vault/seal` | autenticada | server/routes/providers.ts:81 |
+| GET | `/api/vault/status` | autenticada | server/routes/providers.ts:44 |
+| POST | `/api/vault/zk/cancel` | autenticada | server/routes/zkVault.ts:221 |
+| POST | `/api/vault/zk/change-passphrase` | autenticada | server/routes/zkVault.ts:313 |
+| POST | `/api/vault/zk/confirm` | autenticada | server/routes/zkVault.ts:181 |
+| POST | `/api/vault/zk/create` | autenticada | server/routes/zkVault.ts:140 |
+| POST | `/api/vault/zk/lock` | autenticada | server/routes/zkVault.ts:351 |
+| POST | `/api/vault/zk/migrate` | autenticada | server/routes/zkVault.ts:409 |
+| POST | `/api/vault/zk/recover` | autenticada | server/routes/zkVault.ts:271 |
+| POST | `/api/vault/zk/rotate` | autenticada | server/routes/zkVault.ts:368 |
+| GET | `/api/vault/zk/status` | autenticada | server/routes/zkVault.ts:126 |
+| POST | `/api/vault/zk/unlock` | autenticada | server/routes/zkVault.ts:233 |
+| GET | `/api/workspace` | autenticada | server/routes/workspace.ts:397 |
+| GET | `/api/workspace/events` | autenticada | server/routes/workspace.ts:1657 |
+| GET | `/api/workspace/file` | autenticada | server/routes/workspace.ts:439 |
+| POST | `/api/workspace/file/create` | autenticada | server/routes/workspace.ts:1859 |
+| POST | `/api/workspace/file/save` | autenticada | server/routes/workspace.ts:1939 |
+| POST | `/api/workspace/file/upload` | autenticada | server/routes/workspace.ts:2054 |
+| GET | `/api/workspace/files` | autenticada | server/routes/workspace.ts:420 |
+| POST | `/api/workspace/persistence/flush` | autenticada | server/routes/workspace.ts:2296 |
+| GET | `/api/workspace/persistence/gateway/config` | autenticada | server/routes/workspace.ts:2244 |
+| POST | `/api/workspace/persistence/gateway/diagnostic` | autenticada | server/routes/workspace.ts:2265 |
+| POST | `/api/workspace/persistence/gateway/e2e-test` | autenticada | server/routes/workspace.ts:2742 |
+| POST | `/api/workspace/persistence/isolation-self-check` | autenticada | server/routes/workspace.ts:2604 |
+| POST | `/api/workspace/persistence/locate-projects` | autenticada | server/routes/workspace.ts:2356 |
+| GET | `/api/workspace/persistence/remote-projects` | autenticada | server/routes/workspace.ts:2510 |
+| GET | `/api/workspace/persistence/remote-projects/:projectId/versions` | autenticada | server/routes/workspace.ts:2539 |
+| POST | `/api/workspace/persistence/remote-projects/:projectId/versions/:versionId/dry-run-verify` | autenticada | server/routes/workspace.ts:2566 |
+| GET | `/api/workspace/persistence/status` | autenticada | server/routes/workspace.ts:2234 |
+| POST | `/api/workspace/persistence/sync-existing` | autenticada | server/routes/workspace.ts:2328 |
+| GET | `/api/workspace/projects` | autenticada | server/routes/workspace.ts:473 |
+| DELETE | `/api/workspace/projects/:projectId` | autenticada | server/routes/workspace.ts:953 |
+| PATCH | `/api/workspace/projects/:projectId` | autenticada | server/routes/workspace.ts:683 |
+| GET | `/api/workspace/projects/:projectId/activity` | autenticada | server/routes/workspace.ts:1604 |
+| POST | `/api/workspace/projects/:projectId/archive` | autenticada | server/routes/workspace.ts:739 |
+| POST | `/api/workspace/projects/:projectId/backup` | autenticada | server/routes/workspace.ts:2782 |
+| POST | `/api/workspace/projects/:projectId/duplicate` | autenticada | server/routes/workspace.ts:709 |
+| GET | `/api/workspace/projects/:projectId/export` | autenticada | server/routes/workspace.ts:1010 |
+| GET | `/api/workspace/projects/:projectId/persistence` | autenticada | server/routes/workspace.ts:2772 |
+| POST | `/api/workspace/projects/:projectId/recover-from-zip` | autenticada | server/routes/workspace.ts:1429 |
+| POST | `/api/workspace/projects/:projectId/restore` | autenticada | server/routes/workspace.ts:845 |
+| POST | `/api/workspace/projects/:projectId/rollback` | autenticada | server/routes/workspace.ts:1577 |
+| GET | `/api/workspace/projects/:projectId/tech-inventory` | autenticada | server/routes/workspace.ts:1615 |
+| POST | `/api/workspace/projects/:projectId/trash` | autenticada | server/routes/workspace.ts:821 |
+| GET | `/api/workspace/projects/:projectId/trash-files` | autenticada | server/routes/workspace.ts:869 |
+| POST | `/api/workspace/projects/:projectId/trash-files/restore` | autenticada | server/routes/workspace.ts:904 |
+| POST | `/api/workspace/projects/:projectId/unarchive` | autenticada | server/routes/workspace.ts:763 |
+| POST | `/api/workspace/projects/:projectId/verify` | autenticada | server/routes/workspace.ts:2799 |
+| GET | `/api/workspace/projects/:projectId/versions` | autenticada | server/routes/workspace.ts:1518 |
+| POST | `/api/workspace/projects/:projectId/versions` | autenticada | server/routes/workspace.ts:1531 |
+| GET | `/api/workspace/projects/:projectId/versions/:versionId/export` | autenticada | server/routes/workspace.ts:2835 |
+| GET | `/api/workspace/projects/:projectId/versions/:versionId/file` | autenticada | server/routes/workspace.ts:2810 |
+| GET | `/api/workspace/projects/:projectId/versions/diff` | autenticada | server/routes/workspace.ts:1556 |
+| POST | `/api/workspace/projects/active` | autenticada | server/routes/workspace.ts:622 |
+| POST | `/api/workspace/projects/authorize` | autenticada | server/routes/workspace.ts:1781 |
+| POST | `/api/workspace/projects/create` | autenticada | server/routes/workspace.ts:506 |
+| POST | `/api/workspace/projects/delete-permanent-bulk` | autenticada | server/routes/workspace.ts:787 |
+| POST | `/api/workspace/projects/import-zip` | autenticada | server/routes/workspace.ts:1365 |
+| DELETE | `/api/workspace/projects/import-zip/:uploadId` | autenticada | server/routes/workspace.ts:1336 |
+| POST | `/api/workspace/projects/import-zip/:uploadId/chunk` | autenticada | server/routes/workspace.ts:1107 |
+| POST | `/api/workspace/projects/import-zip/:uploadId/complete` | autenticada | server/routes/workspace.ts:1205 |
+| GET | `/api/workspace/projects/import-zip/:uploadId/status` | autenticada | server/routes/workspace.ts:1186 |
+| POST | `/api/workspace/projects/import-zip/init` | autenticada | server/routes/workspace.ts:1029 |
+| GET | `/api/workspace/projects/import-zip/limits` | autenticada | server/routes/workspace.ts:1025 |
+| POST | `/api/workspace/projects/recover` | autenticada | server/routes/workspace.ts:564 |
+| POST | `/api/workspace/projects/recovery-sources` | autenticada | server/routes/workspace.ts:537 |
+| POST | `/api/workspace/projects/remove` | autenticada | server/routes/workspace.ts:1838 |
+| POST | `/api/workspace/projects/restore-bulk` | autenticada | server/routes/workspace.ts:597 |
+| POST | `/api/workspace/projects/tech-inventories` | autenticada | server/routes/workspace.ts:1630 |
+| GET | `/index.html` | pública | server.ts:963 |
+
+## Cómo se clasifica
+
+- **autenticada**: registrada después de `app.use('/api', requireApiSession)` en `server.ts` (sesión firmada + CSRF en mutantes con cookie + rechazo de `ownerUid`/cabeceras falsificadas). El aislamiento por usuario dentro de cada handler lo cubre la matriz de pruebas de aislamiento.
+- **admin**: además exige `requireAdminAccess` en la declaración. Hoy ninguna ruta montada lo usa; el middleware existe y está probado, y el rol admin se emite solo con credencial configurada.
+- **token**: autenticación propia anterior al middleware global (puente local LM Studio con Bearer de sesión revocable).
+- **pública**: anterior al middleware global y listada arriba con su razón. El script hace fallar `--check` si aparece una pública nueva sin documentar.
+
+## Limitaciones
+
+- Análisis estático de literales: rutas construidas dinámicamente no aparecerían. Hoy toda declaración usa literal (verificado por el script contra el conteo de declaraciones).
+- No sustituye las pruebas de aislamiento: clasifica la puerta de entrada, no la lógica de propiedad de cada handler.

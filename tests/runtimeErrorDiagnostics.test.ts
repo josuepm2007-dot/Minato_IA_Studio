@@ -634,7 +634,7 @@ describe('MINATO Runtime & React Router Diagnostic Engine', () => {
     expect(afterValidation.duplicateRouters).toBe(false);
     expect(afterValidation.hooksOutsideRouter.length).toBe(0);
     expect(afterValidation.runtimeBrowserExecuted).toBe(false);
-  }, 25_000);
+  }, 60_000);
 
   it('detecta errores de export nombrado (formato Firefox/ESM) y advierte proactivamente sobre imports nombrados en paquetes CJS/UMD', () => {
     const diag = diagnoseRuntimeError(

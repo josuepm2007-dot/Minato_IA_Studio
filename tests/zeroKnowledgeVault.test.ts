@@ -63,7 +63,13 @@ async function postJson(
   app: express.Express,
   route: string,
   body: unknown
-): Promise<{ status: number; body: Record<string, any> }> {
+): Promise<{
+  status: number;
+  body: {
+    summary: { pendingRecoveryCount: number; alreadyMigratedCount: number };
+    results: Array<{ primary: { status: string; newCiphertext?: unknown } }>;
+  };
+}> {
   const server = await new Promise<ReturnType<express.Express['listen']>>((resolve) => {
     const s = app.listen(0, '127.0.0.1', () => resolve(s));
   });
@@ -74,7 +80,10 @@ async function postJson(
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(body),
     });
-    const json = (await res.json()) as Record<string, any>;
+    const json = (await res.json()) as {
+      summary: { pendingRecoveryCount: number; alreadyMigratedCount: number };
+      results: Array<{ primary: { status: string; newCiphertext?: unknown } }>;
+    };
     return { status: res.status, body: json };
   } finally {
     await new Promise<void>((resolve) => server.close(() => resolve()));

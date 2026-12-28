@@ -28,12 +28,12 @@ afterAll(() => {
   }
 });
 
-describe('MINATO 5.1.0 — Consistencia oficial de versión', () => {
-  it('mantiene una fuente única de verdad en 5.1.0 sincronizada con package.json, metadata.json e index.html', () => {
+describe('MINATO 5.2.0 — Consistencia oficial de versión', () => {
+  it('mantiene una fuente única de verdad en 5.2.0 sincronizada con package.json, metadata.json e index.html', () => {
     expect(MINATO_BRAND_NAME).toBe('MINATO Beta');
-    expect(MINATO_VERSION).toBe('5.1.0');
-    expect(MINATO_VERSION_TAG).toBe('v5.1.0');
-    expect(MINATO_RELEASE_LABEL).toBe('MINATO Beta · v5.1.0');
+    expect(MINATO_VERSION).toBe('5.2.0');
+    expect(MINATO_VERSION_TAG).toBe('v5.2.0');
+    expect(MINATO_RELEASE_LABEL).toBe('MINATO Beta · v5.2.0');
 
     const pkg = JSON.parse(
       fs.readFileSync(path.resolve(process.cwd(), 'package.json'), 'utf-8')
@@ -51,13 +51,13 @@ describe('MINATO 5.1.0 — Consistencia oficial de versión', () => {
   });
 
   it('sincroniza backend, extensiones integradas y frontend sin referencias activas a 3.1.1', () => {
-    expect(CURRENT_STUDIO_VERSION).toBe('5.1.0');
+    expect(CURRENT_STUDIO_VERSION).toBe('5.2.0');
     const registry = new ExtensionRegistry(
       new VersionedPersistenceManager(makeTempDir('minato-ver-'))
     );
     const exts = registry.list();
     expect(exts.length).toBeGreaterThan(0);
-    expect(exts.every((ext) => ext.manifest.version === '5.1.0')).toBe(true);
+    expect(exts.every((ext) => ext.manifest.version === '5.2.0')).toBe(true);
     expect(exts.every((ext) => ext.compatible)).toBe(true);
 
     const activeSourceFiles = [
