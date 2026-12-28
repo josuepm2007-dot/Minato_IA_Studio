@@ -837,6 +837,23 @@ protegido. Pruebas en `tests/fase14Scaffold.test.ts`. Sin rutas nuevas
 (inventario sigue en 384). Siguiente módulo en orden de menú: Agentes IA
 (5 de 17).
 
+## Fase 14.8 · Base de datos que arranca, errores que no tumban y completado verificado (local, sin publicar, 2026-12-28)
+
+Correctiva tras MINATO ACADEMY: Prisma postgresql sin DATABASE_URL
+tumbó el backend aislado, /api/profile y /api/evaluations no existían
+(404 HTML) y una corrida de arreglo completó con un edit trivial
+mientras la síntesis inventaba SQLite/.env/profile. Ahora el scaffold
+con base de datos sin servidor nombrado genera SQLite local con .env
+listo (PostgreSQL/MySQL solo explícitos, con aviso de lo que falta),
+el backend del scaffold trae asyncHandler + 404 JSON /api + errores
+500 JSON sin tumbar el proceso, la preview muestra la causa real
+(missing_env / route_not_found) en vez de «socket hang up», lo pedido
+comprobable (ruta, provider Prisma, archivo) se verifica en disco
+antes de «completado» con reintento único `requested_check_retry`, y
+la síntesis no afirma archivos no escritos. Pruebas en
+`tests/fase14DbVerificado.test.ts`. Sin rutas nuevas de MINATO
+(inventario 384).
+
 ## Fase 14.7 · UNLIMITED manda de verdad (local, sin publicar, 2026-12-28)
 
 Correctiva tras la captura de Josué: UNLIMITED seleccionado con aviso

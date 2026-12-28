@@ -1166,7 +1166,19 @@ async function probeGetEndpoint(
       (Boolean(opts.acceptNotFound) && res.status === 404);
     const ok = statusOk && jsonValid !== false;
     if (!statusOk && !error) {
-      error = `HTTP ${res.status} inesperado en GET ${safePath}`;
+      // Fase 14.8: la causa viaja en el cuerpo (error JSON o 404 HTML
+      // «Cannot GET»); el bloqueo nombra esa causa, no solo el código.
+      let bodyCause = '';
+      try {
+        const parsed = JSON.parse(bodyText) as { error?: unknown };
+        if (typeof parsed?.error === 'string') bodyCause = parsed.error;
+      } catch {
+        const cannot = /Cannot GET (\/[^\s<"]*)/.exec(bodyText);
+        if (cannot) bodyCause = `el backend no tiene registrada la ruta GET ${cannot[1]}`;
+      }
+      error =
+        `HTTP ${res.status} inesperado en GET ${safePath}` +
+        (bodyCause ? `: ${sanitizeOutput(bodyCause, 240)}` : '');
     }
     return {
       method: 'GET',

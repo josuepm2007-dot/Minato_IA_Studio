@@ -26,6 +26,8 @@ export interface BackendErrorCause {
     | 'port_in_use'
     | 'missing_tsx'
     | 'syntax'
+    | 'missing_env'
+    | 'route_not_found'
     | 'generic';
 }
 
@@ -93,6 +95,32 @@ export function formatBackendStartError(
       `${cause}${location ? ` (${location})` : ''}. ` +
       `Acción sugerida: ${suggestedAction}`,
   });
+
+  // Fase 14.8: falta DATABASE_URL (Prisma contra un servidor que no
+  // existe): causa y acción exactas, no «socket hang up» genérico.
+  const missingEnv =
+    /Environment variable not found:\s*([A-Z][A-Z0-9_]*)/.exec(text) ||
+    /\b(DATABASE_URL)\b[^\n]*(?:not found|no existe|missing|undefined)/i.exec(text);
+  if (missingEnv) {
+    const name = missingEnv[1];
+    return finish(
+      'missing_env',
+      `falta la variable de entorno ${name} que la base de datos necesita`,
+      name === 'DATABASE_URL'
+        ? 'crea el .env del proyecto con DATABASE_URL (para SQLite local: DATABASE_URL="file:./dev.db" y provider = "sqlite" en prisma/schema.prisma) o configura el servidor de base de datos pedido, y recarga la vista previa'
+        : `define ${name} en el .env del proyecto y recarga la vista previa`
+    );
+  }
+
+  // Fase 14.8: ruta /api que el backend no registra (404 HTML de Express).
+  const cannotRoute = /Cannot (GET|POST|PUT|PATCH|DELETE) (\/[^\s<"]*)/.exec(text);
+  if (cannotRoute) {
+    return finish(
+      'route_not_found',
+      `el backend no tiene registrada la ruta ${cannotRoute[1]} ${cannotRoute[2]}`,
+      'crea esa ruta en el backend (router + app.use) o corrige la llamada del frontend; no es un problema de dependencias'
+    );
+  }
 
   // __dirname / require / exports en ESM: no es falta de dependencias.
   const esmMatch =

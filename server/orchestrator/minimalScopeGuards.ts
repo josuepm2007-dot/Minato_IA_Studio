@@ -717,6 +717,210 @@ export function decidePlaceholderRetry(input: {
   };
 }
 
+
+// ---------------------------------------------------------------------------
+// Fase 14.8 · Completado verificado contra lo pedido
+//
+// Prueba real 2026-12-28 (MINATO ACADEMY): una corrida «solo backend» con
+// tres pedidos (SQLite + .env, ruta GET /api/profile, errores JSON)
+// escribió un único edit trivial (renombrar _req a req), quedó
+// «Completado» y la síntesis afirmó todo lo demás inventado. Escribir
+// cualquier archivo no basta cuando la tarea pide algo comprobable:
+// una ruta, un provider de Prisma o un archivo concreto se verifican
+// en disco antes de marcar completado; si falta, reintento único con
+// el motivo exacto y, si persiste, bloqueo por evidencia.
+// ---------------------------------------------------------------------------
+
+export type RequestedCheck =
+  | { kind: 'endpoint'; method: string; path: string; label: string }
+  | { kind: 'prisma_provider'; provider: string; label: string }
+  | { kind: 'file_exists'; path: string; label: string };
+
+export interface RequestedCheckFailure {
+  check: RequestedCheck;
+  reason: string;
+}
+
+function normalizeDbProvider(raw: string): string {
+  const v = raw.toLowerCase();
+  return v === 'postgres' ? 'postgresql' : v;
+}
+
+/** Extrae pedidos comprobables en disco de una instrucción. */
+export function extractRequestedChecks(instruction: string): RequestedCheck[] {
+  const text = String(instruction || '');
+  const checks: RequestedCheck[] = [];
+  const seen = new Set<string>();
+  const add = (check: RequestedCheck) => {
+    const key = `${check.kind}:${check.label}`;
+    if (seen.has(key)) return;
+    seen.add(key);
+    checks.push(check);
+  };
+
+  for (const m of text.matchAll(
+    /\b(GET|POST|PUT|PATCH|DELETE)\s+(\/api\/[\w\-/:]+)/gi
+  )) {
+    const method = m[1].toUpperCase();
+    const routePath = m[2].replace(/[.,;]+$/, '');
+    add({ kind: 'endpoint', method, path: routePath, label: `${method} ${routePath}` });
+  }
+  for (const m of text.matchAll(
+    /(?:crea|implementa|a[nñ]ade|agrega|registra|create|add)[^.;\n]{0,60}?(\/api\/[\w\-/:]+)/gi
+  )) {
+    const routePath = m[1].replace(/[.,;]+$/, '');
+    if (!checks.some((c) => c.kind === 'endpoint' && c.path === routePath)) {
+      add({ kind: 'endpoint', method: 'GET', path: routePath, label: `GET ${routePath}` });
+    }
+  }
+
+  const providerMatch =
+    /(?:cambia|configura|usa|utiliza|migra|pasa)[^.;\n]{0,80}?\b(sqlite|postgresql|postgres|mysql)\b/i.exec(
+      text
+    ) ||
+    /prisma[^.;\n]{0,40}?\b(sqlite|postgresql|postgres|mysql)\b/i.exec(text);
+  if (providerMatch) {
+    const provider = normalizeDbProvider(providerMatch[1]);
+    add({
+      kind: 'prisma_provider',
+      provider,
+      label: `Prisma con provider ${provider}`,
+    });
+  }
+
+  for (const m of text.matchAll(
+    /(?:crea|genera|a[nñ]ade|agrega|create)[^.;\n]{0,50}?(\.env(?:\.example)?|[\w][\w./-]*\.(?:tsx?|jsx?|json|prisma|md|sql))\b/gi
+  )) {
+    const filePath = m[1].replace(/^\.\//, '');
+    add({ kind: 'file_exists', path: filePath, label: `archivo ${filePath}` });
+  }
+  return checks;
+}
+
+function endpointRegistered(
+  method: string,
+  routePath: string,
+  files: Record<string, string>
+): boolean {
+  const lastSegment = routePath.split('/').filter(Boolean).pop() || '';
+  const verb = method.toLowerCase();
+  for (const [filePath, content] of Object.entries(files)) {
+    const text = String(content || '');
+    // Registro directo: app.get('/api/profile', …) o app.use('/api/profile', router)
+    if (
+      new RegExp(
+        `\\.(?:${verb}|use|all)\\s*\\(\\s*['"\`]${routePath.replace(/[/]/g, '\\/')}['"\`/:]`
+      ).test(text)
+    ) {
+      return true;
+    }
+    // Router montado: archivo profile.* con router.get('/') o get('/profile')
+    if (
+      lastSegment &&
+      new RegExp(`(^|/)${lastSegment}\\.[tj]sx?$`, 'i').test(filePath) &&
+      new RegExp(`\\.${verb}\\s*\\(\\s*['"\`]/(?:${lastSegment})?['"\`]`).test(text)
+    ) {
+      return true;
+    }
+  }
+  return false;
+}
+
+/**
+ * Verifica en disco (contenidos aportados por el llamador) que lo pedido
+ * existe. Devuelve los fallos con motivo exacto; vacío = todo verificado.
+ */
+export function verifyRequestedChecks(
+  checks: RequestedCheck[],
+  files: Record<string, string>
+): RequestedCheckFailure[] {
+  const normalized: Record<string, string> = {};
+  for (const [k, v] of Object.entries(files)) {
+    normalized[k.replace(/\\/g, '/').replace(/^\.\//, '')] = v;
+  }
+  const failures: RequestedCheckFailure[] = [];
+  for (const check of checks) {
+    if (check.kind === 'endpoint') {
+      if (!endpointRegistered(check.method, check.path, normalized)) {
+        failures.push({
+          check,
+          reason: `la ruta ${check.label} pedida no está registrada en el backend (ningún app/router la monta)`,
+        });
+      }
+    } else if (check.kind === 'prisma_provider') {
+      const schemaEntry = Object.entries(normalized).find(([k]) =>
+        /(^|\/)schema\.prisma$/.test(k)
+      );
+      const provider = schemaEntry
+        ? /provider\s*=\s*"(\w+)"/.exec(schemaEntry[1])?.[1]
+        : undefined;
+      if (provider !== check.provider) {
+        failures.push({
+          check,
+          reason: schemaEntry
+            ? `prisma/schema.prisma sigue con provider "${provider || '?'}" y se pidió ${check.provider}`
+            : `no existe prisma/schema.prisma con provider ${check.provider} como se pidió`,
+        });
+      }
+    } else if (check.kind === 'file_exists') {
+      if (!(check.path in normalized)) {
+        failures.push({
+          check,
+          reason: `el archivo ${check.path} pedido no existe en el proyecto`,
+        });
+      }
+    }
+  }
+  return failures;
+}
+
+export interface RequestedCheckRetryDecision {
+  shouldRetry: boolean;
+  candidate?: { providerName: string; modelId: string };
+  reason?: string;
+}
+
+/** Reintento único cuando lo pedido no se verificó en disco. */
+export function decideRequestedCheckRetry(input: {
+  failures: RequestedCheckFailure[];
+  alreadyRetried: boolean;
+  currentProvider?: string;
+  currentModel?: string;
+  fallbackCandidates?: Array<{ providerName: string; modelId: string }>;
+  cancelled?: boolean;
+}): RequestedCheckRetryDecision {
+  if (input.cancelled) return { shouldRetry: false, reason: 'corrida cancelada' };
+  if (input.failures.length === 0) {
+    return { shouldRetry: false, reason: 'todo lo pedido está verificado' };
+  }
+  if (input.alreadyRetried) {
+    return {
+      shouldRetry: false,
+      reason: 'ya se reintentó una vez; lo pedido sigue sin verificarse',
+    };
+  }
+  const candidate =
+    (input.fallbackCandidates || []).find(
+      (c) =>
+        c.providerName !== input.currentProvider || c.modelId !== input.currentModel
+    ) ||
+    (input.currentProvider && input.currentModel
+      ? { providerName: input.currentProvider, modelId: input.currentModel }
+      : undefined);
+  if (!candidate) {
+    return { shouldRetry: false, reason: 'sin modelo candidato para reintentar' };
+  }
+  return {
+    shouldRetry: true,
+    candidate,
+    reason:
+      `lo pedido no se verificó en disco (${input.failures
+        .map((f) => f.reason)
+        .join('; ')}): reintento único con ` +
+      `${candidate.providerName}/${candidate.modelId}.`,
+  };
+}
+
 // ---------------------------------------------------------------------------
 // Síntesis sin inventos
 // ---------------------------------------------------------------------------
@@ -731,18 +935,26 @@ const EXAMPLE_TOKEN_RX =
 
 function looksLikeFilePath(text: string): string | undefined {
   const match =
-    /([\w@][\w@./-]*\.(?:tsx?|jsx?|mjs|cjs|css|scss|html?|json|md|py|rs|go|sql|ya?ml|toml))\b/.exec(
+    /([\w@][\w@./-]*\.(?:tsx?|jsx?|mjs|cjs|css|scss|html?|json|md|py|rs|go|sql|ya?ml|toml)|\.env(?:\.example)?)\b/.exec(
       text
     );
   return match?.[1]?.replace(/^\.\//, '');
 }
+
+const FILE_CLAIM_RX =
+  /(se\s+(?:cre[oó]|gener[oó]|modific[oó]|actualiz[oó]|configur[oó]|a[nñ]adi[oó]|implement[oó]|registr[oó]|agreg[oó])|(?:archivo|ruta|endpoint)s?\s+(?:cread|modificad|generad)|cread[oa]s?\s+en|modificad[oa]s?\s+en|created|modified)/i;
 
 /**
  * Quita de la síntesis LLM lo que no puede afirmar:
  *  - bloques de código presentados como contenido de un archivo que NO se
  *    escribió en la corrida (encabezado con ruta no escrita + bloque);
  *  - líneas con credenciales/tokens de ejemplo;
- *  - afirmaciones «listo para producción» cuando la entrega está bloqueada.
+ *  - afirmaciones «listo para producción» cuando la entrega está bloqueada;
+ *  - Fase 14.8: afirmaciones de archivo creado/modificado que no consta
+ *    en los hechos verificados, y viñetas de rutas no escritas bajo un
+ *    encabezado de «archivos creados/modificados» (MINATO ACADEMY:
+ *    la síntesis afirmó .env, schema SQLite y profileController que
+ *    nunca se escribieron).
  * Lo retirado se resume en `removed` para registrarlo, nunca en silencio.
  */
 export function sanitizeSynthesis(input: {
@@ -758,6 +970,7 @@ export function sanitizeSynthesis(input: {
   const removed: string[] = [];
   const lines = String(input.text || '').split('\n');
   const out: string[] = [];
+  let inWrittenFilesList = false;
   let i = 0;
   while (i < lines.length) {
     const line = lines[i];
@@ -803,6 +1016,34 @@ export function sanitizeSynthesis(input: {
       removed.push('línea con credencial/token de ejemplo');
       i++;
       continue;
+    }
+    // Fase 14.8: lista de «archivos creados/modificados» — cada viñeta
+    // que sea solo una ruta debe constar en los hechos verificados.
+    if (/archivos?[^\n]{0,40}(cread|modificad|generad)/i.test(line)) {
+      inWrittenFilesList = true;
+    } else if (/^#{1,6}\s/.test(line.trim())) {
+      inWrittenFilesList = false;
+    }
+    const bulletPath =
+      /^\s*(?:[-*•]|\d+[.)])\s*`?([\w@./-]+\.(?:tsx?|jsx?|json|prisma|md|sql|css|html?)|\.env(?:\.example)?)`?\s*$/.exec(
+        line
+      )?.[1]?.replace(/^\.\//, '');
+    if (inWrittenFilesList && bulletPath && !written.has(bulletPath)) {
+      removed.push(
+        `archivo afirmado como creado/modificado sin constar en la corrida: "${bulletPath}"`
+      );
+      i++;
+      continue;
+    }
+    if (FILE_CLAIM_RX.test(line)) {
+      const claimed = looksLikeFilePath(line);
+      if (claimed && !written.has(claimed)) {
+        removed.push(
+          `afirmación de archivo creado/modificado sin constar en la corrida: "${claimed}"`
+        );
+        i++;
+        continue;
+      }
     }
     if (
       input.deliveryBlocked &&

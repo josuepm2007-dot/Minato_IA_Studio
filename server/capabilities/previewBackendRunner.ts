@@ -241,6 +241,24 @@ class PreviewBackendRunner {
     return inst.port;
   }
 
+  /**
+   * Fase 14.8: causa útil de la última caída del backend aislado, para
+   * que la preview no responda solo «socket hang up». Usa el error ya
+   * formateado o formatea los logs stderr con el formateador de 14.4.
+   */
+  getLastErrorCause(ownerUid: string, projectPath: string): string | null {
+    const key = makeInstanceKey(ownerUid, projectPath);
+    const inst = this.instances.get(key);
+    if (!inst) return null;
+    if (inst.error) return inst.error;
+    const errText = inst.logs
+      .filter((l) => l.stream === 'stderr')
+      .map((l) => l.text)
+      .join('\n');
+    if (!errText.trim()) return null;
+    return formatBackendStartError(errText, { projectRoot: inst.projectPath }).message;
+  }
+
   getLogs(ownerUid: string, projectPath: string, limit = 80): BackendLogEntry[] {
     const key = makeInstanceKey(ownerUid, projectPath);
     const inst = this.instances.get(key);

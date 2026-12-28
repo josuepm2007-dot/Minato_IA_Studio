@@ -53,9 +53,12 @@ import {
 import {
   decidePatchFormatRetry,
   decidePlaceholderRetry,
+  decideRequestedCheckRetry,
   decideRewriteConversionRetry,
+  extractRequestedChecks,
   isPlaceholderFileContent,
   sanitizeSynthesis,
+  verifyRequestedChecks,
 } from './minimalScopeGuards.ts';
 import {
   decideMetadataOnlyRetry,
@@ -647,6 +650,50 @@ export abstract class GlobalOrchestratorRunStreamLayer extends GlobalOrchestrato
     // los agentes construyen módulos encima. Nunca sobrescribe.
     let scaffoldCreatedFiles: string[] = [];
     let scaffoldSummary = '';
+    // Fase 14.8: contenidos en disco para verificar lo pedido (ruta,
+    // provider Prisma, .env). Solo lectura, acotado.
+    const collectProjectFilesForChecks = (): Record<string, string> => {
+      const out: Record<string, string> = {};
+      if (!projectPath || !fs.existsSync(projectPath)) return out;
+      const candidates = new Set<string>([
+        ...workspaceFilesList,
+        'prisma/schema.prisma',
+        '.env',
+        'backend/src/index.ts',
+        'backend/src/index.js',
+      ]);
+      const walk = (dir: string, depth: number) => {
+        if (depth > 4 || Object.keys(out).length > 400) return;
+        let entries: fs.Dirent[] = [];
+        try {
+          entries = fs.readdirSync(dir, { withFileTypes: true });
+        } catch {
+          return;
+        }
+        for (const e of entries) {
+          if (e.name === 'node_modules' || e.name.startsWith('.git')) continue;
+          const abs = path.join(dir, e.name);
+          if (e.isDirectory()) walk(abs, depth + 1);
+          else if (/\.(?:[tj]sx?|prisma)$/.test(e.name) || e.name === '.env') {
+            candidates.add(path.relative(projectPath, abs).replace(/\\/g, '/'));
+          }
+        }
+      };
+      walk(path.join(projectPath, 'backend'), 0);
+      walk(path.join(projectPath, 'prisma'), 0);
+      for (const rel of candidates) {
+        if (!/\.(?:[tj]sx?|prisma|json)$/.test(rel) && rel !== '.env') continue;
+        try {
+          const abs = path.join(projectPath, rel);
+          if (fs.statSync(abs).size > 262_144) continue;
+          out[rel.replace(/\\/g, '/')] = fs.readFileSync(abs, 'utf-8');
+        } catch {
+          /* no existe: la verificación lo reportará si fue pedido */
+        }
+      }
+      return out;
+    };
+    const requestedChecks = extractRequestedChecks(input.instruction);
     const scaffoldWarranted =
       runModeResolution.requested === 'create' ||
       runModeResolution.scope.complexity === 'complex' ||
@@ -3799,6 +3846,179 @@ REGLA DE HONESTIDAD: NUNCA afirmes que "los archivos fueron creados" o "guardado
               }
             }
 
+
+            // Fase 14.8: lo pedido comprobable (ruta, provider Prisma,
+            // archivo) se verifica en disco. Un edit trivial sin relación
+            // no completa la tarea: reintento único con el motivo exacto
+            // y, si persiste, la guarda de evidencia bloquea abajo.
+            const isBackendishAgent =
+              /backend|database|fullstack|api/i.test(
+                `${agent.role || ''} ${agent.specializedRole || ''} ${agent.id}`
+              ) ||
+              (memberPlan?.authorizedPaths || []).some((fp) =>
+                /^(backend|prisma)\//.test(fp)
+              );
+            const requestedFailures =
+              canAgentWrite && isBackendishAgent && requestedChecks.length > 0
+                ? verifyRequestedChecks(
+                    requestedChecks,
+                    collectProjectFilesForChecks()
+                  )
+                : [];
+            const requestedDecision = decideRequestedCheckRetry({
+              failures: requestedFailures,
+              alreadyRetried: (execObj.toolLogs || []).some(
+                (l) => l.tool === 'requested_check_retry'
+              ),
+              currentProvider: execObj.providerName || assignedProvider,
+              currentModel: execObj.modelId || assignedModel,
+              fallbackCandidates: assignment?.fallbackCandidates,
+              cancelled: Boolean(
+                ctrl.userCancelledRun || masterAbort.signal.aborted || !allowWorkspaceWrite
+              ),
+            });
+            if (requestedDecision.shouldRetry && requestedDecision.candidate) {
+              const loopGuardReq = this.getAutonomousControls().budgetManager?.checkExecutionGuard({
+                identity: {
+                  ownerUid,
+                  projectId: verifiedProjectId || inputProjectId || existingSession?.projectId,
+                  sessionId,
+                  runId,
+                  executionId: runId,
+                  taskId,
+                  agentId: agent.id,
+                },
+                callSignature: `requested-check-retry:${agent.id}:r${roundNum}`,
+                modeOverride: routingPlan.budgetMode,
+              });
+              if (!loopGuardReq || loopGuardReq.allowed) {
+                applied.logs.push({
+                  id: `tool-${crypto.randomUUID().slice(0, 8)}`,
+                  timestamp: new Date().toISOString(),
+                  agentId: agent.id,
+                  agentName: agent.name,
+                  tool: 'requested_check_retry',
+                  target: requestedFailures.map((f) => f.check.label).join(', '),
+                  status: 'ok' as const,
+                  summary: `Reintento único por pedido no verificado en disco (Fase 14.8): ${requestedDecision.reason}`,
+                });
+                let reqRetryOutput = '';
+                try {
+                  for await (const rev of this.executionBridge.askStreamManaged(
+                    [
+                      { role: 'system', content: sysPrompt },
+                      {
+                        role: 'user',
+                        content:
+                          `${buildUserPrompt(true)}\n\nREINTENTO POR PEDIDO NO VERIFICADO: ` +
+                          `tu entrega no cumplió lo pedido y se comprobó en disco. Motivo exacto:\n` +
+                          requestedFailures.map((f) => `- ${f.reason}`).join('\n') +
+                          `\nEntrega ahora SOLO lo que falta (la ruta registrada con app.use/router, ` +
+                          `el provider en prisma/schema.prisma o el archivo pedido), con edits ` +
+                          `search/replace o archivos completos de tu propiedad, sin placeholders ` +
+                          `y sin símbolos inventados. No afirmes haberlo hecho: se volverá a verificar en disco.`,
+                      },
+                    ],
+                    requestedDecision.candidate.providerName,
+                    {
+                      modelOverride: requestedDecision.candidate.modelId,
+                      freeModeOnly,
+                      allowPaid,
+                      allowProviderFallback: false,
+                      candidateOrder: [requestedDecision.candidate],
+                      signal: agentAbort.signal,
+                      scope: {
+                        ownerUid,
+                        projectId: verifiedProjectId || inputProjectId || existingSession?.projectId || 'global-chat',
+                        sessionId,
+                        runId,
+                        executionId: runId,
+                        taskId,
+                        agentId: agent.id,
+                        agentName: agent.name,
+                        taskType: 'requested_check_retry',
+                        budgetMode: routingPlan.budgetMode,
+                        role: agent.role,
+                        requestId: `${runId}:${agent.id}:r${roundNum}:requested-check-retry`,
+                      },
+                    }
+                  )) {
+                    if (rev.event === 'chunk' && rev.delta) reqRetryOutput += rev.delta;
+                    else if (rev.event === 'done' && rev.response) reqRetryOutput = rev.response;
+                    if (
+                      (rev.event === 'start' || rev.event === 'chunk' || rev.event === 'done') &&
+                      rev.provider
+                    ) {
+                      execObj.providerName = rev.provider;
+                    }
+                    if (
+                      (rev.event === 'start' || rev.event === 'chunk' || rev.event === 'done') &&
+                      rev.model
+                    ) {
+                      execObj.modelId = rev.model;
+                    }
+                  }
+                  if (reqRetryOutput.trim()) {
+                    execObj.output += `\n\n[Reintento por pedido no verificado con ${requestedDecision.candidate.providerName}/${requestedDecision.candidate.modelId}]\n${reqRetryOutput}`;
+                    const reqRetryApplied = await this.applyWorkspaceActionsForAgentLocked(
+                      agent,
+                      reqRetryOutput,
+                      projectPath,
+                      allowWorkspaceWrite,
+                      override,
+                      ownerUid,
+                      runPatchManager,
+                      `${runId}:${agent.id}:r${roundNum}`,
+                      agentIncrementalOpts
+                    );
+                    applied = {
+                      touched: Array.from(
+                        new Set([...applied.touched, ...reqRetryApplied.touched])
+                      ),
+                      logs: [...applied.logs, ...reqRetryApplied.logs],
+                      incompleteFiles: applied.incompleteFiles.filter(
+                        (item) => !reqRetryApplied.touched.includes(item.path)
+                      ),
+                      rewriteConversionFailures: [
+                        ...(applied.rewriteConversionFailures || []),
+                        ...(reqRetryApplied.rewriteConversionFailures || []),
+                      ],
+                      metadataOnlyPaths: [
+                        ...(applied.metadataOnlyPaths || []),
+                        ...(reqRetryApplied.metadataOnlyPaths || []),
+                      ],
+                      patchApplyFailures: [
+                        ...(applied.patchApplyFailures || []),
+                        ...(reqRetryApplied.patchApplyFailures || []),
+                      ],
+                    };
+                  }
+                } catch (reqErr: unknown) {
+                  applied.logs.push({
+                    id: `tool-${crypto.randomUUID().slice(0, 8)}`,
+                    timestamp: new Date().toISOString(),
+                    agentId: agent.id,
+                    agentName: agent.name,
+                    tool: 'requested_check_retry',
+                    target: requestedFailures.map((f) => f.check.label).join(', '),
+                    status: 'error',
+                    summary: `El reintento por pedido no verificado falló: ${reqErr instanceof Error ? reqErr.message : String(reqErr)}. El agente queda bloqueado por evidencia si lo pedido sigue sin existir.`,
+                  });
+                }
+              } else {
+                applied.logs.push({
+                  id: `tool-${crypto.randomUUID().slice(0, 8)}`,
+                  timestamp: new Date().toISOString(),
+                  agentId: agent.id,
+                  agentName: agent.name,
+                  tool: 'requested_check_retry',
+                  target: requestedFailures.map((f) => f.check.label).join(', '),
+                  status: 'blocked',
+                  summary: `Reintento por pedido no verificado detenido por guarda anti-bucle: ${loopGuardReq.reason}`,
+                });
+              }
+            }
+
             chronometer.finishTask(
               writeTask.id,
               applied.logs.some((l) => l.status === 'error') ? 'failed' : 'completed',
@@ -3912,6 +4132,27 @@ REGLA DE HONESTIDAD: NUNCA afirmes que "los archivos fueron creados" o "guardado
                 runModeResolution.effective === 'create' && runModeResolution.greenfield,
               output: execObj.output || '',
             });
+            // Fase 14.8: aunque haya escrito algo, si lo pedido
+            // comprobable sigue sin existir en disco no está completado.
+            const finalRequestedFailures =
+              canAgentWrite && isBackendishAgent && requestedChecks.length > 0
+                ? verifyRequestedChecks(
+                    requestedChecks,
+                    collectProjectFilesForChecks()
+                  )
+                : [];
+            if (finalRequestedFailures.length > 0 && evidenceVerdict.evidenced) {
+              evidenceVerdict.evidenced = false;
+              evidenceVerdict.status = 'blocked';
+              evidenceVerdict.reason =
+                `Lo pedido no se verificó en disco: ` +
+                finalRequestedFailures.map((f) => f.reason).join('; ') +
+                `. Un edit sin relación con lo pedido no cuenta como completado.`;
+            } else if (requestedChecks.length > 0 && isBackendishAgent) {
+              evidenceVerdict.evidence.push(
+                `Pedido verificado en disco: ${requestedChecks.map((c) => c.label).join(', ')}`
+              );
+            }
             execObj.completionEvidence = evidenceVerdict.evidence;
             if (!evidenceVerdict.evidenced) {
               execObj.completionBlockReason = evidenceVerdict.reason;

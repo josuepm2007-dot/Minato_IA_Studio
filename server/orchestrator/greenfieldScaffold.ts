@@ -20,6 +20,11 @@ export interface ScaffoldPlan {
   files: ScaffoldFile[];
   stack: string[];
   summary: string;
+  /** Fase 14.8: proveedor Prisma elegido y si fue pedido explícito. */
+  dbProvider?: string;
+  dbProviderExplicit?: boolean;
+  /** Avisos visibles (p. ej. falta DATABASE_URL de un servidor pedido). */
+  warnings: string[];
 }
 
 function slugifyName(name: string): string {
@@ -36,9 +41,11 @@ function slugifyName(name: string): string {
 /**
  * Plan de esqueleto según lo pedido en la instrucción. React+Vite+TS por
  * defecto en frontend; Express si hay backend; Prisma si se pidió, con
- * el proveedor de base de datos nombrado (PostgreSQL por defecto si hay
- * base de datos sin nombre). shadcn/ui, Lucide y Recharts se declaran
- * solo si se pidieron.
+ * el proveedor nombrado. Fase 14.8: si hay base de datos sin servidor
+ * nombrado, el proveedor es SQLite local con .env listo (antes era
+ * PostgreSQL sin DATABASE_URL y la API nacía caída: MINATO ACADEMY,
+ * 2026-12-28). PostgreSQL/MySQL solo si se piden explícitamente.
+ * shadcn/ui, Lucide y Recharts se declaran solo si se pidieron.
  */
 export function buildGreenfieldScaffold(input: {
   instruction: string;
@@ -65,11 +72,26 @@ export function buildGreenfieldScaffold(input: {
   const wantsRecharts = /recharts/i.test(lower);
   const wantsShadcn = /shadcn/i.test(lower);
   const wantsZod = /\bzod\b/i.test(lower);
-  const dbProvider = /mysql|mariadb/i.test(lower)
+  // Fase 14.8: proveedor explícito vs. defecto que arranca sin configurar.
+  const explicitDbProvider = /mysql|mariadb/i.test(lower)
     ? 'mysql'
-    : /sqlite/i.test(lower)
-      ? 'sqlite'
-      : 'postgresql';
+    : /postgres(?:ql)?/i.test(lower)
+      ? 'postgresql'
+      : /sqlite/i.test(lower)
+        ? 'sqlite'
+        : null;
+  const dbProvider = explicitDbProvider || 'sqlite';
+  const warnings: string[] = [];
+  if (
+    wantsDatabase &&
+    explicitDbProvider &&
+    explicitDbProvider !== 'sqlite' &&
+    !/database_url\s*=|:\/\/[^\s"']+@/i.test(text)
+  ) {
+    warnings.push(
+      `Pediste ${explicitDbProvider === 'postgresql' ? 'PostgreSQL' : 'MySQL'} explícito: se respeta, pero falta un servidor real y DATABASE_URL en .env (ver .env.example); sin eso la API responderá 500 hasta configurarlo.`
+    );
+  }
 
   const stack: string[] = [];
   if (wantsReact) stack.push('React', 'Vite', 'TypeScript');
@@ -78,7 +100,7 @@ export function buildGreenfieldScaffold(input: {
   if (wantsLucide) stack.push('Lucide React');
   if (wantsRecharts) stack.push('Recharts');
   if (wantsBackend) stack.push('Node.js', 'Express');
-  if (wantsDatabase) stack.push(dbProvider === 'postgresql' ? 'PostgreSQL' : dbProvider);
+  if (wantsDatabase) stack.push(dbProvider === 'postgresql' ? 'PostgreSQL' : dbProvider === 'sqlite' ? 'SQLite local' : dbProvider);
   if (wantsPrisma) stack.push('Prisma ORM');
   if (wantsZod) stack.push('Zod');
 
@@ -181,6 +203,16 @@ export function buildGreenfieldScaffold(input: {
           ? 'DATABASE_URL="file:./dev.db"\nPORT=3001\n'
           : `DATABASE_URL="${dbProvider}://usuario:contrasena@localhost:5432/${name.replace(/-/g, '_')}"\nPORT=3001\n`,
     });
+    // Fase 14.8: SQLite local trae su .env listo para arrancar sin
+    // configurar nada (la URL es relativa a prisma/schema.prisma).
+    // Un servidor explícito no inventa credenciales: solo .env.example.
+    if (dbProvider === 'sqlite') {
+      files.push({
+        path: '.env',
+        layer: 'database',
+        content: 'DATABASE_URL="file:./dev.db"\nPORT=3001\n',
+      });
+    }
   }
 
   if (wantsReact) {
@@ -227,7 +259,17 @@ export function buildGreenfieldScaffold(input: {
     files.push({
       path: 'backend/src/index.ts',
       layer: 'backend',
-      content: `import express from 'express';\nimport cors from 'cors';\nimport helmet from 'helmet';\nimport { healthRouter } from './routes/health';\n\nconst app = express();\napp.use(helmet());\napp.use(cors());\napp.use(express.json());\napp.use('/api/health', healthRouter);\n\nconst port = Number(process.env.PORT || 3001);\napp.listen(port, () => {\n  console.log(\`API escuchando en http://localhost:\${port}\`);\n});\n`,
+      // Fase 14.8: 404 JSON para /api inexistente y middleware de
+      // errores JSON: un fallo (p. ej. de base de datos) responde 500
+      // sin tumbar el proceso ni devolver el HTML de Express.
+      content: `import express from 'express';\nimport cors from 'cors';\nimport helmet from 'helmet';\nimport { healthRouter } from './routes/health';\nimport { apiNotFound, errorHandler } from './middleware/errorHandler';\n\nconst app = express();\napp.use(helmet());\napp.use(cors());\napp.use(express.json());\napp.use('/api/health', healthRouter);\n\napp.use('/api', apiNotFound);\napp.use(errorHandler);\n\nconst port = Number(process.env.PORT || 3001);\napp.listen(port, () => {\n  console.log(\`API escuchando en http://localhost:\${port}\`);\n});\n`,
+    });
+    files.push({
+      path: 'backend/src/middleware/errorHandler.ts',
+      layer: 'backend',
+      // asyncHandler: Express 4 no captura rechazos async; sin esto un
+      // error de Prisma en un controlador mata el proceso (14.8).
+      content: `import type { NextFunction, Request, RequestHandler, Response } from 'express';\n\nexport function asyncHandler(\n  fn: (req: Request, res: Response, next: NextFunction) => Promise<unknown>\n): RequestHandler {\n  return (req, res, next) => {\n    Promise.resolve(fn(req, res, next)).catch(next);\n  };\n}\n\nexport function apiNotFound(req: Request, res: Response): void {\n  res.status(404).json({ error: \`Ruta no encontrada: \${req.method} \${req.originalUrl}\` });\n}\n\nexport function errorHandler(\n  err: Error,\n  _req: Request,\n  res: Response,\n  _next: NextFunction\n): void {\n  console.error(err);\n  res.status(500).json({ error: 'Error interno del servidor' });\n}\n`,
     });
     files.push({
       path: 'backend/src/routes/health.ts',
@@ -284,10 +326,21 @@ export function buildGreenfieldScaffold(input: {
       ) + '\n',
   });
 
+  const dbNote = wantsDatabase
+    ? dbProvider === 'sqlite'
+      ? ' Base de datos: SQLite local (prisma/dev.db vía DATABASE_URL en .env ya creado); no cambies el provider de prisma/schema.prisma a postgresql ni pidas un servidor salvo que el usuario lo pida explícitamente.'
+      : ` Base de datos: ${dbProvider} pedido explícitamente; requiere servidor y DATABASE_URL en .env.`
+    : '';
   return {
     files,
     stack,
-    summary: `Esqueleto greenfield: ${files.length} archivo(s) (${stack.join(', ') || 'base'}), sin instalar nada ni tocar la red.`,
+    summary:
+      `Esqueleto greenfield: ${files.length} archivo(s) (${stack.join(', ') || 'base'}), sin instalar nada ni tocar la red.` +
+      dbNote +
+      (warnings.length ? ` ${warnings.join(' ')}` : ''),
+    dbProvider: wantsDatabase ? dbProvider : undefined,
+    dbProviderExplicit: Boolean(explicitDbProvider),
+    warnings,
   };
 }
 

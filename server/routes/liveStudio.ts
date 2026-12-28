@@ -3051,8 +3051,16 @@ export function createLivePreviewMiddleware(
       );
       proxyReq.on('error', (err) => {
         if (!res.headersSent) {
+          // Fase 14.8: causa real de la caída si los logs la traen
+          // (p. ej. falta DATABASE_URL), no solo «socket hang up».
+          const cause = previewBackendRunner.getLastErrorCause(
+            previewOwnerUid,
+            activeRoot
+          );
           res.status(502).json({
-            error: `No se pudo conectar con el backend aislado: ${err.message}`,
+            error: cause
+              ? `El backend aislado se cayó al pedir ${upstreamPath}: ${cause}`
+              : `No se pudo conectar con el backend aislado al pedir ${upstreamPath}: ${err.message}`,
             category: 'backend_connection_error',
           });
         }
