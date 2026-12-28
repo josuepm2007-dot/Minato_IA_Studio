@@ -519,6 +519,37 @@ export function createAgentRouter(
         return;
       }
       const parsed = parseWithSchema(agentCommandSchema, req.body || {});
+      const projectRoot = workspace.activeRoot(undefined, ownerUid);
+      const firstToken = parsed.command.trim().split(/\s+/)[0] || '';
+      const isNpmCommand = firstToken === 'npm' || firstToken === 'npx';
+      if (isNpmCommand) {
+        // Fase 13.1: npm solo con aprobación visible de un solo uso ligada
+        // al comando exacto y al proyecto activo. Los agentes no usan esto.
+        const npmDigest = hashPayload({
+          command: parsed.command,
+          projectPath: projectRoot,
+        });
+        if (!verifyApprovalToken(parsed.approvalToken, 'live_studio_npm', npmDigest)) {
+          res.status(403).json({
+            error:
+              'npm requiere aprobación visible de un solo uso para este comando y proyecto.',
+          });
+          return;
+        }
+        const tools = new AgentTools(projectRoot, ownerUid);
+        const result = await tools.runNpmCommand(parsed.command);
+        workspace.recordOperation(
+          'live_studio_npm',
+          parsed.command,
+          `exit ${result.returncode} · ${result.duration_ms}ms`,
+          result.ok ? 'ok' : 'error',
+          projectRoot,
+          ownerUid,
+          { actorType: 'user' }
+        );
+        res.json(result);
+        return;
+      }
       const expectedDigest = hashPayload({ command: parsed.command });
       if (
         !verifyApprovalToken(
@@ -532,7 +563,7 @@ export function createAgentRouter(
         });
         return;
       }
-      const tools = new AgentTools(workspace.activeRoot(undefined, ownerUid), ownerUid);
+      const tools = new AgentTools(projectRoot, ownerUid);
       const result = await tools.runCommand(parsed.command, true);
       res.json(result);
     } catch (err: unknown) {

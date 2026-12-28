@@ -583,3 +583,22 @@ de la autocura silenciosa de `package.json` (reparación confirmable con
 aprobación `live_studio_package_repair`, ruta nueva en el inventario: 382).
 Pruebas en `tests/fase13LiveStudio.test.ts`. Queda fuera, por alcance: la
 pantalla aceptar/rechazar diffs de agentes antes de aplicar (Chat Global).
+
+## Fase 13.1 · Terminal funcional (local, sin publicar, 2026-12-28)
+
+La terminal controlada de Live Studio ya no obliga a salir a la terminal del
+sistema para instalar dependencias: `npm install`, `npm ci`, `npm test` y
+`npm run <script existente>` se permiten solo con diálogo de aprobación
+visible y aprobación de servidor de un solo uso (`live_studio_npm`, ligada al
+comando exacto y al proyecto activo), sin shell, cwd confinado al proyecto,
+entorno saneado sin secretos, tiempo límite de 300 s y código de salida real.
+Bloqueados siempre: `npm publish`, `npm exec`/`npx`, instalaciones globales,
+`--prefix`, registros alternos, flags de ejecución, URLs/git/rutas locales
+como paquetes y metacaracteres de shell. Botón «Instalar dependencias» junto
+al estado del backend cuando hay `package.json` y el backend está
+bloqueado/detenido/con error. Cada comando npm queda en el historial de
+operaciones (comando, proyecto, duración, resultado). Los agentes no ganan
+esta capacidad: `runCommand` sigue bloqueando npm. Pruebas en
+`tests/fase13Terminal.test.ts`. Fuera de alcance: salida en streaming en vivo
+y botón de detener (la arquitectura actual es petición/respuesta; se muestra
+«Ejecutando…» y el resultado con su código real al completar).

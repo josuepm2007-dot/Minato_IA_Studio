@@ -1838,13 +1838,35 @@ export function LiveStudioTab({
   const handleRunTerminal = async (cmdOverride?: string) => {
     const cmd = (cmdOverride ?? terminalCmd).trim();
     if (!cmd) return;
+    const firstToken = cmd.split(/\s+/)[0] || '';
+    const isNpmCommand = firstToken === 'npm' || firstToken === 'npx';
+    if (isNpmCommand) {
+      const projectLabel =
+        snapshot?.projectName || activeProjectPath || 'proyecto activo';
+      const confirmed = await onConfirm(
+        'Ejecutar comando npm',
+        `Comando: ${cmd}\nProyecto: ${projectLabel}\n\nInstalar dependencias puede descargar paquetes y ejecutar scripts de paquetes de terceros dentro de este proyecto. La aprobación es de un solo uso y solo para este comando exacto. ¿Continuar?`,
+        'warning'
+      );
+      if (!confirmed) return;
+    }
     setRunningTerminal(true);
     setConsoleOpen(true);
     setConsoleTab('terminal');
+    if (isNpmCommand) {
+      setTerminalOutput(
+        (prev) => `${prev ? `${prev}\n\n` : ''}$ ${cmd}\nEjecutando… puede tardar.`
+      );
+    }
     try {
-      const approvalToken = await requestServerApproval('agent_command', {
-        command: cmd,
-      });
+      const approvalToken = isNpmCommand
+        ? await requestServerApproval('live_studio_npm', {
+            command: cmd,
+            projectPath: snapshot?.activePath || activeProjectPath || '',
+          })
+        : await requestServerApproval('agent_command', {
+            command: cmd,
+          });
       const res = await apiFetch('/api/agent/command', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -2301,6 +2323,19 @@ export function LiveStudioTab({
                                 ? 'Bloqueado'
                                 : 'Backend detenido'}
                       </span>
+                      {backendStatus?.state !== 'running' &&
+                        backendStatus?.state !== 'starting' &&
+                        snapshot?.files?.some((f) => f.path === 'package.json') && (
+                          <button
+                            type="button"
+                            disabled={runningTerminal}
+                            onClick={() => void handleRunTerminal('npm install')}
+                            title="Instalar dependencias del proyecto (pide aprobación)"
+                            className="rounded border border-sky-500/40 bg-sky-500/15 px-1.5 py-0.5 text-[10.5px] text-sky-200 hover:bg-sky-500/25 disabled:opacity-50"
+                          >
+                            {runningTerminal ? 'Instalando…' : 'Instalar dependencias'}
+                          </button>
+                        )}
                       {backendStatus?.state === 'running' ? (
                         <>
                           <button

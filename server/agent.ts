@@ -503,10 +503,12 @@ export class AgentTools {
     displayCommand: string,
     exe: string,
     args: string[],
-    timeoutMs: number
+    timeoutMs: number,
+    options?: { allowDocker?: boolean; maxBuffer?: number; extraEnv?: Record<string, string> }
   ): Promise<ToolRunResult> {
     const started = Date.now();
-    const dockerAvailable = await detectDockerSandboxAvailable();
+    const dockerAvailable =
+      options?.allowDocker === false ? false : await detectDockerSandboxAvailable();
     const useDocker = dockerAvailable && process.env.MINATO_DOCKER_SANDBOX === 'true';
     const risk = classifyCommandRisk(path.basename(exe), [exe, ...args]);
 
@@ -532,8 +534,8 @@ export class AgentTools {
       const { stdout, stderr } = await execFileAsync(execBinary, execArgs, {
         cwd: this.workspaceRoot,
         timeout: timeoutMs,
-        maxBuffer: 1024 * 1024,
-        env: buildSafeChildEnv(),
+        maxBuffer: options?.maxBuffer ?? 1024 * 1024,
+        env: { ...buildSafeChildEnv(), ...(options?.extraEnv || {}) },
       });
       const duration_ms = Date.now() - started;
       recordCommandAudit({
@@ -582,6 +584,141 @@ export class AgentTools {
         ok: false,
       };
     }
+  }
+
+
+  /**
+   * Fase 13.1 · Terminal funcional.
+   * Valida un comando npm del USUARIO (nunca de agentes: runCommand sigue
+   * bloqueando npm). Solo formas acotadas, sin shell, cwd = proyecto.
+   */
+  validateNpmCommand(command: string): string[] {
+    const raw = String(command || '').trim();
+    if (!raw) throw new Error('El comando está vacío.');
+    for (const meta of SHELL_METACHARS) {
+      if (raw.includes(meta)) {
+        throw new Error(`Operador de shell no permitido: ${meta}`);
+      }
+    }
+    if (/[&;|<>`$\\]/.test(raw)) {
+      throw new Error('Caracteres de shell no permitidos en comandos npm.');
+    }
+    const tokens = tokenizeCommand(raw);
+    const exe = path.basename(tokens[0] || '');
+    if (exe === 'npx') {
+      throw new Error('npx no está permitido en la terminal controlada.');
+    }
+    if (exe !== 'npm') {
+      throw new Error(`Comando no permitido: ${exe}`);
+    }
+    const sub = tokens[1] || '';
+    const rest = tokens.slice(2);
+    const SAFE_INSTALL_FLAGS = new Set([
+      '--ignore-scripts',
+      '--no-audit',
+      '--no-fund',
+      '--prefer-offline',
+      '--save-dev',
+      '-D',
+      '--save',
+      '-S',
+      '--save-exact',
+      '-E',
+      '--omit=dev',
+      '--include=dev',
+    ]);
+    const assertNoDangerousFlags = (args: string[], allowed: Set<string>) => {
+      for (const arg of args) {
+        if (!arg.startsWith('-')) continue;
+        if (!allowed.has(arg)) {
+          throw new Error(
+            `Bandera npm no permitida: ${arg}. No se permiten instalaciones globales, --prefix, registros alternos ni flags de ejecución.`
+          );
+        }
+      }
+    };
+    if (sub === 'install' || sub === 'i' || sub === 'ci') {
+      assertNoDangerousFlags(rest, SAFE_INSTALL_FLAGS);
+      const packages = rest.filter((a) => !a.startsWith('-'));
+      if (sub === 'ci' && packages.length > 0) {
+        throw new Error('npm ci no acepta paquetes sueltos.');
+      }
+      const pkgRe = /^(@[a-z0-9][a-z0-9._-]*\/)?[a-z0-9][a-z0-9._-]*(@[a-zA-Z0-9._~^<>=|+-]+)?$/;
+      for (const pkg of packages) {
+        if (!pkgRe.test(pkg) || pkg.includes(':') || pkg.includes('..')) {
+          throw new Error(
+            `Paquete no permitido: ${pkg}. Solo nombres del registro npm, sin URLs, git ni rutas locales.`
+          );
+        }
+      }
+      return ['npm', sub === 'i' ? 'install' : sub, ...rest];
+    }
+    if (sub === 'test') {
+      if (rest.length > 0) {
+        throw new Error('npm test no acepta argumentos extra en la terminal controlada.');
+      }
+      return ['npm', 'test'];
+    }
+    if (sub === 'run') {
+      const script = rest[0] || '';
+      if (!script || rest.length > 1) {
+        throw new Error('Uso permitido: npm run <script> sin argumentos extra.');
+      }
+      if (!/^[a-zA-Z0-9][a-zA-Z0-9:_-]*$/.test(script)) {
+        throw new Error(`Nombre de script no válido: ${script}`);
+      }
+      const pkgPath = path.join(this.workspaceRoot, 'package.json');
+      let scripts: Record<string, unknown> = {};
+      try {
+        const parsed = JSON.parse(fs.readFileSync(pkgPath, 'utf-8')) as {
+          scripts?: Record<string, unknown>;
+        };
+        scripts = parsed.scripts || {};
+      } catch {
+        throw new Error('El proyecto no tiene un package.json legible.');
+      }
+      if (!(script in scripts)) {
+        throw new Error(
+          `El script "${script}" no existe en el package.json del proyecto.`
+        );
+      }
+      return ['npm', 'run', script];
+    }
+    throw new Error(
+      `Subcomando npm no permitido: ${sub || '(vacío)'}. Permitidos con aprobación: install, ci, test, run <script existente>.`
+    );
+  }
+
+  /**
+   * Ejecuta npm SOLO tras aprobación visible del usuario verificada por la
+   * ruta (scope live_studio_npm, un solo uso). Ningún agente llama esto.
+   */
+  async runNpmCommand(command: string, timeoutMs = 300_000): Promise<ToolRunResult> {
+    let tokens: string[];
+    try {
+      tokens = this.validateNpmCommand(command);
+    } catch (err: unknown) {
+      recordCommandAudit({
+        ownerUid: this.ownerUid,
+        command: String(command || ''),
+        executable: 'npm',
+        risk: 'high',
+        allowed: false,
+        sandboxed: false,
+        reason: err instanceof Error ? err.message : String(err),
+      });
+      throw err;
+    }
+    return this.execTool(command, 'npm', tokens.slice(1), timeoutMs, {
+      allowDocker: false,
+      maxBuffer: 4 * 1024 * 1024,
+      extraEnv: {
+        NO_COLOR: '1',
+        npm_config_fund: 'false',
+        npm_config_audit: 'false',
+        npm_config_update_notifier: 'false',
+      },
+    });
   }
 
   async runCommand(
