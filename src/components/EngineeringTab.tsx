@@ -1,19 +1,13 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
-  Archive,
-  CheckCircle2,
   Cpu,
   Download,
-  FileCode2,
   FlaskConical,
-  FolderGit2,
   GitBranch,
-  GitMerge,
   Layers,
   Loader2,
   Pause,
   Play,
-  Plug,
   Plus,
   Puzzle,
   RefreshCw,
@@ -22,7 +16,6 @@ import {
   ShieldCheck,
   Sparkles,
   Square,
-  Trash2,
   Upload,
 } from 'lucide-react';
 import { MINATO_VERSION } from '../../shared/version';
@@ -37,7 +30,6 @@ import type {
   McpToolDescriptor,
   PersistenceHealthReport,
   QualityGateReport,
-  QualityGateStatus,
   SecurityAuditReport,
   SkillCategory,
   WorkflowDefinition,
@@ -46,49 +38,16 @@ import type {
   WorktreeSession,
 } from '../types';
 import { apiFetch, readJsonResponse, requestServerApproval } from '../utils/http';
+import {
+  LEARNING_BADGE,
+  type EngineeringSection,
+  type EngineeringTabProps,
+} from './engineering/types';
+import { ExtensionsSection } from './engineering/ExtensionsSection';
+import { IsolationSection } from './engineering/IsolationSection';
+import { QualitySection } from './engineering/QualitySection';
+import { SecuritySection } from './engineering/SecuritySection';
 
-interface EngineeringTabProps {
-  activeProjectPath: string;
-  onAlert: (title: string, message: string) => Promise<void>;
-  onConfirm: (
-    title: string,
-    message: string,
-    variant?: 'info' | 'warning' | 'danger'
-  ) => Promise<boolean>;
-  onStatusMessage: (msg: string) => void;
-}
-
-type EngineeringSection =
-  | 'workflows'
-  | 'skills'
-  | 'learning'
-  | 'quality'
-  | 'security'
-  | 'isolation'
-  | 'extensions';
-
-const GATE_BADGE: Record<QualityGateStatus, string> = {
-  PASS: 'border-emerald-500/35 bg-emerald-500/15 text-emerald-300',
-  FAIL: 'border-rose-500/40 bg-rose-500/15 text-rose-300',
-  WARNING: 'border-amber-500/40 bg-amber-500/15 text-amber-300',
-  SKIPPED: 'border-slate-600/50 bg-slate-800/70 text-slate-300',
-  NOT_AVAILABLE: 'border-slate-700/70 bg-slate-900 text-slate-400',
-};
-
-const LEARNING_BADGE: Record<LearningState, string> = {
-  Candidate: 'border-sky-500/35 bg-sky-500/10 text-sky-300',
-  Evaluating: 'border-indigo-500/35 bg-indigo-500/10 text-indigo-300',
-  Approved: 'border-emerald-500/35 bg-emerald-500/15 text-emerald-300',
-  Rejected: 'border-rose-500/35 bg-rose-500/10 text-rose-300',
-  Deprecated: 'border-slate-600 bg-slate-800/70 text-slate-400',
-};
-
-const SEVERITY_BADGE: Record<string, string> = {
-  critical: 'border-red-500/50 bg-red-500/20 text-red-200',
-  high: 'border-rose-500/40 bg-rose-500/15 text-rose-300',
-  medium: 'border-amber-500/40 bg-amber-500/15 text-amber-300',
-  low: 'border-sky-500/35 bg-sky-500/10 text-sky-300',
-};
 
 export function EngineeringTab({
   activeProjectPath,
@@ -1893,975 +1852,85 @@ export function EngineeringTab({
 
           {/* 4. EVALUATIONS & QUALITY GATES */}
           {section === 'quality' && (
-            <div className="space-y-5">
-              {/* Quality Gates 10-check runner */}
-              <section className="surface-panel rounded-xl border p-4">
-                <div className="flex flex-wrap items-center justify-between gap-3">
-                  <div>
-                    <h3 className="text-[14px] font-semibold text-slate-100">
-                      Quality Gates (10 verificaciones reales del proyecto)
-                    </h3>
-                    <p className="text-[11.5px] text-slate-400">
-                      Nunca se marcan checks como aprobados sin herramienta real: lo no configurado aparece como NOT_AVAILABLE o SKIPPED.
-                    </p>
-                  </div>
-                  <div className="flex flex-wrap items-center gap-3">
-                    <label className="flex cursor-pointer items-center gap-2 text-[12px] text-slate-300">
-                      <input
-                        type="checkbox"
-                        checked={gateSubprocessChecks}
-                        onChange={(e) => setGateSubprocessChecks(e.target.checked)}
-                        className="h-3.5 w-3.5 accent-sky-400"
-                      />
-                      Ejecutar lint/tsc/tests/build reales
-                    </label>
-                    <button
-                      type="button"
-                      disabled={runningGates}
-                      onClick={handleRunQualityGates}
-                      className="btn-base btn-primary py-1.5 text-[12px]"
-                    >
-                      {runningGates ? (
-                        <Loader2 size={13} className="animate-spin" />
-                      ) : (
-                        <CheckCircle2 size={13} />
-                      )}
-                      {runningGates ? 'Verificando...' : 'Ejecutar Quality Gates'}
-                    </button>
-                  </div>
-                </div>
-
-                {qualityReport && (
-                  <div className="mt-4 space-y-2.5">
-                    <div className="flex items-center justify-between text-[12px]">
-                      <span className="font-mono text-slate-400">
-                        Reporte: {qualityReport.id} · {qualityReport.projectPath}
-                      </span>
-                      <span
-                        className={`rounded border px-2 py-0.5 font-mono text-[11px] font-semibold ${
-                          qualityReport.overallStatus === 'PASS'
-                            ? GATE_BADGE.PASS
-                            : qualityReport.overallStatus === 'FAIL'
-                              ? GATE_BADGE.FAIL
-                              : GATE_BADGE.WARNING
-                        }`}
-                      >
-                        Estado global: {qualityReport.overallStatus}
-                      </span>
-                    </div>
-                    <div className="grid grid-cols-1 gap-2 md:grid-cols-2">
-                      {qualityReport.checks.map((chk) => (
-                        <div
-                          key={chk.key}
-                          className="rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-input)] p-3 text-[12px]"
-                        >
-                          <div className="flex items-center justify-between gap-2">
-                            <span className="font-semibold text-slate-100">
-                              {chk.label}
-                            </span>
-                            <span
-                              className={`rounded border px-1.5 py-0.5 font-mono text-[10px] ${GATE_BADGE[chk.status]}`}
-                            >
-                              {chk.status}
-                            </span>
-                          </div>
-                          <div className="mt-1 text-[11.5px] text-slate-300">
-                            {chk.summary}
-                          </div>
-                          <div className="mt-1 font-mono text-[10.5px] text-slate-500">
-                            {chk.toolUsed}
-                            {chk.command ? ` (${chk.command})` : ''} · {chk.durationMs}ms
-                          </div>
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-                )}
-              </section>
-
-              {/* Evaluation Harness & Benchmarks */}
-              <section className="surface-panel rounded-xl border p-4">
-                <div className="flex flex-wrap items-center justify-between gap-3">
-                  <div>
-                    <h3 className="text-[14px] font-semibold text-slate-100">
-                      Evaluation & Benchmark Harness
-                    </h3>
-                    <p className="text-[11.5px] text-slate-400">
-                      Benchmarks deterministas con detección de regresiones contra baseline histórico y reporte honesto de tokens/costo.
-                    </p>
-                  </div>
-                  <button
-                    type="button"
-                    disabled={runningEvals}
-                    onClick={handleRunEvalSuite}
-                    className="btn-base btn-primary py-1.5 text-[12px]"
-                  >
-                    {runningEvals ? (
-                      <Loader2 size={13} className="animate-spin" />
-                    ) : (
-                      <FlaskConical size={13} />
-                    )}
-                    {runningEvals ? 'Evaluando...' : 'Ejecutar Suite Integrada'}
-                  </button>
-                </div>
-
-                {evalComparison.length > 0 && (
-                  <div className="mt-4 overflow-x-auto">
-                    <table className="w-full text-left text-[12px]">
-                      <thead>
-                        <tr className="border-b border-[var(--border-hairline)] text-[11px] text-slate-400">
-                          <th className="py-2 pr-3">Sujeto</th>
-                          <th className="py-2 pr-3">Tipo</th>
-                          <th className="py-2 pr-3">Ejecuciones</th>
-                          <th className="py-2 pr-3">Score Promedio</th>
-                          <th className="py-2 pr-3">Último Score</th>
-                          <th className="py-2 pr-3">Pass Rate</th>
-                          <th className="py-2">Regresiones</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {evalComparison.map((row) => (
-                          <tr
-                            key={`${row.subjectType}-${row.subjectId}`}
-                            className="border-b border-slate-800/70 font-mono text-[11.5px]"
-                          >
-                            <td className="py-2 pr-3 font-sans font-semibold text-slate-200">
-                              {row.subjectId}
-                            </td>
-                            <td className="py-2 pr-3 text-slate-400">
-                              {row.subjectType}
-                            </td>
-                            <td className="py-2 pr-3">{row.runs}</td>
-                            <td className="py-2 pr-3 text-sky-300">
-                              {(row.avgScore * 100).toFixed(0)}%
-                            </td>
-                            <td className="py-2 pr-3">
-                              {(row.latestScore * 100).toFixed(0)}%
-                            </td>
-                            <td className="py-2 pr-3 text-emerald-300">
-                              {row.passRatePct}%
-                            </td>
-                            <td className="py-2">
-                              <span
-                                className={
-                                  row.regressionCount > 0
-                                    ? 'text-rose-400'
-                                    : 'text-slate-500'
-                                }
-                              >
-                                {row.regressionCount}
-                              </span>
-                            </td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </div>
-                )}
-
-                {evalRuns.length > 0 && (
-                  <div className="mt-4 space-y-2">
-                    {evalRuns.slice(0, 6).map((er) => (
-                      <div
-                        key={er.id}
-                        className="rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-input)] p-3 text-[12px]"
-                      >
-                        <div className="flex flex-wrap items-center justify-between gap-2">
-                          <span className="font-semibold text-slate-100">
-                            {er.benchmarkName} ({er.subjectId})
-                          </span>
-                          <div className="flex items-center gap-2 font-mono text-[11px]">
-                            <span
-                              className={
-                                er.passed ? 'text-emerald-400' : 'text-rose-400'
-                              }
-                            >
-                              {(er.overallScore * 100).toFixed(1)}% ·{' '}
-                              {er.passed ? 'PASS' : 'FAIL'}
-                            </span>
-                            {er.regressionDetected && (
-                              <span className="rounded border border-rose-500/40 bg-rose-500/15 px-1.5 py-0.5 text-rose-300">
-                                Regresión vs baseline
-                              </span>
-                            )}
-                            <span className="text-slate-500">
-                              Costo: {er.costBasis}
-                            </span>
-                          </div>
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                )}
-              </section>
-            </div>
+            <QualitySection
+              gateSubprocessChecks={gateSubprocessChecks}
+              setGateSubprocessChecks={setGateSubprocessChecks}
+              runningGates={runningGates}
+              handleRunQualityGates={handleRunQualityGates}
+              qualityReport={qualityReport}
+              runningEvals={runningEvals}
+              handleRunEvalSuite={handleRunEvalSuite}
+              evalComparison={evalComparison}
+              evalRuns={evalRuns}
+            />
           )}
 
           {/* 5. SECURITY ENGINE */}
           {section === 'security' && (
-            <div className="space-y-4">
-              <section className="surface-panel flex flex-wrap items-center justify-between gap-3 rounded-xl border p-4">
-                <div>
-                  <h3 className="text-[14px] font-semibold text-slate-100">
-                    Security Engine (AgentShield Architecture)
-                  </h3>
-                  <p className="text-[11.5px] text-slate-400">
-                    Escanea código fuente, configuración de agentes, permisos, scripts de package.json y secretos expuestos sin modificar archivos.
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  disabled={runningAudit}
-                  onClick={handleRunSecurityAudit}
-                  className="btn-base btn-primary py-1.5 text-[12px]"
-                >
-                  {runningAudit ? (
-                    <Loader2 size={13} className="animate-spin" />
-                  ) : (
-                    <ShieldAlert size={13} />
-                  )}
-                  {runningAudit ? 'Auditando...' : 'Ejecutar Auditoría de Seguridad'}
-                </button>
-              </section>
-
-              {securityReport && (
-                <>
-                  <section className="grid grid-cols-2 gap-3 sm:grid-cols-6">
-                    <div className="surface-panel rounded-lg border p-3">
-                      <div className="text-[11px] text-slate-400">Risk Score</div>
-                      <div className="mt-1 font-mono text-[20px] font-bold text-slate-100">
-                        {securityReport.riskScore}/100
-                      </div>
-                    </div>
-                    <div className="surface-panel rounded-lg border p-3">
-                      <div className="text-[11px] text-slate-400">Archivos / Agentes</div>
-                      <div className="mt-1 font-mono text-[16px] font-bold text-slate-200">
-                        {securityReport.scannedFiles} / {securityReport.scannedAgents}
-                      </div>
-                    </div>
-                    {(['critical', 'high', 'medium', 'low'] as const).map((sev) => (
-                      <div key={sev} className="surface-panel rounded-lg border p-3">
-                        <div className="text-[11px] uppercase text-slate-400">
-                          {sev}
-                        </div>
-                        <div className="mt-1 font-mono text-[20px] font-bold text-slate-100">
-                          {securityReport.countsBySeverity[sev]}
-                        </div>
-                      </div>
-                    ))}
-                  </section>
-
-                  <section className="surface-panel space-y-2.5 rounded-xl border p-4">
-                    <h4 className="text-[13px] font-semibold text-slate-200">
-                      Hallazgos detectados ({securityReport.findings.length})
-                    </h4>
-                    {securityReport.findings.length === 0 ? (
-                      <div className="rounded-lg border border-emerald-500/30 bg-emerald-500/10 p-4 text-[12.5px] text-emerald-200">
-                        No se detectaron hallazgos de riesgo estático en los archivos analizados.
-                      </div>
-                    ) : (
-                      securityReport.findings.map((f) => (
-                        <div
-                          key={f.id}
-                          className="rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-input)] p-3 text-[12px]"
-                        >
-                          <div className="flex flex-wrap items-center justify-between gap-2">
-                            <div className="flex flex-wrap items-center gap-2">
-                              <span
-                                className={`rounded border px-1.5 py-0.5 font-mono text-[10px] uppercase ${SEVERITY_BADGE[f.severity]}`}
-                              >
-                                {f.severity}
-                              </span>
-                              <span className="font-semibold text-slate-100">
-                                {f.title}
-                              </span>
-                              <span className="font-mono text-[11px] text-sky-300">
-                                {f.file}:{f.line}
-                              </span>
-                            </div>
-                            <span className="font-mono text-[10.5px] text-slate-400">
-                              {f.category} · conf: {f.confidence}
-                            </span>
-                          </div>
-                          <div className="mt-1.5 rounded bg-slate-950/70 px-2.5 py-1.5 font-mono text-[11px] text-slate-300">
-                            {f.evidence}
-                          </div>
-                          <div className="mt-1.5 text-[11.5px] text-slate-400">
-                            <strong>Impacto:</strong> {f.impact}
-                          </div>
-                          <div className="mt-1 text-[11.5px] text-emerald-300">
-                            <strong>Recomendación:</strong> {f.recommendation}
-                          </div>
-                        </div>
-                      ))
-                    )}
-
-                    <div className="rounded-lg border border-amber-500/30 bg-amber-500/5 p-3 text-[11.5px] text-amber-200">
-                      <div className="mb-1 font-semibold">Limitaciones honestas del análisis:</div>
-                      <ul className="list-inside list-disc space-y-0.5 text-amber-200/90">
-                        {securityReport.limitations.map((lim, i) => (
-                          <li key={i}>{lim}</li>
-                        ))}
-                      </ul>
-                    </div>
-                  </section>
-                </>
-              )}
-            </div>
+            <SecuritySection
+              runningAudit={runningAudit}
+              handleRunSecurityAudit={handleRunSecurityAudit}
+              securityReport={securityReport}
+            />
           )}
 
           {/* 6. WORKTREES & VERSIONED PERSISTENCE */}
           {section === 'isolation' && (
-            <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
-              {/* Git Worktree Isolation */}
-              <section className="surface-panel space-y-3 rounded-xl border p-4 text-[12px]">
-                <div className="flex items-center justify-between">
-                  <div className="flex items-center gap-2">
-                    <FolderGit2 size={15} className="text-sky-400" />
-                    <h3 className="text-[13.5px] font-semibold text-slate-100">
-                      Aislamiento de Workspace (Git Worktree)
-                    </h3>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={loadWorktreesAndHealth}
-                    className="btn-base px-2 py-1 text-[11px]"
-                  >
-                    <RefreshCw size={11} />
-                  </button>
-                </div>
-
-                {worktreeAvailability && (
-                  <div
-                    className={`rounded-lg border p-3 ${
-                      worktreeAvailability.available
-                        ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-200'
-                        : 'border-amber-500/30 bg-amber-500/10 text-amber-200'
-                    }`}
-                  >
-                    <div className="font-mono text-[11px] font-semibold">
-                      Modo: {worktreeAvailability.mode}
-                    </div>
-                    <div className="mt-1 text-[11.5px]">
-                      {worktreeAvailability.reason}
-                    </div>
-                  </div>
-                )}
-
-                <div className="flex gap-2">
-                  <input
-                    type="text"
-                    value={worktreeTaskLabel}
-                    onChange={(e) => setWorktreeTaskLabel(e.target.value)}
-                    placeholder="Etiqueta de rama aislada..."
-                    className="field-input flex-1"
-                  />
-                  <button
-                    type="button"
-                    disabled={busyAction || !worktreeAvailability?.available}
-                    onClick={handleCreateWorktree}
-                    className="btn-base btn-primary"
-                  >
-                    Crear Worktree
-                  </button>
-                </div>
-
-                {worktrees.length > 0 && (
-                  <div className="space-y-2">
-                    {worktrees.map((wt) => (
-                      <div
-                        key={wt.id}
-                        className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-input)] p-2.5"
-                      >
-                        <div className="min-w-0 flex-1">
-                          <div className="flex flex-wrap items-center gap-1.5 font-mono text-[11.5px] text-sky-300">
-                            <span className="truncate">{wt.branchName || wt.worktreePath}</span>
-                            {wt.isMain && (
-                              <span className="rounded border border-slate-700 bg-slate-900 px-1.5 py-0.5 text-[9.5px] text-slate-300">
-                                main
-                              </span>
-                            )}
-                            {wt.dirty && (
-                              <span className="rounded border border-amber-500/35 bg-amber-500/15 px-1.5 py-0.5 text-[9.5px] text-amber-300">
-                                dirty
-                              </span>
-                            )}
-                          </div>
-                          <div className="truncate text-[11px] text-slate-400">
-                            {wt.worktreePath} · {wt.status}
-                            {wt.head ? ` · ${wt.head.slice(0, 7)}` : ''}
-                          </div>
-                        </div>
-                        {wt.status === 'active' && !wt.isMain && (
-                          <div className="flex items-center gap-1.5">
-                            <button
-                              type="button"
-                              disabled={busyAction}
-                              onClick={() => handleDiffWorktree(wt)}
-                              className="btn-base px-2 py-1 text-[11px] text-sky-300"
-                            >
-                              <FileCode2 size={11} />
-                              Diff
-                            </button>
-                            <button
-                              type="button"
-                              disabled={busyAction}
-                              onClick={() => handleMergeWorktree(wt)}
-                              className="btn-base px-2 py-1 text-[11px] text-emerald-300"
-                            >
-                              <GitMerge size={11} />
-                              Merge
-                            </button>
-                            <button
-                              type="button"
-                              disabled={busyAction}
-                              onClick={() => handleCleanupWorktree(wt.worktreePath)}
-                              className="btn-base btn-danger px-2 py-1 text-[11px]"
-                            >
-                              Limpiar
-                            </button>
-                          </div>
-                        )}
-                      </div>
-                    ))}
-                  </div>
-                )}
-
-                {worktreeDiff && (
-                  <div className="rounded-lg border border-sky-500/30 bg-slate-950/70 p-3">
-                    <div className="mb-1.5 flex items-center justify-between gap-2">
-                      <span className="font-mono text-[11.5px] font-semibold text-sky-300">
-                        Diff Worktree: {worktreeDiff.branchName} · Commits ahead:{' '}
-                        {worktreeDiff.aheadCommits} · Archivos:{' '}
-                        {worktreeDiff.changedFiles.length}
-                      </span>
-                      <button
-                        type="button"
-                        onClick={() => setWorktreeDiff(null)}
-                        className="text-[11px] text-slate-400 hover:text-slate-200"
-                      >
-                        Cerrar
-                      </button>
-                    </div>
-                    <pre className="max-h-52 overflow-auto font-mono text-[10.5px] text-slate-300">
-                      {worktreeDiff.diff || 'Sin cambios respecto a la rama base.'}
-                    </pre>
-                  </div>
-                )}
-              </section>
-
-              {/* Versioned Persistence & Rollback */}
-              <section className="surface-panel space-y-3 rounded-xl border p-4 text-[12px]">
-                <div className="flex items-center justify-between">
-                  <div className="flex items-center gap-2">
-                    <Archive size={15} className="text-indigo-400" />
-                    <h3 className="text-[13.5px] font-semibold text-slate-100">
-                      Persistencia Versionada, Checksums y Rollback
-                    </h3>
-                  </div>
-                  {persistenceHealth && (
-                    <span
-                      className={`rounded border px-2 py-0.5 font-mono text-[10.5px] ${
-                        persistenceHealth.healthy
-                          ? 'border-emerald-500/35 bg-emerald-500/10 text-emerald-300'
-                          : 'border-rose-500/35 bg-rose-500/10 text-rose-300'
-                      }`}
-                    >
-                      {persistenceHealth.healthy ? 'Integridad OK' : 'Corrupción detectada'}
-                    </span>
-                  )}
-                </div>
-
-                {persistenceHealth && (
-                  <>
-                    <div className="space-y-1.5">
-                      {persistenceHealth.stores.map((s) => (
-                        <div
-                          key={s.storeName}
-                          className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-input)] px-3 py-2"
-                        >
-                          <div>
-                            <span className="font-mono font-semibold text-slate-200">
-                              {s.storeName}.v{s.schemaVersion}.json
-                            </span>
-                            <span className="ml-2 text-[11px] text-slate-400">
-                              ({s.exists ? 'activo' : 'pendiente'} · v{s.expectedVersion})
-                            </span>
-                          </div>
-                          <div className="flex items-center gap-2">
-                            <span
-                              className={`font-mono text-[10.5px] ${
-                                s.checksumValid ? 'text-emerald-400' : 'text-rose-400'
-                              }`}
-                            >
-                              SHA-256: {s.checksumValid ? 'válido' : 'inválido'}
-                            </span>
-                            <button
-                              type="button"
-                              disabled={busyAction}
-                              onClick={() => handleCreateBackup(s.storeName)}
-                              className="btn-base px-2 py-0.5 text-[11px]"
-                            >
-                              Checkpoint
-                            </button>
-                          </div>
-                        </div>
-                      ))}
-                    </div>
-
-                    <div className="border-t border-[var(--border-hairline)] pt-3">
-                      <h4 className="mb-2 text-[12px] font-semibold text-slate-300">
-                        Backups automáticos y manuales ({persistenceHealth.backups.length})
-                      </h4>
-                      {persistenceHealth.backups.length === 0 ? (
-                        <div className="text-[11.5px] text-slate-500">
-                          Aún no hay backups creados. Usa "Checkpoint" arriba para crear uno verificable.
-                        </div>
-                      ) : (
-                        <div className="max-h-52 space-y-1.5 overflow-y-auto">
-                          {persistenceHealth.backups.slice(0, 12).map((b) => (
-                            <div
-                              key={b.id}
-                              className="flex items-center justify-between gap-2 rounded border border-slate-800 bg-slate-950/60 px-2.5 py-1.5"
-                            >
-                              <div className="min-w-0">
-                                <div className="truncate font-mono text-[11px] text-slate-200">
-                                  {b.id}
-                                </div>
-                                <div className="font-mono text-[10px] text-slate-500">
-                                  {b.storeName} · v{b.schemaVersion} · {b.sizeBytes}B ·{' '}
-                                  {new Date(b.createdAt).toLocaleString()}
-                                </div>
-                              </div>
-                              <button
-                                type="button"
-                                disabled={busyAction}
-                                onClick={() => handleRollbackBackup(b.id)}
-                                className="btn-base px-2 py-0.5 text-[11px] text-amber-300"
-                              >
-                                <RotateCcw size={11} />
-                                Restaurar
-                              </button>
-                            </div>
-                          ))}
-                        </div>
-                      )}
-                    </div>
-                  </>
-                )}
-              </section>
-            </div>
+            <IsolationSection
+              loadWorktreesAndHealth={loadWorktreesAndHealth}
+              worktreeAvailability={worktreeAvailability}
+              worktreeTaskLabel={worktreeTaskLabel}
+              setWorktreeTaskLabel={setWorktreeTaskLabel}
+              busyAction={busyAction}
+              handleCreateWorktree={handleCreateWorktree}
+              worktrees={worktrees}
+              handleDiffWorktree={handleDiffWorktree}
+              handleMergeWorktree={handleMergeWorktree}
+              handleCleanupWorktree={handleCleanupWorktree}
+              worktreeDiff={worktreeDiff}
+              setWorktreeDiff={setWorktreeDiff}
+              persistenceHealth={persistenceHealth}
+              handleCreateBackup={handleCreateBackup}
+              handleRollbackBackup={handleRollbackBackup}
+            />
           )}
 
           {/* 7. FORMAL EXTENSION & REAL MCP CONNECTORS */}
           {section === 'extensions' && (
-            <div className="space-y-4">
-              {/* Real JSON-RPC 2.0 MCP Client Panel */}
-              <section className="surface-panel space-y-3 rounded-xl border p-4 text-[12px]">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div>
-                    <h3 className="flex items-center gap-2 text-[13.5px] font-semibold text-slate-100">
-                      <Plug size={14} className="text-cyan-400" />
-                      Conectores MCP Reales (JSON-RPC 2.0 · {mcpServers.length})
-                    </h3>
-                    <p className="mt-0.5 text-[11.5px] text-slate-400">
-                      Conexión real HTTP/SSE con descubrimiento de tools y resources, credenciales cifradas AES-256-GCM y aprobación explícita para tools mutantes.
-                    </p>
-                  </div>
-                  <div className="flex items-center gap-2">
-                    <button
-                      type="button"
-                      onClick={loadMcp}
-                      className="btn-base px-2.5 py-1.5 text-[11.5px]"
-                    >
-                      <RefreshCw size={12} />
-                      Actualizar
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setShowNewMcpForm((v) => !v)}
-                      className="btn-base btn-primary text-[11.5px]"
-                    >
-                      <Plus size={12} />
-                      Añadir servidor MCP
-                    </button>
-                  </div>
-                </div>
-
-                {showNewMcpForm && (
-                  <form
-                    onSubmit={handleSaveMcpServer}
-                    className="grid grid-cols-1 gap-2.5 rounded-lg border border-slate-800 bg-slate-950/60 p-3 md:grid-cols-2"
-                  >
-                    <input
-                      type="text"
-                      value={mcpName}
-                      onChange={(e) => setMcpName(e.target.value)}
-                      placeholder="Nombre (ej. GitHub MCP / Docs MCP)"
-                      className="field-input text-[12px]"
-                    />
-                    <input
-                      type="url"
-                      value={mcpEndpointUrl}
-                      onChange={(e) => setMcpEndpointUrl(e.target.value)}
-                      placeholder="https://mcp.ejemplo.com/rpc"
-                      className="field-input font-mono text-[12px]"
-                    />
-                    <select
-                      value={mcpTransport}
-                      onChange={(e) =>
-                        setMcpTransport(
-                          e.target.value as 'streamable_http' | 'sse_http'
-                        )
-                      }
-                      className="field-input text-[12px]"
-                    >
-                      <option value="streamable_http">Streamable HTTP</option>
-                      <option value="sse_http">SSE + HTTP</option>
-                    </select>
-                    <input
-                      type="password"
-                      value={mcpBearerToken}
-                      onChange={(e) => setMcpBearerToken(e.target.value)}
-                      placeholder="Bearer token (opcional, cifrado en servidor)"
-                      autoComplete="off"
-                      className="field-input font-mono text-[12px]"
-                    />
-                    <div className="flex justify-end gap-2 md:col-span-2">
-                      <button
-                        type="button"
-                        onClick={() => setShowNewMcpForm(false)}
-                        className="btn-base px-3 py-1 text-[11.5px]"
-                      >
-                        Cancelar
-                      </button>
-                      <button
-                        type="submit"
-                        disabled={
-                          busyAction || !mcpName.trim() || !mcpEndpointUrl.trim()
-                        }
-                        className="btn-base btn-primary text-[11.5px]"
-                      >
-                        Guardar servidor MCP
-                      </button>
-                    </div>
-                  </form>
-                )}
-
-                {mcpServers.length === 0 ? (
-                  <div className="rounded-lg border border-dashed border-slate-800 p-4 text-center text-[11.5px] text-slate-500">
-                    No hay servidores MCP registrados todavía para esta cuenta.
-                  </div>
-                ) : (
-                  <div className="space-y-2.5">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span className="text-[11px] text-slate-400">
-                        Argumentos JSON para invocación de tool:
-                      </span>
-                      <input
-                        type="text"
-                        value={mcpToolArgsJson}
-                        onChange={(e) => setMcpToolArgsJson(e.target.value)}
-                        className="field-input min-w-[240px] flex-1 py-1 font-mono text-[11px]"
-                      />
-                    </div>
-
-                    <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
-                      {mcpServers.map((srv) => (
-                        <div
-                          key={srv.id}
-                          className="space-y-2 rounded-lg border border-slate-800 bg-slate-950/60 p-3"
-                        >
-                          <div className="flex items-start justify-between gap-2">
-                            <div className="min-w-0">
-                              <div className="font-semibold text-slate-100">
-                                {srv.name}
-                              </div>
-                              <div className="truncate font-mono text-[10.5px] text-slate-400">
-                                {srv.endpointUrl}
-                              </div>
-                            </div>
-                            <span
-                              className={`shrink-0 rounded border px-2 py-0.5 text-[10px] ${
-                                srv.status === 'connected'
-                                  ? 'border-emerald-500/35 bg-emerald-500/15 text-emerald-300'
-                                  : srv.status === 'error'
-                                    ? 'border-rose-500/35 bg-rose-500/15 text-rose-300'
-                                    : 'border-slate-700 bg-slate-900 text-slate-400'
-                              }`}
-                            >
-                              {srv.status}
-                            </span>
-                          </div>
-
-                          {srv.lastError && (
-                            <div className="text-[11px] text-rose-300">
-                              {srv.lastError}
-                            </div>
-                          )}
-
-                          <div className="flex flex-wrap gap-1.5">
-                            {srv.status === 'connected' ? (
-                              <button
-                                type="button"
-                                disabled={busyAction}
-                                onClick={() => handleDisconnectMcp(srv)}
-                                className="btn-base px-2 py-1 text-[11px]"
-                              >
-                                Desconectar
-                              </button>
-                            ) : (
-                              <button
-                                type="button"
-                                disabled={busyAction}
-                                onClick={() => handleConnectMcp(srv)}
-                                className="btn-base btn-primary px-2 py-1 text-[11px]"
-                              >
-                                Conectar
-                              </button>
-                            )}
-                            <button
-                              type="button"
-                              disabled={busyAction}
-                              onClick={() => handleDeleteMcp(srv)}
-                              className="btn-base btn-danger px-2 py-1 text-[11px]"
-                            >
-                              <Trash2 size={11} />
-                            </button>
-                          </div>
-
-                          {srv.tools.length > 0 && (
-                            <div className="space-y-1 border-t border-slate-800 pt-2">
-                              <div className="text-[10.5px] font-semibold text-slate-300">
-                                Tools ({srv.tools.length}):
-                              </div>
-                              <div className="flex flex-wrap gap-1">
-                                {srv.tools.map((t) => (
-                                  <button
-                                    key={t.name}
-                                    type="button"
-                                    disabled={busyAction || srv.status !== 'connected'}
-                                    onClick={() => handleCallMcpTool(srv, t)}
-                                    title={t.description || t.name}
-                                    className={`rounded border px-2 py-0.5 font-mono text-[10px] ${
-                                      t.readOnly
-                                        ? 'border-sky-500/35 bg-sky-500/10 text-sky-200 hover:bg-sky-500/20'
-                                        : 'border-amber-500/35 bg-amber-500/10 text-amber-200 hover:bg-amber-500/20'
-                                    }`}
-                                  >
-                                    {t.name} ({t.readOnly ? 'RO' : 'RW'})
-                                  </button>
-                                ))}
-                              </div>
-                            </div>
-                          )}
-
-                          {srv.resources.length > 0 && (
-                            <div className="space-y-1 border-t border-slate-800 pt-2">
-                              <div className="text-[10.5px] font-semibold text-slate-300">
-                                Resources ({srv.resources.length}):
-                              </div>
-                              <div className="flex flex-wrap gap-1">
-                                {srv.resources.map((r) => (
-                                  <button
-                                    key={r.uri}
-                                    type="button"
-                                    disabled={busyAction || srv.status !== 'connected'}
-                                    onClick={() => handleReadMcpResource(srv, r.uri)}
-                                    className="rounded border border-slate-700 bg-slate-900 px-2 py-0.5 font-mono text-[10px] text-slate-300 hover:border-cyan-500/40"
-                                  >
-                                    {r.name}
-                                  </button>
-                                ))}
-                              </div>
-                            </div>
-                          )}
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-                )}
-
-                {mcpOutput && (
-                  <pre className="max-h-56 overflow-y-auto rounded border border-slate-800 bg-[var(--bg-input)] p-2.5 font-mono text-[11px] text-slate-200 whitespace-pre-wrap">
-                    {mcpOutput}
-                  </pre>
-                )}
-
-                {mcpActivity.length > 0 && (
-                  <details className="rounded border border-slate-800 p-2">
-                    <summary className="cursor-pointer text-[11px] font-semibold text-slate-300">
-                      Actividad MCP reciente ({mcpActivity.length})
-                    </summary>
-                    <div className="mt-2 max-h-40 space-y-1 overflow-y-auto font-mono text-[10.5px]">
-                      {mcpActivity.slice(0, 15).map((act) => (
-                        <div key={act.id} className="text-slate-400">
-                          [{act.ok ? 'OK' : 'ERR'}] {act.serverName} · {act.action} ·{' '}
-                          {act.detail} ({act.durationMs}ms)
-                        </div>
-                      ))}
-                    </div>
-                  </details>
-                )}
-              </section>
-
-              <section className="surface-panel flex flex-wrap items-center justify-between gap-3 rounded-xl border p-4 text-[12px]">
-                <div>
-                  <h3 className="text-[13.5px] font-semibold text-slate-100">
-                    Registro Formal de Extensiones y Conectores ({extensions.length})
-                  </h3>
-                  <p className="mt-0.5 text-[11.5px] text-slate-400">
-                    Manifiestos declarativos validados con versión semver, permisos explícitos y almacenamiento SHA-256 sin acceso cruzado entre usuarios.
-                  </p>
-                </div>
-                <div className="flex items-center gap-2">
-                  <button
-                    type="button"
-                    onClick={loadExtensions}
-                    className="btn-base px-2.5 py-1.5 text-[11.5px]"
-                  >
-                    <RefreshCw size={12} />
-                    Actualizar
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setShowNewExtForm((v) => !v)}
-                    className="btn-base btn-primary text-[11.5px]"
-                  >
-                    <Plus size={12} />
-                    Registrar manifiesto
-                  </button>
-                </div>
-              </section>
-
-              {showNewExtForm && (
-                <section className="surface-panel space-y-3 rounded-xl border p-4 text-[12px]">
-                  <div className="font-semibold text-slate-200">
-                    Registrar Manifiesto de Extensión (JSON validado)
-                  </div>
-                  <textarea
-                    value={extManifestJson}
-                    onChange={(e) => setExtManifestJson(e.target.value)}
-                    rows={11}
-                    className="field-input w-full font-mono text-[11.5px]"
-                    spellCheck={false}
-                  />
-                  <div className="flex justify-end gap-2">
-                    <button
-                      type="button"
-                      onClick={() => setShowNewExtForm(false)}
-                      className="btn-base px-3 py-1.5 text-[11.5px]"
-                    >
-                      Cancelar
-                    </button>
-                    <button
-                      type="button"
-                      disabled={busyAction}
-                      onClick={handleRegisterExtension}
-                      className="btn-base btn-primary text-[11.5px]"
-                    >
-                      Validar y registrar
-                    </button>
-                  </div>
-                </section>
-              )}
-
-              <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
-                {extensions.map((ext) => (
-                  <article
-                    key={ext.manifest.id}
-                    className="surface-panel flex flex-col justify-between gap-3 rounded-xl border p-4 text-[12px]"
-                  >
-                    <div className="space-y-2">
-                      <div className="flex items-start justify-between gap-2">
-                        <div className="min-w-0">
-                          <div className="flex flex-wrap items-center gap-1.5">
-                            <h4 className="text-[13px] font-semibold text-slate-100">
-                              {ext.manifest.name}
-                            </h4>
-                            <span className="rounded border border-slate-700 bg-slate-900 px-1.5 py-0.5 font-mono text-[10px] text-sky-300">
-                              v{ext.manifest.version}
-                            </span>
-                            {ext.builtin ? (
-                              <span className="rounded border border-indigo-500/35 bg-indigo-500/15 px-1.5 py-0.5 text-[10px] text-indigo-300">
-                                Integrada
-                              </span>
-                            ) : (
-                              <span className="rounded border border-teal-500/35 bg-teal-500/15 px-1.5 py-0.5 text-[10px] text-teal-300">
-                                Comunidad
-                              </span>
-                            )}
-                          </div>
-                          <div className="mt-0.5 font-mono text-[10.5px] text-slate-400">
-                            {ext.manifest.id} · {ext.manifest.category} · {ext.manifest.entryType}
-                          </div>
-                        </div>
-
-                        <span
-                          className={`shrink-0 rounded border px-2 py-0.5 text-[10px] font-medium ${
-                            ext.enabled
-                              ? 'border-emerald-500/35 bg-emerald-500/15 text-emerald-300'
-                              : 'border-slate-700 bg-slate-900 text-slate-400'
-                          }`}
-                        >
-                          {ext.enabled ? 'Activa' : 'Pausada'}
-                        </span>
-                      </div>
-
-                      <p className="text-[11.5px] leading-relaxed text-slate-300">
-                        {ext.manifest.description}
-                      </p>
-
-                      <div className="flex flex-wrap gap-1">
-                        {ext.manifest.permissions.map((perm) => (
-                          <span
-                            key={perm}
-                            className="rounded border border-amber-500/25 bg-amber-500/10 px-1.5 py-0.5 font-mono text-[10px] text-amber-200"
-                          >
-                            perm:{perm}
-                          </span>
-                        ))}
-                        {ext.manifest.capabilities.map((cap) => (
-                          <span
-                            key={cap}
-                            className="rounded border border-slate-700/80 bg-slate-900/70 px-1.5 py-0.5 font-mono text-[10px] text-slate-300"
-                          >
-                            {cap}
-                          </span>
-                        ))}
-                      </div>
-                    </div>
-
-                    <div className="flex items-center justify-between gap-2 border-t border-[var(--border-hairline)] pt-2.5">
-                      <span className="text-[10.5px] text-slate-400">
-                        {ext.compatibilityNote}
-                      </span>
-                      <div className="flex items-center gap-1.5">
-                        <button
-                          type="button"
-                          disabled={busyAction}
-                          onClick={() => handleToggleExtension(ext)}
-                          className="btn-base px-2.5 py-1 text-[11px]"
-                        >
-                          {ext.enabled ? 'Deshabilitar' : 'Habilitar'}
-                        </button>
-                        {!ext.builtin && (
-                          <button
-                            type="button"
-                            disabled={busyAction}
-                            onClick={() => handleRemoveExtension(ext)}
-                            className="btn-base btn-danger px-2 py-1 text-[11px]"
-                            title="Eliminar extensión personalizada"
-                          >
-                            <Trash2 size={11} />
-                          </button>
-                        )}
-                      </div>
-                    </div>
-                  </article>
-                ))}
-              </div>
-            </div>
+            <ExtensionsSection
+              mcpServers={mcpServers}
+              loadMcp={loadMcp}
+              setShowNewMcpForm={setShowNewMcpForm}
+              showNewMcpForm={showNewMcpForm}
+              handleSaveMcpServer={handleSaveMcpServer}
+              mcpName={mcpName}
+              setMcpName={setMcpName}
+              mcpEndpointUrl={mcpEndpointUrl}
+              setMcpEndpointUrl={setMcpEndpointUrl}
+              mcpTransport={mcpTransport}
+              setMcpTransport={setMcpTransport}
+              mcpBearerToken={mcpBearerToken}
+              setMcpBearerToken={setMcpBearerToken}
+              busyAction={busyAction}
+              mcpToolArgsJson={mcpToolArgsJson}
+              setMcpToolArgsJson={setMcpToolArgsJson}
+              handleDisconnectMcp={handleDisconnectMcp}
+              handleConnectMcp={handleConnectMcp}
+              handleDeleteMcp={handleDeleteMcp}
+              handleCallMcpTool={handleCallMcpTool}
+              handleReadMcpResource={handleReadMcpResource}
+              mcpOutput={mcpOutput}
+              mcpActivity={mcpActivity}
+              extensions={extensions}
+              loadExtensions={loadExtensions}
+              setShowNewExtForm={setShowNewExtForm}
+              showNewExtForm={showNewExtForm}
+              extManifestJson={extManifestJson}
+              setExtManifestJson={setExtManifestJson}
+              handleRegisterExtension={handleRegisterExtension}
+              handleToggleExtension={handleToggleExtension}
+              handleRemoveExtension={handleRemoveExtension}
+            />
           )}
         </div>
       </div>

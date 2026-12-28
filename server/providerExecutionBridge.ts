@@ -972,7 +972,6 @@ export class ProviderExecutionBridge {
             usage?: TokenUsageBreakdown;
             recovery?: RecoveryAttemptTrace;
           } | null = null;
-          const startedAt = Date.now();
           try {
             for await (const ev of this.providers.askStream(
               activeMessages,

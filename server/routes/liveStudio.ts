@@ -18,7 +18,6 @@ import {
   verifyPreviewToken,
 } from '../security.ts';
 import type { StudioStore } from '../studioStore.ts';
-import type { LiveStudioProjectType, WorkspaceFileEntry } from '../types.ts';
 import {
   bundlePreviewModuleWithEsbuild,
   compileTailwindV4CssIfAvailable,

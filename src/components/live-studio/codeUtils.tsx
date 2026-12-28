@@ -196,6 +196,7 @@ export function DiffBackupModal({
           <button
             type="button"
             onClick={onClose}
+            aria-label="Cerrar comparación de respaldos"
             className="text-slate-400 hover:text-slate-200"
           >
             <X size={16} />

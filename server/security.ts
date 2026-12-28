@@ -227,6 +227,9 @@ export function buildCspDirectives(options: {
       'https://securetoken.googleapis.com',
     ],
     frameSrc: frameSrcList,
+    // Fase 3 (2026-12-27): anti-clickjacking sin romper el preview
+    // gestionado (AI Studio / Cloud Run embeben la app en iframe).
+    frameAncestors: ["'self'", 'https://*.usercontent.goog', 'https://*.run.app'],
     objectSrc: ["'none'"],
     baseUri: ["'self'"],
     formAction: ["'self'"],
