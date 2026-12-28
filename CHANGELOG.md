@@ -1,5 +1,42 @@
 # Changelog
 
+> Nota de registro (2026-12-27): las entradas 4.8.0, 5.0.0 y 5.1.0 se
+> registraron retrospectivamente en esta fecha a partir de lo documentado
+> en el README y en los informes del repositorio; no consta una fecha de
+> publicación verificable para cada una, por lo que no se les asigna fecha.
+
+## [5.2.0] - sin publicar (preparación 2026-12-28)
+
+- **Decisiones de producto aplicadas en local (2026-12-28, sin publicar)**: licencia Apache-2.0 (`LICENSE` y campo `license` en `package.json`), versión 5.2.0 en `shared/version.ts`, `package.json`, `metadata.json` e `index.html`, modelo público auto-hospedado, descripción y temas del repo aprobados y renombre a `Minato_IA_Studio` pendiente de ejecutar en GitHub al publicar. Sin fecha de release: la publicación requiere la aprobación final de Josué.
+- Incluye el trabajo local de las Fases 0–7 registrado abajo.
+
+## [5.1.0] - registro retrospectivo 2026-12-27
+
+### M-008 Autonomía Operativa y estabilización
+- **Fase 7 de producto/release, preparación local (2026-12-27, sin publicar y sin decidir)**: decisión de producto con opciones y recomendación (`docs/DECISION-PRODUCTO.md`), checklist honesto de release con commits propuestos y bloqueos reales (`docs/RELEASE-CHECKLIST.md`), borrador de notas para la versión propuesta 5.2.0 sin aplicar (`docs/RELEASE-DRAFT.md`) y borrador de privacidad sin publicar (`docs/PRIVACY-DRAFT.md`). Simulacro de respaldo/restauración verificado (respaldo de la Fase 6, manifiesto 495/495 OK, procedimiento en `docs/ARCHITECTURE.md`). Licencia, nombre, descripción, versión, visibilidad y publicación quedan pendientes de la decisión explícita de Josué; la versión del código sigue en 5.1.0.
+- **M-008: Autonomía Operativa y Disponibilidad Inteligente**: nuevo `server/autonomous/intelligentProviderManager.ts` (10 estados de proveedor, TTL de verificación, `probeProvider`, historial de cambios, observabilidad sin secretos, mapeo tarea → capacidades, aislamiento por `ownerUid`) y suite `tests/m008OperationalAutonomy.test.ts`, documentados en `M008_OPERATIONAL_AUTONOMY_FINAL_REPORT.md`.
+- **Sincronización oficial de versión `5.1.0`** en `shared/version.ts`, `package.json`, `metadata.json` e `index.html`; README y CHANGELOG alineados en la Fase 0 de estabilización.
+- **Fase 1 de pruebas en verde (local, sin publicar)**: suite completa 1027/1027 en dos corridas seguidas. Correcciones: expectativas de versión alineadas a 5.1.0, timeout de Vitest alineado con los subprocesos del producto (60 s), mock E2E por identidad exacta del agente, certificación que ya no trata un bloqueo por ruta protegida interna como escape del proyecto, y scripts `test:fast`/`test:e2e` (`npm test` sigue corriendo la suite completa).
+- **Fase 0 de estabilización (local, sin publicar)**: `package-lock.json` recuperado para instalación reproducible con `npm ci`, CI definido en `.github/workflows/ci.yml` (Node 22, typecheck + pruebas + build, sin secretos) y plan de mejora por fases en `docs/PLAN-MEJORAS.md`.
+
+- **Fase 6 de calidad continua (local, sin publicar)**: ESLint real TypeScript/React (`npm run lint`, conservando el lint de reglas Firestore; errores reales corregidos, `exhaustive-deps` como aviso), typecheck de pruebas con línea base histórica que solo puede reducirse (`npm run typecheck:tests`, 319 errores en 71 archivos tras corregir los imports de tipos claros), cobertura v8 medida (`npm run test:coverage`: líneas 60,46 % total, `server/` 75,53 %, `src/` 9,38 %; umbrales 60/59/52/51, sin bloquear en CI), job de CI con `cargo test --workspace` para el motor Rust, comando único `npm run verify`, guía de arquitectura en `docs/ARCHITECTURE.md` y timeouts explícitos de caso alineados a 60 s. Emulador de Firestore documentado como pendiente con procedimiento exacto (sin Firebase CLI ni Java en el entorno). DevDependencies nuevas solo de desarrollo: `typescript-eslint`, `eslint-plugin-react-hooks`, `@vitest/coverage-v8`.
+- **Fase 5 de frontend modular (local, sin publicar)**: `GlobalChatTab.tsx` (6.982 → 2.320 líneas), `AutonomousControlTab.tsx` (5.122 → 2.420), `WorkspaceTab.tsx` (4.636 → 2.426), `App.tsx` (4.443 → 1.487), `LiveStudioTab.tsx` (3.771 → 2.464) y `EngineeringTab.tsx` (2.871 → 1.940) partidos por dominios en `src/components/global-chat/`, `autonomous-control/`, `workspace/`, `live-studio/`, `engineering/` y `src/app/`, con extracción mecánica, props tipadas y API pública intacta, sin cambio visual. Presupuesto de bundle por chunk (`scripts/bundle-budget.mjs`, en CI), `aria-label` en botones de solo icono y suite completa 1087/1087 con typecheck, escaneos y build en verde; capturas visuales pendientes por falta de navegador en el entorno de trabajo.
+- **Fase 4 de monolitos backend (local, sin publicar)**: `server/workspace.ts` (7.552 líneas), `server/providers.ts` (8.872) y `server/orchestrator.ts` (10.928) partidos por dominios en `server/workspace/`, `server/providers/` y `server/orchestrator/`, con fachadas que reexportan exactamente la API pública histórica (20/46/6 exports verificados) y clases gigantes en capas por herencia sin reescribir lógica ni ciclos de importación. Único módulo sobre ~2.500 líneas: `globalOrchestratorRunStream.ts`, un solo método `runStream` inseparable sin extracción de fases con caracterización adicional (documentado en el plan). Suite completa 1087/1087, typecheck, escaneos de rutas/secretos y build en verde.
+- **Fase 3 de seguridad y superficie de ataque (local, sin publicar)**: inventario generado de 381 rutas en `docs/ROUTE-INVENTORY.md` (366 autenticadas, 3 con token del puente local, 9 públicas documentadas; ninguna mutante sin autenticación salvo login/logout), matriz de aislamiento por router con routers reales (`tests/routeIsolationMatrix.test.ts`), escaneo local de secretos sin dependencias nuevas y pasos de inventario/secretos/`npm audit --audit-level=high` en CI. Endurecimientos: Vite en loopback con `allowedHosts` restringido a local y dominios de preview gestionados, `frame-ancestors` en la CSP principal, plantilla Cloud Run con `maxScale: "1"` hasta configurar secretos compartidos y repos principales bloqueados en el gateway de respaldo ampliados a Minato_IA_Stude/Minatov.
+- **Fase 2 de limpieza (local, sin publicar)**: 18 informes históricos movidos de la raíz a `docs/reports/` con contenido íntegro, índice de documentación en `docs/README.md`, README de portada mejorado sin eliminar información técnica y retiro de `.vitest/json/output.json` (salida generada, preservada en respaldo). Auditoría individual de `public/assets/aistudio/` y `public/downloads/` en `docs/PUBLIC-ASSETS-AUDIT.md`; `.minato-audit-baseline/` y `m001-unblock-evidence/` conservados en su ubicación. Con la decisión aprobada por Josué se retiraron los 2 ZIP y las 8 imágenes PNG de `public/` (preservados en respaldo e historial Git) y se movieron los 17 documentos a `docs/reports/m001/` y `docs/reports/aistudio-archive/` con contenido íntegro verificado por SHA-256; `public/` quedó solo con `minato-icon.svg`.
+
+## [5.0.0] - registro retrospectivo 2026-12-27
+
+### Validación TypeScript y sincronización de versión
+- **Motor de validación TypeScript (`E_TYPESCRIPT`)** con y sin `tsconfig.json`, soporte de `references`, alias, proyectos mixtos JS+TS y clasificación de diagnósticos, según lo documentado en el README.
+- **Sincronización oficial de versión `5.0.0`** en `shared/version.ts`, `package.json`, `metadata.json`, `index.html` y módulos asociados.
+
+## [4.8.0] - registro retrospectivo 2026-12-27
+
+### Motor nativo Rust e historial
+- **Arquitectura híbrida Rust + TypeScript** (`native/`, `server/nativeEngine.ts`): 6 crates en Rust puro sin dependencias externas, puente IPC stdio JSON-lines con fallback a TypeScript, circuit breaker, timeouts y cancelación.
+- **Optimización de Historial y Exportaciones** y observabilidad del motor nativo, según lo documentado en el README.
+
 ## [4.6.0] - 2026-12-19
 
 ### Real Autonomous Execution & Intelligence Evolution (Zero False Positives)

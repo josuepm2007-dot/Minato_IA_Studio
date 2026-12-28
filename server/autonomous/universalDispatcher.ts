@@ -922,7 +922,7 @@ export class UniversalExecutionDispatcher {
     let ok = partial.ok;
     let error = partial.error;
     let simulated = Boolean(partial.simulated || partial.evidences.some((e) => e.simulated));
-    let hasVerifiedRealEvidence = partial.evidences.some(
+    const hasVerifiedRealEvidence = partial.evidences.some(
       (e) => e.verified && !e.simulated && e.verificationStatus !== 'verification_failed'
     );
     let verified = Boolean(partial.verified ?? (ok && hasVerifiedRealEvidence && !simulated));

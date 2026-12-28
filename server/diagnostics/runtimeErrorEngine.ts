@@ -1146,7 +1146,7 @@ export function diagnoseRuntimeError(
 
   let family: RuntimeErrorFamily = 'unknown';
   let subType = 'unclassified';
-  let severity: 'error' | 'warning' | 'critical' = 'error';
+  const severity: 'error' | 'warning' | 'critical' = 'error';
   let detected = isRuntimeOrFrameworkErrorText(combined);
   const probableCauses: string[] = [];
   const evidence: string[] = [];

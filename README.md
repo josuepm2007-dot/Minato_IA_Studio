@@ -1,6 +1,87 @@
-# MINATO Beta (v5.0.0)
+# MINATO Beta (v5.2.0)
 
 Entorno web multi-proveedor y multi-agente en **TypeScript, React, Vite, Express y motor nativo opcional en Rust puro (`native/`)** para orquestar equipos de agentes de IA en paralelo, gestionar **Proyectos** persistentes, editar y previsualizar código en tiempo real desde **Live Studio**, obtener **Información Universal** en vivo y ejecutar **Real Autonomous Execution** integrado directamente en Chat Global con garantías estrictas de aislamiento multiusuario, verificación real y cero falsos positivos.
+
+## Estado del proyecto
+
+MINATO Beta v5.2.0 está en un plan de mejora por fases
+([`docs/PLAN-MEJORAS.md`](docs/PLAN-MEJORAS.md)), ejecutado localmente y
+con aprobación explícita por fase antes de publicar:
+
+- **Fase 0 — Estabilizar la base:** completada localmente (lockfile
+  reproducible, CI definido, documentación sincronizada a v5.1.0).
+- **Fase 1 — Pruebas en verde:** completada localmente (suite completa
+  1027/1027 en dos corridas seguidas).
+- **Fase 2 — Limpieza y presentación:** completada localmente, incluida
+  la decisión sobre `public/` ([auditoría](docs/PUBLIC-ASSETS-AUDIT.md)).
+- **Fase 3 — Seguridad y superficie:** completada localmente (inventario
+  de 381 rutas, matriz de aislamiento, escaneos en CI).
+- **Fase 4 — Monolitos del backend:** completada localmente (fachadas
+  con API intacta; salvedad `runStream` documentada).
+- **Fase 5 — Frontend modular:** completada localmente (componentes
+  ≤2.464 líneas, presupuesto de bundle; capturas pendientes).
+- **Fase 6 — Calidad continua:** completada localmente (ESLint real,
+  línea base de tipos de pruebas, cobertura medida, Rust en CI,
+  `npm run verify`, [guía de arquitectura](docs/ARCHITECTURE.md)).
+- **Fase 7 — Producto y release:** preparación completada localmente
+  ([decisión de producto](docs/DECISION-PRODUCTO.md),
+  [checklist de release](docs/RELEASE-CHECKLIST.md) y
+  [borrador de notas](docs/RELEASE-DRAFT.md)); decisiones tomadas el
+  2026-12-28 (licencia Apache-2.0, versión 5.2.0, público
+  auto-hospedado, renombre a `Minato_IA_Studio` al publicar);
+  publicación pendiente de la aprobación final de Josué.
+  Nada de las Fases 0–7 está publicado todavía.
+
+Limitaciones conocidas, sin maquillar: es una beta auto-hospedada sin
+servicio ni soporte comprometidos; el método `runStream` sigue siendo un
+bloque único de ~7.000 líneas; el frontend apenas tiene pruebas de
+render (cobertura de `src/` 9,38 %) y faltan capturas visuales; quedan
+319 errores históricos de tipos en pruebas en una línea base que solo
+puede reducirse, 53 avisos de dependencias de efectos de React, reglas
+de Firestore sin pruebas de emulador activadas y un chunk
+`vendor-firebase` de 593,67 kB. Detalle en el
+[checklist de release](docs/RELEASE-CHECKLIST.md).
+
+## Cómo correrlo
+
+Requiere Node.js ≥ 20.
+
+```bash
+npm ci                 # Instalación reproducible desde package-lock.json
+cp .env.example .env   # opcional
+npm run dev            # Express + Vite en http://127.0.0.1:3000
+```
+
+El servidor escucha en `127.0.0.1` por defecto; la exposición externa está
+bloqueada salvo activación explícita con secreto (ver variables de entorno
+más abajo). Verificación completa con un comando: `npm run verify` (lint,
+typecheck, inventario de rutas, escaneo de secretos, suite completa,
+build y presupuesto de bundle). Piezas sueltas: `npm run lint`,
+`npm run typecheck`, `npm test`, `npm run test:fast`, `npm run test:e2e`,
+`npm run test:coverage` y `npm run build`.
+
+## Documentación
+
+- [Índice de documentación](docs/README.md) — informes históricos M-001 a
+  M-008, informes maestros y sistema autónomo en
+  [`docs/reports/`](docs/reports/).
+- [Plan de mejoras por fases](docs/PLAN-MEJORAS.md)
+- [Decisión de producto](docs/DECISION-PRODUCTO.md) ·
+  [Checklist de release](docs/RELEASE-CHECKLIST.md) ·
+  [Borrador de notas de release](docs/RELEASE-DRAFT.md) ·
+  [Borrador de privacidad](docs/PRIVACY-DRAFT.md) — Fase 7, sin publicar
+  con decisiones tomadas el 2026-12-28 (Apache-2.0, 5.2.0, público
+  auto-hospedado); la publicación requiere la aprobación final de Josué.
+- [Guía de arquitectura](docs/ARCHITECTURE.md) — mapa de módulos, flujo, límites de seguridad y verificación.
+- [CHANGELOG](CHANGELOG.md) · [Contribuir](CONTRIBUTING.md) ·
+  [Especificación de seguridad](security_spec.md)
+- [Auditoría de activos públicos](docs/PUBLIC-ASSETS-AUDIT.md)
+
+## Novedades clave en MINATO Beta (v5.1.0)
+
+- **M-008: Autonomía Operativa y Disponibilidad Inteligente (`server/autonomous/intelligentProviderManager.ts`, `docs/reports/M008_OPERATIONAL_AUTONOMY_FINAL_REPORT.md`):** administrador inteligente de proveedores con 10 estados, TTL de verificación, `probeProvider`, historial de cambios, observabilidad sin secretos y mapeo tarea → capacidades, con aislamiento estricto por `ownerUid`; incluye router inteligente por capacidades, smart failover, continuidad de tareas con checkpoints, administración inteligente de agentes/rutas/skills, servicios auxiliares independientes, observabilidad integrada y su suite operacional `tests/m008OperationalAutonomy.test.ts`.
+- **Sincronización oficial de versión a `v5.1.0`:** `shared/version.ts`, `package.json`, `metadata.json` e `index.html` ya estaban en 5.1.0; esta actualización alinea también el README y el CHANGELOG.
+- **Estabilización (Fase 0, local):** `package-lock.json` recuperado para instalaciones reproducibles con `npm ci`, configuración de CI en `.github/workflows/ci.yml` y plan de mejora por fases en [`docs/PLAN-MEJORAS.md`](docs/PLAN-MEJORAS.md).
 
 ## Novedades clave en MINATO Beta (v5.0.0)
 
@@ -23,7 +104,7 @@ Entorno web multi-proveedor y multi-agente en **TypeScript, React, Vite, Express
 
 ## Novedades clave en MINATO Beta (v4.4.0)
 
-- **Auditoría maestra de los 9 repositorios externos integrada (`EXTERNAL_REPO_AUDIT_MATRIX`, `MINATO_4.4.0_MASTER_REPORT.md`):** registro verificable de licencias, conteo de archivos, stack, evidencia y decisión de integración (incluyendo exclusión estricta de `Skyvern AGPL-3.0` del núcleo).
+- **Auditoría maestra de los 9 repositorios externos integrada (`EXTERNAL_REPO_AUDIT_MATRIX`, `docs/reports/MINATO_4.4.0_MASTER_REPORT.md`):** registro verificable de licencias, conteo de archivos, stack, evidencia y decisión de integración (incluyendo exclusión estricta de `Skyvern AGPL-3.0` del núcleo).
 - **Sistema Universal de Herramientas (`ToolCapabilityRegistry.listUniversalTools()` / `GET /api/autonomous/tools/universal`):** contrato unificado sobre capacidades nativas, dinámicas, MCP, Computer Use, Browser, Workflows y Workspace.
 - **Recibos de ejecución SHA-256 y bitácora de auditoría (`ExecutionVerifier`, `GET /api/autonomous/tasks/:taskId/receipt`, `GET /api/autonomous/audit-events`):** recibos canónicos firmados por hash con evidencia redactada de secretos.
 - **Seguridad reforzada en `AutonomousPermissionManager`:** aprobaciones de un solo uso contra replay, confinamiento de rutas con verificación de enlaces simbólicos (`realpathSync`), detección bilingüe (ES/EN) de prompt injection, `wrapUntrustedContent()` y lista blanca estricta de subcomandos `git`.
@@ -117,7 +198,7 @@ Entorno web multi-proveedor y multi-agente en **TypeScript, React, Vite, Express
 ## Requisitos y ejecución
 
 ```bash
-npm install
+npm ci
 cp .env.example .env   # opcional
 npm run dev            # Inicia Express + Vite en http://127.0.0.1:3000
 ```
@@ -126,8 +207,15 @@ npm run dev            # Inicia Express + Vite en http://127.0.0.1:3000
 
 ```bash
 npm test               # Suite completa (seguridad, reglas Firestore, resiliencia y evolución universal)
+npm run test:fast      # Suite sin los 7 archivos pesados/E2E
+npm run test:e2e       # Solo los 7 archivos pesados/E2E
 npm run typecheck      # Verificación TypeScript estricta (tsc --noEmit)
 npm run lint:eslint    # ESLint + plugin eslint-plugin-security-rules para firestore.rules
 npm run build          # Compilación de producción con chunks lazy (Vite)
+npm run security:routes   # Inventario de rutas: sin mutantes públicas sin documentar
+npm run security:secrets  # Escaneo local de secretos (nunca imprime valores)
 ```
 
+## Licencia
+
+Apache License 2.0. Ver [`LICENSE`](LICENSE).

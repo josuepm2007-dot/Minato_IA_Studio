@@ -7,7 +7,14 @@ export const DEFAULT_BACKUP_REPO = 'josuepm2007-dot/MINATO-PROJECT-BACKUPS';
 export const DEFAULT_BACKUP_BRANCH = 'main';
 export const DEFAULT_BACKUP_SHARED_NAMESPACE = 'shared';
 
-const BLOCKED_MAIN_REPOS = new Set(['josuepm2007-dot/minato.5.1.0']);
+// Fase 3 (2026-12-27): el gateway de respaldos nunca debe apuntar a un
+// repositorio principal de MINATO, incluido el actual Minato_IA_Stude.
+const BLOCKED_MAIN_REPOS = new Set([
+  'josuepm2007-dot/minato.5.1.0',
+  'josuepm2007-dot/minato_ia_stude',
+  'josuepm2007-dot/minatov',
+  'josuepm2007-dot/minato',
+]);
 const REPO_RE = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/;
 
 export interface BackupGatewayConfig {

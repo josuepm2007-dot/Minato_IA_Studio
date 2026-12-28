@@ -387,7 +387,7 @@ function extractAstRelativeImports(
 ): { imports: ExtractedAstImport[]; skippedByTruncation: number } {
   const isTsx = relPath.endsWith('.tsx') || relPath.endsWith('.jsx');
   const scriptKind = isTsx ? ts.ScriptKind.TSX : ts.ScriptKind.TS;
-  const sf = ts.createSourceFile(relPath, content, ts.ScriptTarget.Latest, true, scriptKind);
+  const sf = ts.createSourceFile(relPath, content, ts.ScriptTarget.Latest, false, scriptKind);
   const out: ExtractedAstImport[] = [];
   let skippedByTruncation = 0;
 
@@ -1020,7 +1020,7 @@ export function runQualityClassificationGate(
             : ext === '.ts'
               ? ts.ScriptKind.TS
               : ts.ScriptKind.JS;
-      const sf = ts.createSourceFile(file.relPath, file.content, ts.ScriptTarget.Latest, true, scriptKind);
+      const sf = ts.createSourceFile(file.relPath, file.content, ts.ScriptTarget.Latest, false, scriptKind);
       commentLines = buildLineCommentSet(sf, file.content);
 
       const lineOf = (node: ts.Node) =>

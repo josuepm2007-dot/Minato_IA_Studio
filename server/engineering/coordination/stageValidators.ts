@@ -1196,7 +1196,7 @@ export async function runHttpTestsStage(
         ? path.join(compat.moduleRoot, 'node_modules')
         : undefined;
 
-    let command = process.execPath;
+    const command = process.execPath;
     let spawnArgs: string[] = [];
     let tsxCli = '';
 
@@ -1231,7 +1231,6 @@ export async function runHttpTestsStage(
     let proc: ChildProcess | null = null;
     let exitCode: number | null = null;
     let serverStarted = false;
-    let serverStopped = true;
     let earlyExit = false;
 
     try {
@@ -1270,7 +1269,6 @@ export async function runHttpTestsStage(
         detached: false,
       });
       activeChildProcesses.add(proc);
-      serverStopped = false;
 
       proc.stdout?.on('data', (buf: Buffer) => {
         if (stdout.length < MAX_OUTPUT_BYTES) {
@@ -1285,12 +1283,10 @@ export async function runHttpTestsStage(
       proc.once('exit', (code) => {
         earlyExit = true;
         exitCode = code;
-        serverStopped = true;
       });
       proc.once('error', (err) => {
         earlyExit = true;
         stderr += `\n${err.message}`;
-        serverStopped = true;
       });
 
       const startupTimeoutMs = Math.max(
@@ -1385,7 +1381,6 @@ export async function runHttpTestsStage(
       });
     } finally {
       await stopChildProcessSafely(proc, 2_000);
-      serverStopped = true;
       cleanupTempDir(sandboxHome);
     }
   });
@@ -1975,7 +1970,7 @@ function sha256File(filePath: string): string | null {
 function parseJsoncLoose(raw: string): { ok: true; data: Record<string, unknown> } | { ok: false; error: string } {
   try {
     // Strip UTF-8 BOM
-    let src = raw.replace(/^\uFEFF/, '');
+    const src = raw.replace(/^\uFEFF/, '');
     let out = '';
     let inString = false;
     let escape = false;

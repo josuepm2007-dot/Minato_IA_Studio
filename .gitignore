@@ -10,3 +10,5 @@ backups/
 logs/
 .minato-backups/
 /*.zip
+.vitest/
+coverage/

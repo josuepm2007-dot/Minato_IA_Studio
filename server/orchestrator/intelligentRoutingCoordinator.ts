@@ -23,7 +23,6 @@ import type {
   AutonomousTeamMemberPlan,
   CoordinationMode,
   GlobalChatMode,
-  ManualAgentOverride,
   RoutingAssignment,
 } from '../types.ts';
 import {

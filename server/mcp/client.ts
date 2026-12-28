@@ -718,7 +718,6 @@ export class McpClientManager {
 
     let scopedProjectId: string | undefined;
     let scopedSessionId: string | undefined;
-    let scopedRoot: string | undefined;
 
     const permChecker = new AutonomousPermissionManager();
     if (options?.executionContext !== undefined) {
@@ -747,7 +746,6 @@ export class McpClientManager {
       }
       scopedProjectId = ctx.projectId;
       scopedSessionId = ctx.sessionId;
-      scopedRoot = ctx.canonicalProjectRoot;
     } else {
       // Fail-closed: if caller supplies project/root scope or path-like arguments without a valid context, deny!
       const hasProjectArg =

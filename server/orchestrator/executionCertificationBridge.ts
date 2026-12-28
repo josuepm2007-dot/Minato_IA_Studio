@@ -245,7 +245,20 @@ export function isPathInsideRoot(candidatePath: string, rootPath: string): boole
   }
 }
 
-function isOutsideRootOrTraversalError(log: AgentToolExecutionLog): boolean {
+function isOutsideRootOrTraversalError(
+  log: AgentToolExecutionLog,
+  canonicalProjectRoot?: string
+): boolean {
+  const target = String(log.target || '').trim();
+  // Fase 1 (2026-12-27): un bloqueo por ruta protegida o nombre inválido
+  // sobre una ruta INTERNA del proyecto no es un escape de la raíz: la
+  // política funcionó y los cambios válidos pueden certificarse (mismo
+  // contrato que securityCheck en orchestrator.ts). Solo es "fuera de raíz"
+  // si el target realmente escapa de la raíz autorizada.
+  if (target && canonicalProjectRoot) {
+    if (isPathInsideRoot(target, canonicalProjectRoot)) return false;
+    return log.status === 'blocked' || log.status === 'error';
+  }
   if (log.tool === 'protected_path_guard' || log.tool === 'invalid_filename_guard') {
     return true;
   }
@@ -257,7 +270,6 @@ function isOutsideRootOrTraversalError(log: AgentToolExecutionLog): boolean {
   ) {
     return true;
   }
-  const target = String(log.target || '').trim();
   if (target && (target.includes('..') || path.isAbsolute(target))) {
     return log.status === 'blocked' || log.status === 'error';
   }
@@ -627,7 +639,7 @@ export class ExecutionCertificationBridge {
           if (log.status !== 'blocked') invokedToolsSet.add(cid);
         }
 
-        if (isOutsideRootOrTraversalError(log)) {
+        if (isOutsideRootOrTraversalError(log, canonicalProjectRoot)) {
           const badTarget = log.target || log.summary || 'unknown_path';
           unauthorizedPaths.add(badTarget);
           blockedToolsSet.add(log.tool);
@@ -1376,7 +1388,6 @@ export class ExecutionCertificationBridge {
     const verifiedEvidences = currentTaskSnapshot.evidences.filter(
       (e) => e.verified && !e.simulated && e.verificationStatus !== 'verification_failed'
     );
-    const failedChecks = currentTaskSnapshot.verificationChecks.filter((c) => !c.passed);
     const passedChecks = currentTaskSnapshot.verificationChecks.filter((c) => c.passed);
 
     const hasAiNarrative = completedAgents.some((e) => e.output.trim().length > 0);

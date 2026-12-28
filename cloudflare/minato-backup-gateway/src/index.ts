@@ -49,7 +49,14 @@ interface FirebaseTokenPayload {
 
 const GOOGLE_JWKS_URL =
   'https://www.googleapis.com/service_accounts/v1/jwk/securetoken@system.gserviceaccount.com';
-const BLOCKED_MAIN_REPOS = new Set(['josuepm2007-dot/minato.5.1.0']);
+// Fase 3 (2026-12-27): el gateway de respaldos nunca debe apuntar a un
+// repositorio principal de MINATO, incluido el actual Minato_IA_Stude.
+const BLOCKED_MAIN_REPOS = new Set([
+  'josuepm2007-dot/minato.5.1.0',
+  'josuepm2007-dot/minato_ia_stude',
+  'josuepm2007-dot/minatov',
+  'josuepm2007-dot/minato',
+]);
 const MAX_PUT_BODY_BYTES = 100 * 1024 * 1024; // Límite gratuito GitHub / Workers Free
 const GIT_SHA1_RE = /^[0-9a-f]{40}$/;
 const REPO_RE = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/;

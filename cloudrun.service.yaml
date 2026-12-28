@@ -9,7 +9,13 @@ spec:
     metadata:
       annotations:
         autoscaling.knative.dev/minScale: "0"
-        autoscaling.knative.dev/maxScale: "5"
+        # Fase 3 (2026-12-27): plantilla segura por defecto con 1 instancia.
+        # Sube maxScale solo tras configurar los secretos compartidos de
+        # abajo (MINATO_API_SECRET + MINATO_REQUIRE_SHARED_SIGNING_KEY y la
+        # clave maestra de credenciales); con varias instancias y claves
+        # por instancia, las sesiones y credenciales dejan de ser válidas
+        # entre instancias.
+        autoscaling.knative.dev/maxScale: "1"
     spec:
       containers:
         - image: REGION-docker.pkg.dev/PROJECT_ID/REPO/minato-beta:latest

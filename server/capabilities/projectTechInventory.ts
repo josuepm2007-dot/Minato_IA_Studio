@@ -5,7 +5,6 @@ import type {
   ProjectTechInventory,
   TechInventoryDependencyItem,
   TechInventoryDependencyType,
-  TechInventoryEcosystem,
   TechInventoryFrameworkCategory,
   TechInventoryFrameworkItem,
   TechInventoryInstallStatus,

@@ -18,7 +18,6 @@ import {
   type SearchHit,
   SearchEngineRegistry,
   webFetchForResearch,
-  type WebResearchFetchResult,
   wrapUntrustedExternalContent,
 } from './webResearch.ts';
 

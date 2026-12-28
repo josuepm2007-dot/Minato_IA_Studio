@@ -1,9 +1,8 @@
 import crypto from 'node:crypto';
 import { createInitialEngineeringAgents } from '../engineering/agents/catalog.ts';
-import type { EngineeringDomain, SpecializedAgentRole } from '../engineering/types.ts';
+import type { EngineeringDomain } from '../engineering/types.ts';
 import type {
   AgentProfile,
-  AgentRole,
   AutonomousTeamMemberPlan,
   ExecutionWavePlan,
   GlobalAgentExecution,
