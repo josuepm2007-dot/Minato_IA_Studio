@@ -61,6 +61,8 @@ export abstract class GlobalOrchestratorWorkspaceActionsLayer extends GlobalOrch
     rewriteConversionFailures: Array<{ path: string; reason: string }>;
     /** Fase 14.5: intentos de solo metadatos bloqueados en greenfield. */
     metadataOnlyPaths: string[];
+    /** Fase 14.6: parches que no aplicaron (diff mal formado/search ambiguo). */
+    patchApplyFailures: Array<{ path: string; reason: string }>;
   } {
     const touched: string[] = [];
     const logs: AgentToolExecutionLog[] = [];
@@ -71,6 +73,7 @@ export abstract class GlobalOrchestratorWorkspaceActionsLayer extends GlobalOrch
     }> = [];
     const rewriteConversionFailures: Array<{ path: string; reason: string }> = [];
     const metadataOnlyPaths: string[] = [];
+    const patchApplyFailures: Array<{ path: string; reason: string }> = [];
     const permCheck = validateAgentActionPermission(agent, 'write_workspace');
     const canWrite =
       allowWorkspaceWrite &&
@@ -86,7 +89,7 @@ export abstract class GlobalOrchestratorWorkspaceActionsLayer extends GlobalOrch
       outputText,
       canWrite && !incrementalOpts?.incrementalMode
     );
-    if (!actions) return { touched, logs, incompleteFiles, rewriteConversionFailures, metadataOnlyPaths };
+    if (!actions) return { touched, logs, incompleteFiles, rewriteConversionFailures, metadataOnlyPaths, patchApplyFailures };
 
     if (actions.memory && agent.allowedTools.includes('memory_rw')) {
       this.studioStore.addMemory({
@@ -122,10 +125,10 @@ export abstract class GlobalOrchestratorWorkspaceActionsLayer extends GlobalOrch
         summary:
           'Escritura directa deshabilitada para esta ejecución/agente; los cambios quedaron solo como propuesta.',
       });
-      return { touched, logs, incompleteFiles, rewriteConversionFailures, metadataOnlyPaths };
+      return { touched, logs, incompleteFiles, rewriteConversionFailures, metadataOnlyPaths, patchApplyFailures };
     }
 
-    if (!projectPath) return { touched, logs, incompleteFiles, rewriteConversionFailures, metadataOnlyPaths };
+    if (!projectPath) return { touched, logs, incompleteFiles, rewriteConversionFailures, metadataOnlyPaths, patchApplyFailures };
 
     for (const folder of actions.folders) {
       try {
@@ -377,6 +380,8 @@ export abstract class GlobalOrchestratorWorkspaceActionsLayer extends GlobalOrch
           ((fileItem.edits && fileItem.edits.length > 0) || Boolean(fileItem.diff))
         ) {
           if (!preExists) {
+            const reason = `No se puede aplicar parche incremental porque "${normItemPath}" no existe en disco.`;
+            patchApplyFailures.push({ path: normItemPath, reason });
             logs.push({
               id: `tool-${crypto.randomUUID().slice(0, 8)}`,
               timestamp: new Date().toISOString(),
@@ -385,7 +390,7 @@ export abstract class GlobalOrchestratorWorkspaceActionsLayer extends GlobalOrch
               tool: 'patch_apply_error',
               target: fileItem.path,
               status: 'error',
-              summary: `No se puede aplicar parche incremental porque "${fileItem.path}" no existe en disco.`,
+              summary: reason,
             });
             continue;
           }
@@ -423,6 +428,11 @@ export abstract class GlobalOrchestratorWorkspaceActionsLayer extends GlobalOrch
                 summary: `Parche no aplicó (${patchCause}) Se usó el contenido completo propuesto por el agente como reescritura de "${fileItem.path}", sujeto a las guardas de alcance/reconstrucción.`,
               });
             } else {
+              // Fase 14.6: el fallo de formato viaja al orquestador para
+              // reintentar UNA vez con el motivo exacto en vez de
+              // bloquear al agente sin segunda oportunidad.
+              const reason = `${patchCause} Sin contenido completo sustancial propuesto, no hubo reescritura de respaldo; no se escribió nada en "${normItemPath}".`;
+              patchApplyFailures.push({ path: normItemPath, reason });
               logs.push({
                 id: `tool-${crypto.randomUUID().slice(0, 8)}`,
                 timestamp: new Date().toISOString(),
@@ -431,7 +441,7 @@ export abstract class GlobalOrchestratorWorkspaceActionsLayer extends GlobalOrch
                 tool: 'patch_apply_error',
                 target: fileItem.path,
                 status: 'error',
-                summary: `${patchCause} Sin contenido completo sustancial propuesto, no hubo reescritura de respaldo; no se escribió nada en "${fileItem.path}".`,
+                summary: reason,
               });
               continue;
             }
@@ -554,6 +564,44 @@ export abstract class GlobalOrchestratorWorkspaceActionsLayer extends GlobalOrch
               });
               continue;
             }
+          }
+        }
+
+        // Fase 14.6: la guarda de símbolos también cubre diffs/edits
+        // sobre archivos existentes fuera del modo incremental
+        // (Continuar/Crear sobre scaffold): un diff que introduce
+        // apiFetch u otro símbolo inexistente bloquea sin escribir.
+        if (
+          !incrementalOpts?.incrementalMode &&
+          usedPatchMode &&
+          preExists &&
+          fileItem.action !== 'delete' &&
+          /\.(?:tsx?|jsx?|mjs|cjs|mts|cts)$/i.test(normItemPath)
+        ) {
+          const index = getProjectIndex();
+          const unknownSymbols = findUnknownSymbols({
+            relPath: normItemPath,
+            content: resolvedFileContent,
+            originalContent: this.workspace.readFile(fileItem.path, projectPath, ownerUid),
+            existingFiles: index.files,
+            fileContents: index.contents,
+            declaredDependencies: index.deps,
+          });
+          if (unknownSymbols.length > 0) {
+            logs.push({
+              id: `tool-${crypto.randomUUID().slice(0, 8)}`,
+              timestamp: new Date().toISOString(),
+              agentId: agent.id,
+              agentName: agent.name,
+              tool: 'unknown_symbol_guard',
+              target: fileItem.path,
+              status: 'blocked',
+              summary:
+                `Escritura bloqueada en "${normItemPath}": símbolos que no existen en el proyecto: ` +
+                unknownSymbols.map((u) => `${u.symbol} (${u.detail})`).join('; ') +
+                `. Corrige usando lo que sí existe o crea el símbolo en su archivo dueño en esta corrida. No se escribió nada.`,
+            });
+            continue;
           }
         }
 
@@ -1103,7 +1151,7 @@ export abstract class GlobalOrchestratorWorkspaceActionsLayer extends GlobalOrch
       }
     }
 
-    return { touched, logs, incompleteFiles, rewriteConversionFailures, metadataOnlyPaths };
+    return { touched, logs, incompleteFiles, rewriteConversionFailures, metadataOnlyPaths, patchApplyFailures };
   }
 
   protected async withFileWriteLock<T>(
@@ -1160,6 +1208,8 @@ export abstract class GlobalOrchestratorWorkspaceActionsLayer extends GlobalOrch
     rewriteConversionFailures: Array<{ path: string; reason: string }>;
     /** Fase 14.5: intentos de solo metadatos bloqueados en greenfield. */
     metadataOnlyPaths: string[];
+    /** Fase 14.6: parches que no aplicaron (diff mal formado/search ambiguo). */
+    patchApplyFailures: Array<{ path: string; reason: string }>;
   }> {
     const permCheck = validateAgentActionPermission(agent, 'write_workspace');
     const canWrite =

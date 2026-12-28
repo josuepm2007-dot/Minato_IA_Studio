@@ -279,8 +279,18 @@ export const SENSITIVE_FILENAMES = new Set([
 
 export const SENSITIVE_SUFFIXES = ['.pem', '.key'];
 
+// Fase 14.6: las plantillas .env.example/.sample/.template son seguras
+// (solo placeholders, sin secretos) y no bloquean respaldo ni lectura;
+// .env y variantes reales (.env.local, .env.production…) siguen protegidos.
+export const SAFE_ENV_TEMPLATE_FILENAMES = new Set([
+  '.env.example',
+  '.env.sample',
+  '.env.template',
+]);
+
 export function isSensitiveFilename(filename: string): boolean {
   const lower = filename.toLowerCase();
+  if (SAFE_ENV_TEMPLATE_FILENAMES.has(lower)) return false;
   return (
     SENSITIVE_FILENAMES.has(filename) ||
     lower.startsWith('.env.') ||

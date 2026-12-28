@@ -51,8 +51,15 @@ export function buildGreenfieldScaffold(input: {
 
   const wantsReact = scope.hasFrontend || /react|vite|tailwind/i.test(lower);
   const wantsBackend = scope.hasBackend;
-  const wantsPrisma = /prisma/i.test(lower);
-  const wantsDatabase = scope.hasDatabase || wantsPrisma;
+  const wantsDatabase = scope.hasDatabase || /prisma/i.test(lower);
+  // Fase 14.6: un backend con base de datos se sostiene con Prisma por
+  // defecto (los agentes generan imports de @prisma/client aunque el
+  // prompt no nombre el ORM); solo se omite si se pide SQL crudo/sin ORM.
+  const wantsPrisma =
+    /prisma/i.test(lower) ||
+    (scope.hasBackend &&
+      wantsDatabase &&
+      !/sin\s+(prisma|orm)|no\s+(uses?\s+)?prisma|sql\s+crudo|raw\s+sql/i.test(lower));
   const wantsTailwind = /tailwind/i.test(lower) || wantsReact;
   const wantsLucide = /lucide/i.test(lower);
   const wantsRecharts = /recharts/i.test(lower);
@@ -100,8 +107,13 @@ export function buildGreenfieldScaffold(input: {
     dependencies['tailwind-merge'] = '^3.0.1';
   }
   if (wantsBackend) {
+    // Fase 14.6: todo backend Express del scaffold declara lo que su
+    // código y los módulos generados usan: express, cors, helmet, zod
+    // y tsx para ejecutarlo, con sus tipos.
     dependencies.express = '^4.21.2';
     dependencies.cors = '^2.8.5';
+    dependencies.helmet = '^7.1.0';
+    dependencies.zod = '^3.24.1';
     devDependencies['@types/express'] = '^4.17.21';
     devDependencies['@types/cors'] = '^2.8.17';
     devDependencies['@types/node'] = '^22.0.0';
@@ -130,25 +142,6 @@ export function buildGreenfieldScaffold(input: {
   scripts.typecheck = 'tsc --noEmit';
 
   const files: ScaffoldFile[] = [];
-  files.push({
-    path: 'package.json',
-    layer: 'shared',
-    content:
-      JSON.stringify(
-        {
-          name,
-          version: '0.1.0',
-          private: true,
-          minatoScaffold: true,
-          type: 'module',
-          scripts,
-          dependencies,
-          devDependencies,
-        },
-        null,
-        2
-      ) + '\n',
-  });
   files.push({
     path: 'tsconfig.json',
     layer: 'shared',
@@ -234,7 +227,7 @@ export function buildGreenfieldScaffold(input: {
     files.push({
       path: 'backend/src/index.ts',
       layer: 'backend',
-      content: `import express from 'express';\nimport cors from 'cors';\nimport { healthRouter } from './routes/health';\n\nconst app = express();\napp.use(cors());\napp.use(express.json());\napp.use('/api/health', healthRouter);\n\nconst port = Number(process.env.PORT || 3001);\napp.listen(port, () => {\n  console.log(\`API escuchando en http://localhost:\${port}\`);\n});\n`,
+      content: `import express from 'express';\nimport cors from 'cors';\nimport helmet from 'helmet';\nimport { healthRouter } from './routes/health';\n\nconst app = express();\napp.use(helmet());\napp.use(cors());\napp.use(express.json());\napp.use('/api/health', healthRouter);\n\nconst port = Number(process.env.PORT || 3001);\napp.listen(port, () => {\n  console.log(\`API escuchando en http://localhost:\${port}\`);\n});\n`,
     });
     files.push({
       path: 'backend/src/routes/health.ts',
@@ -258,11 +251,105 @@ export function buildGreenfieldScaffold(input: {
     });
   }
 
+  // Fase 14.6: red de seguridad verificable — todo import externo en
+  // archivos del scaffold queda declarado en su package.json. Si un
+  // archivo del esqueleto importa un paquete conocido no declarado, se
+  // declara aquí en vez de dejar la preview rota por dependencia faltante.
+  for (const pkgName of findUndeclaredScaffoldImports(files, {
+    ...dependencies,
+    ...devDependencies,
+  })) {
+    const known = KNOWN_SCAFFOLD_PACKAGES[pkgName];
+    if (!known) continue;
+    if (known.dev) devDependencies[pkgName] = known.version;
+    else dependencies[pkgName] = known.version;
+  }
+  files.unshift({
+    path: 'package.json',
+    layer: 'shared',
+    content:
+      JSON.stringify(
+        {
+          name,
+          version: '0.1.0',
+          private: true,
+          minatoScaffold: true,
+          type: 'module',
+          scripts,
+          dependencies,
+          devDependencies,
+        },
+        null,
+        2
+      ) + '\n',
+  });
+
   return {
     files,
     stack,
     summary: `Esqueleto greenfield: ${files.length} archivo(s) (${stack.join(', ') || 'base'}), sin instalar nada ni tocar la red.`,
   };
+}
+
+
+/** Versiones conocidas para la red de seguridad de dependencias del scaffold. */
+const KNOWN_SCAFFOLD_PACKAGES: Record<string, { version: string; dev?: boolean }> = {
+  react: { version: '^19.0.0' },
+  'react-dom': { version: '^19.0.0' },
+  express: { version: '^4.21.2' },
+  cors: { version: '^2.8.5' },
+  helmet: { version: '^7.1.0' },
+  zod: { version: '^3.24.1' },
+  'lucide-react': { version: '^0.475.0' },
+  recharts: { version: '^2.15.0' },
+  '@prisma/client': { version: '^6.0.0' },
+  'class-variance-authority': { version: '^0.7.1' },
+  clsx: { version: '^2.1.1' },
+  'tailwind-merge': { version: '^3.0.1' },
+  vite: { version: '^7.3.8', dev: true },
+  '@vitejs/plugin-react': { version: '^4.3.4', dev: true },
+  tailwindcss: { version: '^4.0.9', dev: true },
+  '@tailwindcss/vite': { version: '^4.0.9', dev: true },
+  tsx: { version: '^4.19.3', dev: true },
+  prisma: { version: '^6.0.0', dev: true },
+  typescript: { version: '^5.7.3', dev: true },
+};
+
+function packageRootOf(specifier: string): string {
+  const parts = specifier.split('/');
+  return specifier.startsWith('@') ? parts.slice(0, 2).join('/') : parts[0];
+}
+
+/**
+ * Fase 14.6: paquetes externos importados por archivos del scaffold que
+ * no están declarados. Ignora relativos, builtins de Node y el propio
+ * package.json. Incluye `@import "tailwindcss"` de CSS.
+ */
+export function findUndeclaredScaffoldImports(
+  files: ScaffoldFile[],
+  declared: Record<string, string>
+): string[] {
+  const builtins = new Set([
+    'fs', 'path', 'url', 'os', 'crypto', 'http', 'https', 'stream',
+    'events', 'util', 'buffer', 'process', 'child_process', 'net',
+  ]);
+  const missing = new Set<string>();
+  for (const file of files) {
+    if (file.path === 'package.json') continue;
+    const specifiers: string[] = [];
+    for (const m of file.content.matchAll(
+      /(?:from\s+|import\s+|require\(\s*|@import\s+)['"]([^'"]+)['"]/g
+    )) {
+      specifiers.push(m[1]);
+    }
+    for (const spec of specifiers) {
+      if (spec.startsWith('.') || spec.startsWith('/') || spec.startsWith('node:')) continue;
+      const root = packageRootOf(spec);
+      if (builtins.has(root)) continue;
+      if (!(root in declared)) missing.add(root);
+    }
+  }
+  return [...missing].sort();
 }
 
 /**

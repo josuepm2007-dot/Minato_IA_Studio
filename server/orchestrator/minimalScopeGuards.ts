@@ -1082,3 +1082,63 @@ export function decideRewriteConversionRetry(input: {
       `reintento único con ${candidate.providerName}/${candidate.modelId} recibiendo el motivo exacto.`,
   };
 }
+
+// ---------------------------------------------------------------------------
+// Fase 14.6 · Reintento por diff mal formado / search ambiguo
+// ---------------------------------------------------------------------------
+
+export interface PatchFormatRetryDecision {
+  shouldRetry: boolean;
+  candidate?: { providerName: string; modelId: string };
+  reason?: string;
+}
+
+/**
+ * Un agente escritor cuyo parche no aplica (diff mal formado, search
+ * ambiguo o no encontrado) y por eso no escribió se reintenta UNA vez
+ * con el motivo exacto, pidiendo edits search/replace con contexto
+ * único. Otro modelo/proveedor si hay candidato; si no, el mismo,
+ * porque el fallo fue de formato. Sin tercer intento: si el reintento
+ * también falla, la guarda de evidencia bloquea como hoy.
+ */
+export function decidePatchFormatRetry(input: {
+  failures: Array<{ path: string; reason: string }>;
+  alreadyRetried: boolean;
+  currentProvider?: string;
+  currentModel?: string;
+  fallbackCandidates?: Array<{ providerName: string; modelId: string }>;
+  cancelled?: boolean;
+}): PatchFormatRetryDecision {
+  if (input.cancelled) return { shouldRetry: false, reason: 'corrida cancelada' };
+  if (input.failures.length === 0) {
+    return { shouldRetry: false, reason: 'sin fallos de parche' };
+  }
+  if (input.alreadyRetried) {
+    return {
+      shouldRetry: false,
+      reason: 'ya se reintentó una vez con el motivo exacto; el parche sigue sin aplicar',
+    };
+  }
+  const candidate =
+    (input.fallbackCandidates || []).find(
+      (c) =>
+        c.providerName !== input.currentProvider ||
+        c.modelId !== input.currentModel
+    ) ||
+    (input.currentProvider && input.currentModel
+      ? { providerName: input.currentProvider, modelId: input.currentModel }
+      : undefined);
+  if (!candidate) {
+    return {
+      shouldRetry: false,
+      reason: 'no hay modelo candidato para reintentar',
+    };
+  }
+  return {
+    shouldRetry: true,
+    candidate,
+    reason:
+      `parche que no aplicó en ${input.failures.map((f) => f.path).join(', ')}: ` +
+      `reintento único con ${candidate.providerName}/${candidate.modelId} recibiendo el motivo exacto.`,
+  };
+}

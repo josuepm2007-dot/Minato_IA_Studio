@@ -620,6 +620,8 @@ export abstract class GlobalOrchestratorCoreLayer {
     rewriteConversionFailures: Array<{ path: string; reason: string }>;
     /** Fase 14.5: intentos de solo metadatos bloqueados en greenfield. */
     metadataOnlyPaths: string[];
+    /** Fase 14.6: parches que no aplicaron (diff mal formado/search ambiguo). */
+    patchApplyFailures: Array<{ path: string; reason: string }>;
   };
   protected abstract withFileWriteLock<T>(fileKey: string, fn: () => Promise<T> | T): Promise<T>;
   protected abstract applyWorkspaceActionsForAgentLocked(agent: AgentProfile, outputText: string, projectPath: string, allowWorkspaceWrite: boolean, override?: ManualAgentOverride, ownerUid?: string, patchManager?: StagedPatchManager, taskIdForPatch?: string, incrementalOpts?: {
@@ -644,6 +646,8 @@ export abstract class GlobalOrchestratorCoreLayer {
     rewriteConversionFailures: Array<{ path: string; reason: string }>;
     /** Fase 14.5: intentos de solo metadatos bloqueados en greenfield. */
     metadataOnlyPaths: string[];
+    /** Fase 14.6: parches que no aplicaron (diff mal formado/search ambiguo). */
+    patchApplyFailures: Array<{ path: string; reason: string }>;
   }>;
   protected abstract detectRoundContradictions(executions: GlobalAgentExecution[], auditorHasErrors: boolean): string[];
   abstract runStream(input: GlobalChatRunInput, externalSignal?: AbortSignal): AsyncGenerator<GlobalChatEvent>;

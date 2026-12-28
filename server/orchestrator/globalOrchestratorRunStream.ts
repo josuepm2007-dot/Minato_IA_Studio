@@ -51,6 +51,7 @@ import {
   updateSharedPlanTask,
 } from './sharedRunPlan.ts';
 import {
+  decidePatchFormatRetry,
   decidePlaceholderRetry,
   decideRewriteConversionRetry,
   isPlaceholderFileContent,
@@ -3148,6 +3149,10 @@ REGLA DE HONESTIDAD: NUNCA afirmes que "los archivos fueron creados" o "guardado
                         ...(applied.metadataOnlyPaths || []),
                         ...(reApplied.metadataOnlyPaths || []),
                       ],
+                      patchApplyFailures: [
+                        ...(applied.patchApplyFailures || []),
+                        ...(reApplied.patchApplyFailures || []),
+                      ],
                       incompleteFiles: applied.incompleteFiles.filter(
                         (item) =>
                           item.path !== targetInc.path ||
@@ -3286,6 +3291,10 @@ REGLA DE HONESTIDAD: NUNCA afirmes que "los archivos fueron creados" o "guardado
                       metadataOnlyPaths: [
                         ...(applied.metadataOnlyPaths || []),
                         ...(retryApplied.metadataOnlyPaths || []),
+                      ],
+                      patchApplyFailures: [
+                        ...(applied.patchApplyFailures || []),
+                        ...(retryApplied.patchApplyFailures || []),
                       ],
                       incompleteFiles: applied.incompleteFiles.filter(
                         (item) =>
@@ -3454,6 +3463,10 @@ REGLA DE HONESTIDAD: NUNCA afirmes que "los archivos fueron creados" o "guardado
                         ...(applied.metadataOnlyPaths || []),
                         ...(rewriteRetryApplied.metadataOnlyPaths || []),
                       ],
+                      patchApplyFailures: [
+                        ...(applied.patchApplyFailures || []),
+                        ...(rewriteRetryApplied.patchApplyFailures || []),
+                      ],
                     };
                   }
                 } catch (retryErr: unknown) {
@@ -3592,6 +3605,10 @@ REGLA DE HONESTIDAD: NUNCA afirmes que "los archivos fueron creados" o "guardado
                         ...(applied.metadataOnlyPaths || []),
                         ...(metaRetryApplied.metadataOnlyPaths || []),
                       ],
+                      patchApplyFailures: [
+                        ...(applied.patchApplyFailures || []),
+                        ...(metaRetryApplied.patchApplyFailures || []),
+                      ],
                     };
                   }
                 } catch (metaErr: unknown) {
@@ -3616,6 +3633,168 @@ REGLA DE HONESTIDAD: NUNCA afirmes que "los archivos fueron creados" o "guardado
                   target: (applied.metadataOnlyPaths || []).join(', '),
                   status: 'blocked',
                   summary: `Redirección por solo-metadatos detenida por guarda anti-bucle: ${loopGuardMeta.reason}`,
+                });
+              }
+            }
+
+            // Fase 14.6: diff mal formado o search ambiguo/no encontrado
+            // se reintenta UNA vez con el motivo exacto pidiendo edits
+            // search/replace con contexto único, como placeholder y
+            // conversión. Respeta cancelación y anti-bucle; UNLIMITED
+            // sin tope nuevo. Solo bloquea por evidencia si también falla.
+            const patchFailures = (applied.patchApplyFailures || []).filter(
+              (f) => !applied.touched.includes(f.path)
+            );
+            const patchDecision = decidePatchFormatRetry({
+              failures: patchFailures,
+              alreadyRetried: (execObj.toolLogs || []).some(
+                (l) => l.tool === 'patch_format_retry'
+              ),
+              currentProvider: execObj.providerName || assignedProvider,
+              currentModel: execObj.modelId || assignedModel,
+              fallbackCandidates: assignment?.fallbackCandidates,
+              cancelled: Boolean(
+                ctrl.userCancelledRun || masterAbort.signal.aborted || !allowWorkspaceWrite
+              ),
+            });
+            if (patchDecision.shouldRetry && patchDecision.candidate) {
+              const loopGuardPatch = this.getAutonomousControls().budgetManager?.checkExecutionGuard({
+                identity: {
+                  ownerUid,
+                  projectId: verifiedProjectId || inputProjectId || existingSession?.projectId,
+                  sessionId,
+                  runId,
+                  executionId: runId,
+                  taskId,
+                  agentId: agent.id,
+                },
+                callSignature: `patch-format-retry:${agent.id}:r${roundNum}:${patchFailures.map((f) => f.path).join(',')}`,
+                modeOverride: routingPlan.budgetMode,
+              });
+              if (!loopGuardPatch || loopGuardPatch.allowed) {
+                applied.logs.push({
+                  id: `tool-${crypto.randomUUID().slice(0, 8)}`,
+                  timestamp: new Date().toISOString(),
+                  agentId: agent.id,
+                  agentName: agent.name,
+                  tool: 'patch_format_retry',
+                  target: patchFailures.map((f) => f.path).join(', '),
+                  status: 'ok' as const,
+                  summary: `Reintento único por parche que no aplicó (Fase 14.6): ${patchDecision.reason}`,
+                });
+                let patchRetryOutput = '';
+                try {
+                  for await (const rev of this.executionBridge.askStreamManaged(
+                    [
+                      { role: 'system', content: sysPrompt },
+                      {
+                        role: 'user',
+                        content:
+                          `${buildUserPrompt(true)}\n\nREINTENTO POR PARCHE QUE NO APLICÓ: ` +
+                          `tu diff/edits no se pudo aplicar y no se escribió nada. Motivo exacto:\n` +
+                          patchFailures.map((f) => `- ${f.path}: ${f.reason}`).join('\n') +
+                          `\nEntrega ahora el cambio como edits puntuales search/replace con contexto ÚNICO ` +
+                          `(campo "edits" por archivo, sin diff unificado y sin "content" completo), ` +
+                          `copiando el texto buscado tal cual existe en el archivo, sin símbolos inventados ` +
+                          `y sin tocar archivos fuera de tu propiedad.`,
+                      },
+                    ],
+                    patchDecision.candidate.providerName,
+                    {
+                      modelOverride: patchDecision.candidate.modelId,
+                      freeModeOnly,
+                      allowPaid,
+                      allowProviderFallback: false,
+                      candidateOrder: [patchDecision.candidate],
+                      signal: agentAbort.signal,
+                      scope: {
+                        ownerUid,
+                        projectId: verifiedProjectId || inputProjectId || existingSession?.projectId || 'global-chat',
+                        sessionId,
+                        runId,
+                        executionId: runId,
+                        taskId,
+                        agentId: agent.id,
+                        agentName: agent.name,
+                        taskType: 'patch_format_retry',
+                        budgetMode: routingPlan.budgetMode,
+                        role: agent.role,
+                        requestId: `${runId}:${agent.id}:r${roundNum}:patch-format-retry`,
+                      },
+                    }
+                  )) {
+                    if (rev.event === 'chunk' && rev.delta) patchRetryOutput += rev.delta;
+                    else if (rev.event === 'done' && rev.response) patchRetryOutput = rev.response;
+                    if (
+                      (rev.event === 'start' || rev.event === 'chunk' || rev.event === 'done') &&
+                      rev.provider
+                    ) {
+                      execObj.providerName = rev.provider;
+                    }
+                    if (
+                      (rev.event === 'start' || rev.event === 'chunk' || rev.event === 'done') &&
+                      rev.model
+                    ) {
+                      execObj.modelId = rev.model;
+                    }
+                  }
+                  if (patchRetryOutput.trim()) {
+                    execObj.output += `\n\n[Reintento por parche que no aplicó con ${patchDecision.candidate.providerName}/${patchDecision.candidate.modelId}]\n${patchRetryOutput}`;
+                    const patchRetryApplied = await this.applyWorkspaceActionsForAgentLocked(
+                      agent,
+                      patchRetryOutput,
+                      projectPath,
+                      allowWorkspaceWrite,
+                      override,
+                      ownerUid,
+                      runPatchManager,
+                      `${runId}:${agent.id}:r${roundNum}`,
+                      agentIncrementalOpts
+                    );
+                    applied = {
+                      touched: Array.from(
+                        new Set([...applied.touched, ...patchRetryApplied.touched])
+                      ),
+                      logs: [...applied.logs, ...patchRetryApplied.logs],
+                      incompleteFiles: applied.incompleteFiles.filter(
+                        (item) => !patchRetryApplied.touched.includes(item.path)
+                      ),
+                      rewriteConversionFailures: [
+                        ...(applied.rewriteConversionFailures || []),
+                        ...(patchRetryApplied.rewriteConversionFailures || []),
+                      ],
+                      metadataOnlyPaths: [
+                        ...(applied.metadataOnlyPaths || []),
+                        ...(patchRetryApplied.metadataOnlyPaths || []),
+                      ],
+                      patchApplyFailures: [
+                        ...(applied.patchApplyFailures || []),
+                        ...(patchRetryApplied.patchApplyFailures || []),
+                      ],
+                    };
+                  }
+                } catch (retryErr: unknown) {
+                  applied.logs.push({
+                    id: `tool-${crypto.randomUUID().slice(0, 8)}`,
+                    timestamp: new Date().toISOString(),
+                    agentId: agent.id,
+                    agentName: agent.name,
+                    tool: 'patch_format_retry',
+                    target: patchFailures.map((f) => f.path).join(', '),
+                    status: 'error',
+                    summary: `El reintento por parche que no aplicó con ${patchDecision.candidate.providerName}/${patchDecision.candidate.modelId} falló: ${retryErr instanceof Error ? retryErr.message : String(retryErr)}. El agente queda bloqueado por evidencia si no escribió.`,
+                  });
+                }
+              } else {
+                applied.logs.push({
+                  id: `tool-${crypto.randomUUID().slice(0, 8)}`,
+                  timestamp: new Date().toISOString(),
+                  agentId: agent.id,
+                  agentName: agent.name,
+                  tool: 'patch_format_retry',
+                  target: patchFailures.map((f) => f.path).join(', '),
+                  status: 'blocked',
+                  summary: `Reintento por parche que no aplicó detenido por guarda anti-bucle: ${loopGuardPatch.reason}`,
                 });
               }
             }
@@ -6009,6 +6188,10 @@ REGLA DE HONESTIDAD: NUNCA afirmes que "los archivos fueron creados" o "guardado
                           metadataOnlyPaths: [
                             ...(repairApplied.metadataOnlyPaths || []),
                             ...(fallbackApplied.metadataOnlyPaths || []),
+                          ],
+                          patchApplyFailures: [
+                            ...(repairApplied.patchApplyFailures || []),
+                            ...(fallbackApplied.patchApplyFailures || []),
                           ],
                         };
                       }

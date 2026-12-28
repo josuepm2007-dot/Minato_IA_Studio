@@ -816,3 +816,23 @@ con error visible y reintento
 orden de menú: Agentes IA (5 de 17).
 
 Nota Fase 14.5: en Auto el modo solo manda sobre la clasificación histórica si es explícito o el alcance greenfield es complejo/varios módulos/fullstack con BD; una pregunta o creación simple conserva el flujo anterior. La validación trata el scaffold sin instalar con honestidad: dependencias declaradas sin `node_modules` no son error de typecheck, el build no es exigible sin instalar y H/I quedan no aplicables hasta `npm install`.
+
+## Fase 14.6 · Scaffold completo y reintento de formato (local, sin publicar, 2026-12-28)
+
+Correctiva tras la prueba real de minato-inventory: scaffold sin declarar
+todo lo que su backend usa, diff mal formado sin reintento, `apiFetch`
+inventado en un diff y respaldo bloqueado por `.env.example`. El scaffold
+(`server/orchestrator/greenfieldScaffold.ts`) declara siempre en backend
+Express `express`/`cors`/`helmet`/`zod`/`tsx` con tipos, genera Prisma por
+defecto en backend con base de datos (salvo SQL crudo pedido) y una red de
+seguridad (`findUndeclaredScaffoldImports`) declara todo import externo
+conocido del esqueleto. Los parches que no aplican viajan como
+`patchApplyFailures` y se reintentan una vez (`patch_format_retry`,
+decisión pura `decidePatchFormatRetry` en `minimalScopeGuards.ts`) con el
+motivo exacto y edits search/replace de contexto único, anti-bucle y
+UNLIMITED sin tope nuevo. `unknown_symbol_guard` cubre diffs/edits también
+fuera del modo incremental. `.env.example`/`.sample`/`.template` dejan de
+ser sensibles en `server/workspace/foundation.ts`; `.env` real sigue
+protegido. Pruebas en `tests/fase14Scaffold.test.ts`. Sin rutas nuevas
+(inventario sigue en 384). Siguiente módulo en orden de menú: Agentes IA
+(5 de 17).
