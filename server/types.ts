@@ -1929,6 +1929,9 @@ export interface IntelligenceIncidentRecord {
   /** Authenticated owner UID from verified server session, or 'system' for unauthenticated internal events. */
   ownerUid?: string;
   updatedAt: string;
+  /** Fase 9 deduplication: how many times this incident was seen in-window. */
+  occurrenceCount?: number;
+  lastSeenAt?: string;
 }
 
 export interface IntelligenceFilterQuery {

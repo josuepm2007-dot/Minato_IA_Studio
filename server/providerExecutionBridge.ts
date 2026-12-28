@@ -1,5 +1,5 @@
 import crypto from 'node:crypto';
-import type { AgentBudgetManager, BudgetIdentity } from './autonomous/agentBudgetManager.ts';
+import type { AgentBudgetManager, BudgetCallPurpose, BudgetIdentity } from './autonomous/agentBudgetManager.ts';
 import type { IntelligentProviderManager } from './autonomous/intelligentProviderManager.ts';
 import type {
   ProviderCandidateSpec,
@@ -74,6 +74,8 @@ export interface ManagedCallScope {
   agentId: string;
   agentName: string;
   taskType: string;
+  /** Fase 9: 'closing' (final synthesis/summary) may use the budget closing reserve. */
+  budgetPurpose?: BudgetCallPurpose;
   role?: AgentRole;
   requestId?: string;
   idempotencyKey?: string;
@@ -283,6 +285,13 @@ export class ProviderExecutionBridge {
       retryManager: this.retryManager,
       providerManager: this.providerManager,
     };
+  }
+
+  private budgetPurposeFor(scope: ManagedCallScope): BudgetCallPurpose {
+    if (scope.budgetPurpose) return scope.budgetPurpose;
+    return /synthesis|final_summary|closing|delivery/i.test(scope.taskType)
+      ? 'closing'
+      : 'normal';
   }
 
   private buildBudgetIdentity(scope: ManagedCallScope, providerId?: string, modelId?: string): BudgetIdentity {
@@ -500,6 +509,7 @@ export class ProviderExecutionBridge {
         identity,
         estimatedTokens,
         estimatedCalls: 1,
+        purpose: this.budgetPurposeFor(options.scope),
       });
       if (!res.allowed) {
         throw new ManagedProviderExecutionError(
@@ -604,6 +614,7 @@ export class ProviderExecutionBridge {
       fallbackOnAuthFailure: allowProviderFallback && fallbacks.length > 0,
       requiredCapabilities,
       estimatedTokens,
+      budgetPurpose: this.budgetPurposeFor(options.scope),
       freeModeOnly,
       signal: options.signal,
       hasBackupKey: (providerId) => this.hasAlternativeBackupKey(providerId, ownerUid),
@@ -756,6 +767,7 @@ export class ProviderExecutionBridge {
         identity,
         estimatedTokens,
         estimatedCalls: 1,
+        purpose: this.budgetPurposeFor(options.scope),
       });
       if (!res.allowed) {
         throw new ManagedProviderExecutionError(
@@ -889,6 +901,7 @@ export class ProviderExecutionBridge {
         fallbackOnAuthFailure: allowProviderFallback && fallbacks.length > 0,
         requiredCapabilities,
         estimatedTokens,
+        budgetPurpose: this.budgetPurposeFor(options.scope),
         freeModeOnly,
         signal: options.signal,
         hasBackupKey: (providerId) => this.hasAlternativeBackupKey(providerId, ownerUid),

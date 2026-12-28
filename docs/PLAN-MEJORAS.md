@@ -33,6 +33,7 @@
 | 5 | Modularizar el frontend | L | 1 | Completada localmente (2026-12-27), salvo capturas visuales; pendiente publicación |
 | 6 | Calidad continua y experiencia de desarrollo | M | 0 | Completada localmente (2026-12-27), salvo emulador Firestore documentado; pendiente publicación |
 | 7 | Producto y release | M | 2, 3, 6 | Preparada localmente (2026-12-27); decisiones tomadas y aplicadas en local el 2026-12-28 (Apache-2.0, 5.2.0, público auto-hospedado, renombre al publicar); publicación pendiente de aprobación final |
+| 9 | Motor de parches y cierre con presupuesto | M | 8 | Completada y publicada en GitHub (2026-12-28) con aprobación de Josué |
 
 Tamaños relativos: S = una sesión, M = varias sesiones, L = trabajo largo
 por entregas parciales.
@@ -389,4 +390,55 @@ modelos retirados/no disponibles 33; Groq TPD devolvió 10 rate limits en
    los proveedores sin clave siguen disponibles sin ruido repetido.
 4. **Pruebas**: `tests/fase8ResilienciaProveedores.test.ts` (4 casos).
 
+Publicada en GitHub el 2026-12-28 con la aprobación explícita de Josué.
+
+
+## Fase 9 — Motor de parches, alcance con aprobación, reserva de cierre y errores sin ruido (aprobada, ejecutada en local y publicada, 2026-12-28)
+
+Motivada por evidencia real del 2026-12-28: bloques `search` no encontrados,
+`scope_authorization_guard` bloqueando `backend/...` en silencio, presupuesto
+M-004 (56.650 > 48.000 tokens, 195 s > 150 s) deteniendo agentes a mitad y el
+mismo error de preview registrado decenas de veces como `database_error`
+CRITICAL.
+
+1. **Parches tolerantes**: `applyIncrementalEditsToText` añade fallback con
+   normalización de espacios (tabs vs espacios, runs internos de whitespace y
+   líneas en blanco extra) con unicidad obligatoria; ambiguo sigue siendo
+   error explícito con causa. Si el parche no calza y el agente propuso
+   contenido completo sustancial y distinto, se aplica como reescritura
+   registrada `patch_fallback_full_rewrite` (sujeta a las guardas de alcance
+   y reconstrucción); sin contenido sustancial, `patch_apply_error` con la
+   causa clara y sin escribir nada.
+2. **Alcance con aprobación visible**: el orquestador global recibe el
+   `AutonomousPermissionManager` real del hub (`setAutonomousControls` +
+   `server.ts`). Una escritura fuera de `authorizedPaths` crea una aprobación
+   pendiente visible en Autonomous Control y el log dice «esperando
+   aprobación» con su id; sin aprobación no se escribe. Si Josué aprueba y
+   re-ejecuta, la aprobación de un solo uso para esa ruta exacta permite la
+   escritura (también frente al staged patch manager). Parcial honesto: la
+   aprobación no reanuda automáticamente la corrida detenida; requiere
+   re-ejecutar la tarea.
+3. **Reserva de cierre M-004**: el último 15 % de tokens y de duración de la
+   ejecución queda reservado para la entrega/resumen final
+   (`CLOSING_RESERVE_FRACTION`, `purpose: 'closing'`). Las llamadas normales
+   de agentes se detienen al entrar en la zona de reserva (salvo la primera
+   llamada de la ejecución, para no bloquear presupuestos pequeños) sin registrar un
+   stop permanente, la síntesis final (`global_synthesis`) puede usar la
+   reserva vía bridge/retry manager, y si ni la síntesis puede generarse se
+   entrega un resumen determinista de lo verificado y lo pendiente en vez de
+   un error seco.
+4. **Errores de preview sin ruido**: «Error al conectar con la API REST de
+   SQLite: Error al obtener tareas» y fallos equivalentes se clasifican como
+   `preview_connection_error` (origen `project`, severidad `error`, no
+   crítico) antes de la regla `database_error`, que sigue aplicando a fallos
+   DB reales. `IntelligenceLogCenter.recordIncident` deduplica por
+   (ownerUid, errorType, componentOrFile, mensaje normalizado) en ventana de
+   10 min incrementando `occurrenceCount`/`lastSeenAt` en vez de crear
+   decenas de registros.
+5. **Pruebas**: `tests/fase9MotorParches.test.ts` (8 casos) cubriendo los
+   cuatro frentes, incluida integración de reescritura de respaldo y de
+   aprobación de alcance (pendiente → aprobada → escritura de un solo uso).
+
+Respaldos verificables en `~/workspace/backups/minato-ia-stude/`
+(`2026-12-28-fase9-pre/` y `2026-12-28-fase9/`). Versión sigue 5.2.0.
 Publicada en GitHub el 2026-12-28 con la aprobación explícita de Josué.

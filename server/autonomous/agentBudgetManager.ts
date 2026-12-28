@@ -35,6 +35,53 @@ export type BudgetCallStatus = 'completed' | 'failed' | 'cancelled' | 'simulated
 
 export type BudgetTaskComplexity = 'simple' | 'moderate' | 'complex';
 
+/**
+ * Fase 9 — closing reserve: the last fraction of the EXECUTION token and
+ * duration budget is reserved for the final delivery/summary. Normal agent
+ * calls may not consume it; only purpose:'closing' calls may.
+ */
+export const CLOSING_RESERVE_FRACTION = 0.15;
+export type BudgetCallPurpose = 'normal' | 'closing';
+
+export interface ClosingReserveInfo {
+  fraction: number;
+  reserveTokens: number;
+  normalLimitTokens: number;
+  limitTokens: number;
+}
+
+export function closingReserveFor(limitTokens: number): ClosingReserveInfo {
+  const reserveTokens = Math.floor(limitTokens * CLOSING_RESERVE_FRACTION);
+  return {
+    fraction: CLOSING_RESERVE_FRACTION,
+    reserveTokens,
+    normalLimitTokens: Math.max(0, limitTokens - reserveTokens),
+    limitTokens,
+  };
+}
+
+/** Deterministic closing summary used when the reserve zone is reached. */
+export function buildClosingReserveSummary(input: {
+  reason?: string;
+  verified?: string[];
+  pending?: string[];
+}): string {
+  const verified = (input.verified || []).filter(Boolean);
+  const pending = (input.pending || []).filter(Boolean);
+  return [
+    'Entrega de cierre (reserva de presupuesto M-004): se detuvieron nuevas llamadas de agentes para preservar el resumen final.',
+    input.reason ? `Motivo: ${input.reason}` : '',
+    verified.length
+      ? `Verificado/completado: ${verified.join('; ')}`
+      : 'Verificado/completado: sin cambios verificados registrados en esta ejecución.',
+    pending.length
+      ? `Pendiente: ${pending.join('; ')}`
+      : 'Pendiente: revisar el estado de cada agente y reanudar con una instrucción acotada si hace falta.',
+  ]
+    .filter(Boolean)
+    .join('\n');
+}
+
 export interface HierarchicalBudgetLimits {
   maxAgentTokens: number;
   maxAgentCalls: number;
@@ -257,6 +304,9 @@ export interface BudgetScopeMetrics {
 export interface BudgetCheckResult {
   allowed: boolean;
   exceededLevel?: BudgetScopeLevel;
+  /** True when a normal call was stopped at the closing-reserve boundary. */
+  closingReserveReached?: boolean;
+  closingReserve?: ClosingReserveInfo;
   unifiedState?: UnifiedPipelineState;
   reason?: string;
   reservation?: BudgetReservation;
@@ -931,9 +981,12 @@ export class AgentBudgetManager {
     estimatedCalls?: number;
     modeOverride?: BudgetMode;
     customLimits?: Partial<HierarchicalBudgetLimits>;
+    purpose?: BudgetCallPurpose;
   }): {
     allowed: boolean;
     exceededLevel?: BudgetScopeLevel;
+    closingReserveReached?: boolean;
+    closingReserve?: ClosingReserveInfo;
     reason?: string;
     mode: BudgetMode;
     limits: HierarchicalBudgetLimits;
@@ -985,6 +1038,27 @@ export class AgentBudgetManager {
           scopes,
         };
       }
+      if (level === 'execution' && input.purpose !== 'closing') {
+        const reserve = closingReserveFor(m.limitTokens);
+        // The very first call of an execution may enter the reserve zone:
+        // blocking it would prevent any work (e.g. tiny/custom budgets
+        // where one call estimate exceeds 85% of the whole limit).
+        if (
+          m.accountedTokens + m.reservedTokens > 0 &&
+          m.accountedTokens + m.reservedTokens + estTokens > reserve.normalLimitTokens
+        ) {
+          return {
+            allowed: false,
+            exceededLevel: level,
+            closingReserveReached: true,
+            closingReserve: reserve,
+            reason: `Reserva de cierre M-004 alcanzada (${m.accountedTokens + m.reservedTokens + estTokens} > ${reserve.normalLimitTokens} tokens normales de ${m.limitTokens}; últimos ${reserve.reserveTokens} reservados para entrega/resumen final). Se detienen nuevas llamadas de agentes y se entrega resumen de lo verificado y lo pendiente.`,
+            mode,
+            limits,
+            scopes,
+          };
+        }
+      }
     }
 
     const execKey = this.loopKey(input.identity);
@@ -1016,6 +1090,7 @@ export class AgentBudgetManager {
     idempotencyKey?: string;
     modeOverride?: BudgetMode;
     customLimits?: Partial<HierarchicalBudgetLimits>;
+    purpose?: BudgetCallPurpose;
   }): BudgetCheckResult {
     this.sweepExpiredReservations();
 
@@ -1079,6 +1154,29 @@ export class AgentBudgetManager {
             [level]: { ...m, exceeded: true, stopReason: reason },
           },
         };
+      }
+      if (level === 'execution' && input.purpose !== 'closing') {
+        const reserve = closingReserveFor(m.limitTokens);
+        // The very first call of an execution may enter the reserve zone:
+        // blocking it would prevent any work (e.g. tiny/custom budgets
+        // where one call estimate exceeds 85% of the whole limit).
+        if (
+          m.accountedTokens + m.reservedTokens > 0 &&
+          m.accountedTokens + m.reservedTokens + estTokens > reserve.normalLimitTokens
+        ) {
+          // Not a permanent stop: closing calls must still be able to use
+          // the reserve, so no recordStop/halt is recorded here.
+          const reason = `Reserva de cierre M-004 alcanzada (${m.accountedTokens + m.reservedTokens + estTokens} > ${reserve.normalLimitTokens} tokens normales de ${m.limitTokens}; últimos ${reserve.reserveTokens} reservados para entrega/resumen final). Se detienen nuevas llamadas de agentes y se entrega resumen de lo verificado y lo pendiente. Los cambios ya verificados se conservaron.`;
+          return {
+            allowed: false,
+            exceededLevel: level,
+            closingReserveReached: true,
+            closingReserve: reserve,
+            unifiedState: 'BLOCKED',
+            reason,
+            scopes,
+          };
+        }
       }
       if (m.totalCalls + m.reservedCalls + estCalls > m.limitCalls) {
         const reason = `Límite de llamadas de ${level} agotado (${m.totalCalls + m.reservedCalls + estCalls} > ${m.limitCalls} llamadas). Se detuvieron nuevas llamadas. Los cambios ya verificados se conservaron.`;
@@ -1328,7 +1426,10 @@ export class AgentBudgetManager {
     isDelegation?: boolean;
     modeOverride?: BudgetMode;
     customLimits?: Partial<HierarchicalBudgetLimits>;
-  }): { allowed: true } | { allowed: false; reason: string; unifiedState: 'BLOCKED' } {
+    purpose?: BudgetCallPurpose;
+  }):
+    | { allowed: true }
+    | { allowed: false; reason: string; unifiedState: 'BLOCKED'; closingReserveReached?: boolean } {
     const key = this.loopKey(input.identity);
     if (!key) return { allowed: true };
 
@@ -1345,6 +1446,21 @@ export class AgentBudgetManager {
     }
 
     const elapsedSec = (Date.now() - loop.startedAtMs) / 1000;
+    const normalDurationLimitSec = limits.maxDurationSec * (1 - CLOSING_RESERVE_FRACTION);
+    if (
+      input.purpose !== 'closing' &&
+      elapsedSec > normalDurationLimitSec &&
+      elapsedSec <= limits.maxDurationSec
+    ) {
+      // Reserve zone (duration): stop new agent calls, keep the last 15%
+      // for closing. No halt is recorded so the closing call can proceed.
+      return {
+        allowed: false,
+        closingReserveReached: true,
+        reason: `Reserva de cierre M-004 alcanzada por duración (${Math.round(elapsedSec)}s > ${Math.round(normalDurationLimitSec)}s normales de ${limits.maxDurationSec}s; último 15% reservado para entrega/resumen final). Se detienen nuevas llamadas de agentes y se entrega resumen de lo verificado y lo pendiente.`,
+        unifiedState: 'BLOCKED',
+      };
+    }
     if (elapsedSec > limits.maxDurationSec) {
       const reason = `Duración máxima de ejecución alcanzada (${Math.round(elapsedSec)}s > ${limits.maxDurationSec}s). Se detuvieron nuevas llamadas.`;
       loop.haltedReason = reason;

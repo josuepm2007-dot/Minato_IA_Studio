@@ -4,6 +4,7 @@ import path from 'node:path';
 import { redactSecrets } from '../cryptoVault.ts';
 import type {
   AgentBudgetManager,
+  BudgetCallPurpose,
   BudgetIdentity,
   BudgetMode,
   HierarchicalBudgetLimits,
@@ -1593,6 +1594,7 @@ export class ProviderRetryManager {
     estimatedTokens?: number;
     budgetMode?: BudgetMode;
     customBudgetLimits?: Partial<HierarchicalBudgetLimits>;
+    budgetPurpose?: BudgetCallPurpose;
     allowAuthFallback?: boolean;
   }): FallbackSelectionResult {
     const skipped: FallbackSelectionResult['skipped'] = [];
@@ -1683,6 +1685,7 @@ export class ProviderRetryManager {
           callSignature: `m005:fallback-check:${candidate.providerId}:${candidate.modelId}:${Date.now()}`,
           modeOverride: options.budgetMode,
           customLimits: options.customBudgetLimits,
+          purpose: options.budgetPurpose,
         });
         if (!limitCheck.allowed) {
           skipped.push({
@@ -1785,6 +1788,7 @@ export class ProviderRetryManager {
     freeModeOnly?: boolean;
     budgetMode?: BudgetMode;
     customBudgetLimits?: Partial<HierarchicalBudgetLimits>;
+    budgetPurpose?: BudgetCallPurpose;
     signal?: AbortSignal;
     hasBackupKey?: (providerId: string) => boolean;
     fallbackOnAuthFailure?: boolean;
@@ -1948,6 +1952,7 @@ export class ProviderRetryManager {
           estimatedTokens: estTokens,
           budgetMode: options.budgetMode,
           customBudgetLimits: options.customBudgetLimits,
+          budgetPurpose: options.budgetPurpose,
         });
         if (alt.selected) {
           if (!switchedFrom) switchedFrom = { providerId: currentProvider.providerId, modelId: currentProvider.modelId };
@@ -2016,6 +2021,7 @@ export class ProviderRetryManager {
           callSignature: `m005:attempt:${requestId}:${currentProvider.providerId}:${currentProvider.modelId}:a${attemptsMade + 1}`,
           modeOverride: options.budgetMode,
           customLimits: options.customBudgetLimits,
+          purpose: options.budgetPurpose,
         });
         if (!guard.allowed) {
           this.releaseHalfOpenSlot(currentProvider.providerId, currentProvider.modelId, cbCheck.isHalfOpenProbe);
@@ -2044,6 +2050,7 @@ export class ProviderRetryManager {
           estimatedCalls: 1,
           modeOverride: options.budgetMode,
           customLimits: options.customBudgetLimits,
+          purpose: options.budgetPurpose,
         });
         if (!reserve.allowed) {
           this.releaseHalfOpenSlot(currentProvider.providerId, currentProvider.modelId, cbCheck.isHalfOpenProbe);
@@ -2476,6 +2483,7 @@ export class ProviderRetryManager {
           estimatedTokens: estTokens,
           budgetMode: options.budgetMode,
           customBudgetLimits: options.customBudgetLimits,
+          budgetPurpose: options.budgetPurpose,
           allowAuthFallback,
         });
         if (fallback.selected) {

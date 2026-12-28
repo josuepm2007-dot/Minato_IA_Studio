@@ -10,7 +10,7 @@ import { validateAgentActionPermission } from '../engineering/agents/catalog.ts'
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import { isBogusIdentifierFilename } from '../engineering/coordination/integrityInventory.ts';
-import { applyIncrementalEditsToText, checkIncrementalReconstructionGuard, checkProtectedRepairPath, isAdditiveFeatureCreationAllowed } from '../engineering/incrementalRepair.ts';
+import { applyIncrementalEditsToText, checkIncrementalReconstructionGuard, checkProtectedRepairPath, isAdditiveFeatureCreationAllowed, resolvePatchFallbackContent } from '../engineering/incrementalRepair.ts';
 import { detectPlaceholderOrStubContent, isStandaloneEllipsisPlaceholder, normalizeBrokenMainRouterProvider, normalizeReactDomForFile, validateJsonContent } from '../engineering/codeIntegrity.ts';
 import { detectRoundContradictions as detectStackContradictions } from './contradictions.ts';
 import { GlobalOrchestratorToolchainsLayer } from './globalOrchestratorToolchains.ts';
@@ -233,23 +233,47 @@ export abstract class GlobalOrchestratorWorkspaceActionsLayer extends GlobalOrch
             );
             usedPatchMode = true;
           } catch (patchErr: unknown) {
-            logs.push({
-              id: `tool-${crypto.randomUUID().slice(0, 8)}`,
-              timestamp: new Date().toISOString(),
-              agentId: agent.id,
-              agentName: agent.name,
-              tool: 'patch_apply_error',
-              target: fileItem.path,
-              status: 'error',
-              summary:
-                patchErr instanceof Error
-                  ? patchErr.message
-                  : `No se pudo aplicar edición incremental sobre "${fileItem.path}".`,
-            });
-            continue;
+            const patchCause =
+              patchErr instanceof Error
+                ? patchErr.message
+                : `No se pudo aplicar edición incremental sobre "${fileItem.path}".`;
+            // Fase 9: full-rewrite fallback when the agent also proposed
+            // complete, substantial content. The reconstruction/scope
+            // guards below still apply to the rewritten content.
+            const fallbackContent = resolvePatchFallbackContent(
+              origDiskContent,
+              fileItem.content
+            );
+            if (fallbackContent !== null) {
+              resolvedFileContent = fallbackContent;
+              usedPatchMode = false;
+              logs.push({
+                id: `tool-${crypto.randomUUID().slice(0, 8)}`,
+                timestamp: new Date().toISOString(),
+                agentId: agent.id,
+                agentName: agent.name,
+                tool: 'patch_fallback_full_rewrite',
+                target: fileItem.path,
+                status: 'ok',
+                summary: `Parche no aplicó (${patchCause}) Se usó el contenido completo propuesto por el agente como reescritura de "${fileItem.path}", sujeto a las guardas de alcance/reconstrucción.`,
+              });
+            } else {
+              logs.push({
+                id: `tool-${crypto.randomUUID().slice(0, 8)}`,
+                timestamp: new Date().toISOString(),
+                agentId: agent.id,
+                agentName: agent.name,
+                tool: 'patch_apply_error',
+                target: fileItem.path,
+                status: 'error',
+                summary: `${patchCause} Sin contenido completo sustancial propuesto, no hubo reescritura de respaldo; no se escribió nada en "${fileItem.path}".`,
+              });
+              continue;
+            }
           }
         }
 
+        let scopeApprovalGranted = false;
         if (incrementalOpts?.incrementalMode) {
           const existingText = preExists
             ? this.workspace.readFile(fileItem.path, projectPath, ownerUid)
@@ -266,7 +290,98 @@ export abstract class GlobalOrchestratorWorkspaceActionsLayer extends GlobalOrch
             authorizedPaths: incrementalOpts.authorizedPaths,
             instruction: incrementalOpts.instruction,
           });
-          if (!guard.allowed) {
+          if (!guard.allowed && guard.code === 'scope_authorization_guard') {
+            // Fase 9: out-of-scope writes are no longer a silent block.
+            // A previously approved, single-use approval for this exact
+            // target lets the write proceed; otherwise a visible pending
+            // approval is created for Autonomous Control and nothing is
+            // written while waiting.
+            const approvalCategory = fileItem.action === 'delete' ? 'file_delete' : 'file_write';
+            let scopeApproved = false;
+            if (this.permissionManager) {
+              const approved = this.permissionManager
+                .listApprovals(ownerUid, 'approved')
+                .find(
+                  (a) =>
+                    a.category === approvalCategory &&
+                    a.target === normItemPath &&
+                    a.payloadSummary?.scopeAuthorization === true &&
+                    !a.consumedAt
+                );
+              if (approved) {
+                scopeApproved = this.permissionManager.consumeApprovedRequest(
+                  approved.id,
+                  ownerUid,
+                  approvalCategory,
+                  {
+                    singleUse: true,
+                    expectedTarget: normItemPath,
+                    expectedProjectId: incrementalOpts.projectId,
+                    expectedSessionId: incrementalOpts.sessionId,
+                  }
+                );
+                if (scopeApproved) {
+                  scopeApprovalGranted = true;
+                  logs.push({
+                    id: `tool-${crypto.randomUUID().slice(0, 8)}`,
+                    timestamp: new Date().toISOString(),
+                    agentId: agent.id,
+                    agentName: agent.name,
+                    tool: 'scope_authorization_approved',
+                    target: fileItem.path,
+                    status: 'ok',
+                    summary: `Escritura fuera de alcance autorizada por aprobación ${approved.id} (un solo uso) para "${normItemPath}".`,
+                  });
+                }
+              }
+            }
+            if (!scopeApproved) {
+              let approvalNote =
+                'esperando aprobación: revisa Autonomous Control y vuelve a ejecutar; sin aprobación no se escribió nada';
+              if (this.permissionManager) {
+                try {
+                  const apr = this.permissionManager.requestApproval({
+                    ownerUid,
+                    taskId: incrementalOpts.taskId || taskIdForPatch,
+                    projectId: incrementalOpts.projectId,
+                    projectPath,
+                    canonicalProjectRoot: projectPath,
+                    sessionId: incrementalOpts.sessionId,
+                    operationIntent: 'scope_authorization',
+                    category: approvalCategory,
+                    title: `Autorizar escritura fuera de alcance: ${normItemPath}`,
+                    description:
+                      `${agent.name} propuso ${fileItem.action} en "${normItemPath}", fuera de las rutas autorizadas ` +
+                      `[${(incrementalOpts.authorizedPaths || []).join(', ')}]. ${guard.reason || ''} ` +
+                      'Si apruebas, vuelve a ejecutar la tarea: la aprobación es de un solo uso para esta ruta exacta.',
+                    target: normItemPath,
+                    payloadSummary: {
+                      scopeAuthorization: true,
+                      agentId: agent.id,
+                      action: fileItem.action,
+                      authorizedPaths: incrementalOpts.authorizedPaths || [],
+                      runId: incrementalOpts.runId,
+                      waitingApproval: true,
+                    },
+                  });
+                  approvalNote = `esperando aprobación ${apr.id} en Autonomous Control; sin aprobación no se escribió nada. Si apruebas, vuelve a ejecutar la tarea (aprobación de un solo uso para esta ruta)`;
+                } catch (aprErr: unknown) {
+                  approvalNote = `esperando aprobación (no se pudo registrar la solicitud: ${aprErr instanceof Error ? aprErr.message : String(aprErr)}); sin aprobación no se escribió nada`;
+                }
+              }
+              logs.push({
+                id: `tool-${crypto.randomUUID().slice(0, 8)}`,
+                timestamp: new Date().toISOString(),
+                agentId: agent.id,
+                agentName: agent.name,
+                tool: 'scope_authorization_guard',
+                target: fileItem.path,
+                status: 'blocked',
+                summary: `${guard.reason || `Archivo "${normItemPath}" fuera de alcance.`} Estado: ${approvalNote}.`,
+              });
+              continue;
+            }
+          } else if (!guard.allowed) {
             logs.push({
               id: `tool-${crypto.randomUUID().slice(0, 8)}`,
               timestamp: new Date().toISOString(),
@@ -327,6 +442,7 @@ export abstract class GlobalOrchestratorWorkspaceActionsLayer extends GlobalOrch
             action: fileItem.action,
             proposedContent: resolvedFileContent,
             authorizedPaths:
+              !scopeApprovalGranted &&
               incrementalOpts?.incrementalMode &&
               incrementalOpts.authorizedPaths?.length &&
               !isAdditiveFeatureCreationAllowed({

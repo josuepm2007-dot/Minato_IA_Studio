@@ -27,6 +27,7 @@ import { checkAgentBudgetExceeded, validateAgentActionPermission } from '../engi
 import { compactMessagesForBudget, resolveModelContextSpec } from '../contextBudgetManager.ts';
 import { classifyAiError, UsageTracker } from '../usageTracker.ts';
 import { isManagedHaltedError } from '../providerExecutionBridge.ts';
+import { buildClosingReserveSummary } from '../autonomous/agentBudgetManager.ts';
 import { runLayeredValidation, runProjectIntegrityInventory, type LayeredValidationReport } from '../engineering/coordination/integrityInventory.ts';
 import { healCorruptPackageJsonOnDisk } from '../engineering/codeIntegrity.ts';
 import { validateThreeJsProjectStatic } from '../capabilities/toolRegistry.ts';
@@ -5603,13 +5604,44 @@ REGLA DE HONESTIDAD: NUNCA afirmes que "los archivos fueron creados" o "guardado
         );
 
         if (!synthesisSucceeded && !run.finalSynthesis.trim()) {
-          run.finalSynthesis = `No se pudo generar la síntesis central automática (${lastSynthError || 'sin respuesta del sintetizador'}). Revisa las respuestas individuales de cada agente.`;
+          // Fase 9: never a dry budget error — deliver a deterministic
+          // closing summary of verified vs pending work.
+          run.finalSynthesis = buildClosingReserveSummary({
+            reason: lastSynthError || 'sin respuesta del sintetizador',
+            verified: [
+              ...completedOutputs.map((e) => `${e.agentName} completó su parte`),
+              ...((run.touchedFiles || []).length
+                ? [`archivos modificados: ${(run.touchedFiles || []).join(', ')}`]
+                : []),
+              ...(validationSummary
+                ? [`validación automática ${validationSummary.ok ? 'aprobada' : 'con errores'}`]
+                : []),
+            ],
+            pending: [
+              ...previousRoundExecutions
+                .filter((e) => e.status !== 'completed')
+                .map((e) => `${e.agentName}: ${e.status}${e.error ? ` (${compactTextForBudget(e.error, 160)})` : ''}`),
+              ...((run.pendingErrors || []).slice(0, 5)),
+            ],
+          });
         }
       } else if (masterAbort.signal.aborted) {
         run.finalSynthesis = 'Ejecución cancelada por el usuario.';
       } else {
-        run.finalSynthesis =
-          'Ningún agente pudo completar la tarea en esta ejecución. Revisa el estado de conexión/API Key, las cuotas o el Modo Gratis en cada tarjeta.';
+        const budgetStopped = previousRoundExecutions.some((e) =>
+          /reserva de cierre|presupuesto|budget/i.test(e.error || '')
+        );
+        run.finalSynthesis = budgetStopped
+          ? buildClosingReserveSummary({
+              reason: previousRoundExecutions.find((e) => e.error)?.error,
+              verified: (run.touchedFiles || []).length
+                ? [`archivos modificados: ${(run.touchedFiles || []).join(', ')}`]
+                : [],
+              pending: previousRoundExecutions.map(
+                (e) => `${e.agentName}: ${e.status}${e.error ? ` (${compactTextForBudget(e.error, 160)})` : ''}`
+              ),
+            })
+          : 'Ningún agente pudo completar la tarea en esta ejecución. Revisa el estado de conexión/API Key, las cuotas o el Modo Gratis en cada tarjeta.';
       }
 
       if (

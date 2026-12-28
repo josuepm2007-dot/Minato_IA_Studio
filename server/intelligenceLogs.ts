@@ -43,6 +43,19 @@ function escapeHtml(text: string): string {
     .replace(/'/g, '&#39;');
 }
 
+/** Fase 9: window in which identical incidents collapse into one record. */
+export const INCIDENT_DEDUPE_WINDOW_MS = 10 * 60 * 1000;
+
+export function normalizeIncidentMessage(message: string): string {
+  return String(message || '')
+    .toLowerCase()
+    .replace(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/g, '#uuid')
+    .replace(/\b\d+(?:\.\d+)?\b/g, '#')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, 500);
+}
+
 export interface CreateIncidentInput {
   agentName: string;
   providerName?: string;
@@ -142,6 +155,36 @@ export class IntelligenceLogCenter {
         ? input.ownerUid.trim().replace(/[\r\n\0]/g, '').slice(0, 128)
         : 'system';
 
+    // Fase 9 deduplication: same owner + errorType + component + normalized
+    // message within the window increments the existing record instead of
+    // creating dozens of identical incidents.
+    const normalizedMsg = normalizeIncidentMessage(cleanMsg);
+    const dedupeCutoff = Date.now() - INCIDENT_DEDUPE_WINDOW_MS;
+    const existingIdx = this.records.findIndex((r) => {
+      if ((r.ownerUid || 'system') !== safeOwnerUid) return false;
+      if (r.errorType !== String(input.errorType || 'unknown')) return false;
+      if (r.componentOrFile !== String(input.componentOrFile || 'system')) return false;
+      if (r.finalStatus === 'resolved') return false;
+      const lastSeen = Date.parse(r.lastSeenAt || r.updatedAt || r.timestamp);
+      if (!Number.isFinite(lastSeen) || lastSeen < dedupeCutoff) return false;
+      return normalizeIncidentMessage(r.originalTechnicalMessage) === normalizedMsg;
+    });
+    if (existingIdx !== -1) {
+      const prev = this.records[existingIdx];
+      const updated: IntelligenceIncidentRecord = sanitizeForExport({
+        ...prev,
+        occurrenceCount: (prev.occurrenceCount ?? 1) + 1,
+        lastSeenAt: now,
+        updatedAt: now,
+        retryCount: Math.max(prev.retryCount ?? 0, input.retryCount ?? 0),
+      });
+      this.records.splice(existingIdx, 1);
+      this.records.unshift(updated);
+      this.persist();
+      this.events.emit('incident', updated);
+      return updated;
+    }
+
     const record: IntelligenceIncidentRecord = sanitizeForExport({
       id,
       timestamp: now,
@@ -173,6 +216,8 @@ export class IntelligenceLogCenter {
       repairOutcome: input.repairOutcome,
       patchHash: input.patchHash,
       consensus: input.consensus,
+      occurrenceCount: 1,
+      lastSeenAt: now,
       updatedAt: now,
     });
 

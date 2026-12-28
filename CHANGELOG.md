@@ -5,6 +5,10 @@
 > en el README y en los informes del repositorio; no consta una fecha de
 > publicación verificable para cada una, por lo que no se les asigna fecha.
 
+## [Sin publicar] - Fase 9 (2026-12-28)
+
+- **Fase 9 de motor de parches y cierre con presupuesto (publicada en GitHub el 2026-12-28; la versión sigue 5.2.0)**: parches search/replace con fallback que normaliza tabs/espacios internos y líneas en blanco (unicidad obligatoria) y reescritura completa registrada (`patch_fallback_full_rewrite`) cuando el agente propuso contenido sustancial; escrituras fuera de alcance crean aprobación pendiente visible en Autonomous Control («esperando aprobación», sin escribir hasta aprobar; aprobación de un solo uso por ruta al re-ejecutar); reserva de cierre M-004 del último 15 % de tokens y duración de la ejecución solo para la entrega/resumen final, con resumen determinista de lo verificado y lo pendiente; error de conexión de preview reclasificado como `preview_connection_error` (no `database_error` crítico) y deduplicación de incidentes idénticos con `occurrenceCount`/`lastSeenAt` en ventana de 10 min. Pruebas nuevas en `tests/fase9MotorParches.test.ts`.
+
 ## [Sin publicar] - Fase 8 (2026-12-28)
 
 - **Fase 8 de resiliencia de proveedores (publicada en GitHub el 2026-12-28; la versión sigue 5.2.0)**: límite diario/cuota diaria (TPD/RPD) clasificado como tal, sin rotación de claves que comparten la cuota y con enfriamiento largo por modelo hasta el reinicio indicado (o próxima medianoche UTC, mínimo 1 h); modelos retirados (410/end of life) excluidos de la selección automática con aviso para quitarlos de la configuración y exclusión persistente entre reinicios; bóveda bloqueada con un solo aviso claro («Bóveda bloqueada: desbloquéala para usar tus claves») en vez de un fallo por proveedor. Pruebas nuevas en `tests/fase8ResilienciaProveedores.test.ts`.

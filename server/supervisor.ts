@@ -278,6 +278,30 @@ export class MinatoAutonomousSupervisor {
       };
     }
 
+    // Fase 9: a generated project's preview/backend connection failure is
+    // NOT a critical database error of MINATO itself, even when the
+    // project's API mentions SQLite. Classify before the database rule.
+    if (
+      /error al conectar con la api|api rest de sqlite|error al obtener tareas|preview[_ ]connection|conexi[oó]n con (?:el )?(?:backend|preview)|backend del proyecto[^.]*?(?:no responde|sin conexi|no disponible)|failed to fetch[^.]*?(?:localhost|127\.0\.0\.1|preview)|no se pudo conectar[^.]*?(?:backend|preview|api del proyecto)/i.test(
+        lower
+      )
+    ) {
+      return {
+        errorType: 'preview_connection_error',
+        origin: 'project',
+        severity: 'error',
+        cancellationKind: 'none',
+        probableCause:
+          'El backend/API del proyecto generado no responde a la preview (servidor del proyecto apagado, puerto distinto o ruta de API inexistente).',
+        diagnosis: `Fallo de conexión de preview del proyecto en ${context?.componentOrFile || 'preview'}: ${cleanErr.slice(0, 220)}`,
+        proposedSolution:
+          'Verificar que el backend del proyecto generado esté levantado y que la preview apunte a su puerto/ruta reales; no es un fallo crítico de la base de datos de MINATO.',
+        shouldAutoRetry: true,
+        recommendedDelayMs: 1000,
+        recommendedAction: 'repair_code_consensus',
+      };
+    }
+
     if (/\b(sqlite|postgres|mysql|foreign key|constraint|migration|database|sql)\b/i.test(lower)) {
       return {
         errorType: 'database_error',

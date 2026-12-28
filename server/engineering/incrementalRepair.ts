@@ -1170,14 +1170,87 @@ export function applyIncrementalEditsToText(
         continue;
       }
       if (matches.length > 1) {
-        throw new Error(`Bloque search #${i + 1} es ambiguo por líneas (${matches.length} coincidencias).`);
+        throw new Error(
+          `Bloque search #${i + 1} es ambiguo por líneas (${matches.length} coincidencias); incluye más contexto para desambiguar.`
+        );
       }
     }
 
-    throw new Error(`Bloque search #${i + 1} no encontrado en el archivo.`);
+    // Fase 9: whitespace-normalized fallback. Tabs vs spaces, internal
+    // whitespace runs and extra blank lines must not defeat an otherwise
+    // exact block. Uniqueness is still mandatory: ambiguous stays an error.
+    const normalizeWsLine = (line: string): string =>
+      line.trim().replace(/[ \t]+/g, ' ');
+    const searchNorm = searchLines.map(normalizeWsLine).filter(Boolean);
+    if (searchNorm.length > 0) {
+      const origNonBlank: Array<{ index: number; norm: string }> = [];
+      origLines.forEach((line, index) => {
+        const norm = normalizeWsLine(line);
+        if (norm) origNonBlank.push({ index, norm });
+      });
+      const wsMatches: Array<{ start: number; end: number }> = [];
+      for (let row = 0; row <= origNonBlank.length - searchNorm.length; row++) {
+        let allMatch = true;
+        for (let k = 0; k < searchNorm.length; k++) {
+          if (origNonBlank[row + k].norm !== searchNorm[k]) {
+            allMatch = false;
+            break;
+          }
+        }
+        if (allMatch) {
+          wsMatches.push({
+            start: origNonBlank[row].index,
+            end: origNonBlank[row + searchNorm.length - 1].index,
+          });
+        }
+      }
+      if (wsMatches.length === 1) {
+        const { start, end } = wsMatches[0];
+        const repLines = edit.replace.replace(/\r\n/g, '\n').split('\n');
+        origLines.splice(start, end - start + 1, ...repLines);
+        updated = origLines.join('\n');
+        continue;
+      }
+      if (wsMatches.length > 1) {
+        throw new Error(
+          `Bloque search #${i + 1} es ambiguo tras normalizar espacios (${wsMatches.length} coincidencias); incluye más contexto para desambiguar.`
+        );
+      }
+    }
+
+    const firstSearchLine = searchLines.find((l) => l.trim())?.trim().slice(0, 120) || '';
+    throw new Error(
+      `Bloque search #${i + 1} no encontrado en el archivo (ni exacto, ni por líneas, ni normalizando tabs/espacios internos y líneas en blanco). Primera línea buscada: "${firstSearchLine}". Causa probable: el archivo cambió desde que se generó el parche o el bloque no existe tal cual.`
+    );
   }
 
   return updated;
+}
+
+/**
+ * Fase 9: when a search/replace patch does not fit but the agent also
+ * proposed the complete file content, that content may be used as a
+ * full-rewrite fallback — only when it is substantial and actually
+ * different from what is on disk. Returns null otherwise so the caller
+ * keeps the explicit patch error (never a silent tiny overwrite).
+ */
+export function resolvePatchFallbackContent(
+  originalContent: string,
+  proposedContent: string | undefined | null
+): string | null {
+  if (typeof proposedContent !== 'string') return null;
+  const proposed = proposedContent.replace(/\r\n/g, '\n');
+  const original = String(originalContent || '').replace(/\r\n/g, '\n');
+  const proposedTrimmed = proposed.trim();
+  if (!proposedTrimmed || proposedTrimmed === original.trim()) return null;
+  if (proposedTrimmed.length < 80) return null;
+  // A fallback that drops most of a non-trivial file is a truncation,
+  // not a rewrite; the reconstruction guard remains as second barrier.
+  if (original.trim().length > 200 && proposedTrimmed.length < original.trim().length * 0.4) {
+    return null;
+  }
+  if (/^\s*(?:\.\.\.|…)\s*$/.test(proposedTrimmed)) return null;
+  return proposed;
 }
 
 export function isAdditiveFeatureCreationAllowed(params: {

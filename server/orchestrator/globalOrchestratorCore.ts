@@ -30,6 +30,7 @@ import type { LiveStudioSyncCoordinator } from '../liveStudioSync.ts';
 import { ProjectContinuityMemoryManager } from './projectContinuityMemory.ts';
 import path from 'node:path';
 import type { AgentBudgetManager } from '../autonomous/agentBudgetManager.ts';
+import type { AutonomousPermissionManager } from '../autonomous/permissionManager.ts';
 import type { ProviderRetryManager } from '../autonomous/providerRetryManager.ts';
 import type { AgentProfile, AgentToolExecutionLog, AnalyzedUploadRecord, GlobalAgentExecution, GlobalChatRun, GlobalLiveNote, ManualAgentOverride, RunComparisonDelta, RunTelemetrySnapshot, StoredDocumentItem } from '../types.ts';
 import crypto from 'node:crypto';
@@ -63,6 +64,7 @@ export abstract class GlobalOrchestratorCoreLayer {
   protected dispatcher?: UniversalExecutionDispatcher;
   protected verifier?: ExecutionVerifier;
   protected providerManager?: IntelligentProviderManager;
+  protected permissionManager?: AutonomousPermissionManager;
   protected certificationBridge = new ExecutionCertificationBridge();
   protected progressiveRepairEngine: ProgressiveRepairEngine;
   protected syncCoordinator?: LiveStudioSyncCoordinator;
@@ -161,6 +163,7 @@ export abstract class GlobalOrchestratorCoreLayer {
     skillEngine?: SkillExecutionEngine;
     dispatcher?: UniversalExecutionDispatcher;
     verifier?: ExecutionVerifier;
+    permissionManager?: AutonomousPermissionManager;
   }): void {
     this.executionBridge.setControls({
       budgetManager: controls.budgetManager,
@@ -174,6 +177,7 @@ export abstract class GlobalOrchestratorCoreLayer {
     if (controls.budgetManager) {
       this.smartRouter.setBudgetManager(controls.budgetManager);
     }
+    if (controls.permissionManager) this.permissionManager = controls.permissionManager;
     if (controls.skillEngine) this.skillEngine = controls.skillEngine;
     if (controls.dispatcher) this.dispatcher = controls.dispatcher;
     if (controls.verifier) {
@@ -190,6 +194,7 @@ export abstract class GlobalOrchestratorCoreLayer {
     dispatcher?: UniversalExecutionDispatcher;
     verifier: ExecutionVerifier;
     certificationBridge: ExecutionCertificationBridge;
+    permissionManager?: AutonomousPermissionManager;
   } {
     return {
       ...this.executionBridge.getControls(),
@@ -198,6 +203,7 @@ export abstract class GlobalOrchestratorCoreLayer {
       dispatcher: this.dispatcher,
       verifier: this.verifier || this.certificationBridge.getVerifier(),
       certificationBridge: this.certificationBridge,
+      permissionManager: this.permissionManager,
     };
   }
 

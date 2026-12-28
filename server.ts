@@ -377,6 +377,7 @@ orchestrator.setAutonomousControls({
   skillEngine: autonomousHub.skillEngine,
   dispatcher: autonomousHub.dispatcher,
   verifier: autonomousHub.verifier,
+  permissionManager: autonomousHub.permissions,
 });
 
 app.use('/live-preview', createLivePreviewMiddleware(workspace));
