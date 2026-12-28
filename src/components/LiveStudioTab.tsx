@@ -152,6 +152,7 @@ export function LiveStudioTab({
   const [previewIframeSrc, setPreviewIframeSrc] = useState('');
   const [previewLoadError, setPreviewLoadError] = useState('');
   const previewBridgeNonceRef = useRef<string>('');
+  const packageRepairOfferedRef = useRef<Set<string>>(new Set());
   const previewRenewTimerRef = useRef<number | null>(null);
   const lastSyncedProjectPathRef = useRef<string>('');
   const reloadTimerRef = useRef<number | null>(null);
@@ -998,7 +999,15 @@ export function LiveStudioTab({
           previewUrl?: string;
           bridgeNonce?: string;
           expiresAt?: number;
+          packageJsonRepair?: { needed?: boolean; error?: string };
+          projectPath?: string;
         }>(res, 'No se pudo autenticar la vista previa.');
+        if (data.packageJsonRepair?.needed) {
+          void offerPackageJsonRepair(
+            data.projectPath || targetProjectPath || '',
+            data.packageJsonRepair
+          );
+        }
         if (!cancelled && data.previewUrl) {
           previewBridgeNonceRef.current = data.bridgeNonce || '';
           const sep = data.previewUrl.includes('?') ? '&' : '?';
@@ -1470,6 +1479,55 @@ export function LiveStudioTab({
     }
   };
 
+
+  // Fase 13: package.json corrupto se reporta y la reparación es una
+  // acción confirmable explícita (nunca autocura silenciosa al validar).
+  const offerPackageJsonRepair = async (
+    projectPath: string,
+    info?: { needed?: boolean; error?: string } | null
+  ) => {
+    if (!info?.needed || !projectPath) return;
+    if (packageRepairOfferedRef.current.has(projectPath)) return;
+    packageRepairOfferedRef.current.add(projectPath);
+    const ok = await onConfirm(
+      'package.json corrupto',
+      `El package.json del proyecto está corrupto${info.error ? ` (${info.error})` : ''}. MINATO no lo ha modificado. ¿Repararlo ahora? Se reconstruirá desde el código del proyecto.`,
+      'warning'
+    );
+    if (!ok) {
+      onStatusMessage('package.json corrupto sin reparar (decisión tuya).');
+      return;
+    }
+    try {
+      const approvalToken = await requestServerApproval('live_studio_package_repair', {
+        action: 'package_json_repair',
+        projectPath,
+      });
+      const res = await apiFetch('/api/live-studio/package-json/repair', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          projectPath,
+          projectId: activeProjectId || undefined,
+          approvalToken,
+        }),
+      });
+      const data = await readJsonResponse<{ ok: boolean; repaired: boolean }>(
+        res,
+        'No se pudo reparar package.json.'
+      );
+      onStatusMessage(
+        data.repaired
+          ? 'package.json reparado con tu confirmación.'
+          : 'package.json ya era válido; no se modificó nada.'
+      );
+      packageRepairOfferedRef.current.delete(projectPath);
+      schedulePreviewReload();
+    } catch (err: unknown) {
+      await onAlert('Reparar package.json', err instanceof Error ? err.message : String(err));
+    }
+  };
+
   const handleControlledAction = async (
     action: 'build' | 'tests' | 'diagnostics' | 'typecheck'
   ) => {
@@ -1497,10 +1555,11 @@ export function LiveStudioTab({
         returncode: number;
         issues?: DiagnosticIssue[];
         snapshot?: LiveStudioStateSnapshot;
+        buildEvidence?: { level: string; summary: string };
       }>(res, `Error ejecutando ${action}.`);
 
       if (data.snapshot) setSnapshot(data.snapshot);
-      const formatted = `$ ${data.command}\n${data.stdout || ''}${data.stderr ? `\n${data.stderr}` : ''}\n[exit ${data.returncode}]`;
+      const formatted = `$ ${data.command}\n${data.stdout || ''}${data.stderr ? `\n${data.stderr}` : ''}${data.buildEvidence && !(data.stdout || '').includes(data.buildEvidence.summary) ? `\n${data.buildEvidence.summary}` : ''}\n[exit ${data.returncode}]`;
 
       if (action === 'build' || action === 'typecheck') {
         setBuildOutput(formatted);
@@ -1525,6 +1584,9 @@ export function LiveStudioTab({
               dependencies?: { requiresInstallApproval: boolean; missingPackages: string[] };
               esbuildBundleOk?: boolean | null;
               esbuildBundleError?: string;
+              buildEvidence?: { level: string; summary: string };
+              packageJsonRepair?: { needed?: boolean; error?: string };
+              projectPath?: string;
             };
             for (const c of valData.completenessIssues || []) {
               mergedIssues.push({
@@ -1558,6 +1620,26 @@ export function LiveStudioTab({
                 message: `Dependencias faltantes localmente: ${valData.dependencies.missingPackages.join(', ')}`,
               });
             }
+            if (valData.buildEvidence?.level === 'html-entry-only') {
+              mergedIssues.push({
+                file: 'index.html',
+                line: 1,
+                severity: 'warning',
+                message: valData.buildEvidence.summary,
+              });
+            }
+            if (valData.packageJsonRepair?.needed) {
+              mergedIssues.push({
+                file: 'package.json',
+                line: 1,
+                severity: 'error',
+                message: `package.json corrupto${valData.packageJsonRepair.error ? `: ${valData.packageJsonRepair.error}` : ''}. No se modificó; la reparación requiere tu confirmación.`,
+              });
+              void offerPackageJsonRepair(
+                valData.projectPath || snapshot?.activePath || activeProjectPath || '',
+                valData.packageJsonRepair
+              );
+            }
             if (valData.esbuildBundleOk === false && valData.esbuildBundleError) {
               mergedIssues.push({
                 file: 'index.html',
@@ -1573,7 +1655,9 @@ export function LiveStudioTab({
         setDiagnostics(mergedIssues);
       }
       onStatusMessage(
-        `${action.toUpperCase()}: ${data.ok ? 'completado sin errores' : `con incidencias (exit ${data.returncode})`}`
+        action === 'build' && data.buildEvidence
+          ? `BUILD: ${data.buildEvidence.summary}`
+          : `${action.toUpperCase()}: ${data.ok ? 'completado sin errores' : `con incidencias (exit ${data.returncode})`}`
       );
     } catch (err: unknown) {
       await onAlert(
@@ -2080,6 +2164,7 @@ export function LiveStudioTab({
             explorerOpen={explorerOpen}
             explorerWidth={explorerWidth}
             setSplitRatio={setSplitRatio}
+            onConfirm={onConfirm}
           />
           {/* Right Live Preview Pane */}
           {(viewMode === 'preview' || viewMode === 'split' || previewFullscreen) && (

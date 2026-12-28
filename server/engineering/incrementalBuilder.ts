@@ -633,7 +633,9 @@ export function validateViteConfigAndScripts(projectPath: string): {
     if (fs.existsSync(pkgPath)) {
       for (const m of content.matchAll(/(?:import\s+(?:[\s\S]*?from\s+)?|require\s*\(\s*)["']([^"']+)["']/g)) {
         const spec = m[1];
-        if (!spec || spec.startsWith('.') || spec.startsWith('node:')) continue;
+        // Fase 13: builtins de Node con o sin prefijo node: (path, fs,
+        // fs/promises…) nunca son dependencia faltante de vite.config.
+        if (!spec || spec.startsWith('.') || isNodeBuiltinModule(spec)) continue;
         const pkgName = extractPackageNameFromSpecifier(spec);
         if (!pkgName || allDeclared.has(pkgName)) continue;
         const alreadyReported = viteConfigIssues.some(

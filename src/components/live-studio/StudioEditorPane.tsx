@@ -1,6 +1,7 @@
 import type { BackupEntry, LiveStudioSyncConflict } from '../../types';
 import { FileTypeIcon, ExplorerStatusBadge } from '../file-explorer/fileVisuals';
 import type { StudioViewMode, OpenEditorTab } from './studioTypes';
+import { dirtyTabCloseMessage } from './liveStudioGuards';
 import { X, Search, GitCompare, Save, FileCode2 } from 'lucide-react';
 import type { Dispatch, SetStateAction, RefObject, ReactNode } from 'react';
 
@@ -40,6 +41,11 @@ interface StudioEditorPaneProps {
   explorerOpen: boolean;
   explorerWidth: number;
   setSplitRatio: Dispatch<SetStateAction<number>>;
+  onConfirm: (
+    title: string,
+    message: string,
+    variant?: 'info' | 'warning' | 'danger'
+  ) => Promise<boolean>;
 }
 
 export function StudioEditorPane({
@@ -51,7 +57,7 @@ export function StudioEditorPane({
   resolvingConflictId, handleResolveConflict, gutterRef, activeLines,
   codeHighlightRef, highlightedLineNodes, codeTextareaRef, syncEditorScroll,
   updateCursorFromEvent, cursorInfo, activeLanguage, splitContainerRef,
-  explorerOpen, explorerWidth, setSplitRatio,
+  explorerOpen, explorerWidth, setSplitRatio, onConfirm,
 }: StudioEditorPaneProps) {
   return (
     <>
@@ -98,7 +104,17 @@ export function StudioEditorPane({
                         </button>
                         <button
                           type="button"
-                          onClick={() => {
+                          onClick={async () => {
+                            // Fase 13: cerrar sin guardar pide confirmación.
+                            const warning = dirtyTabCloseMessage(tab);
+                            if (warning) {
+                              const ok = await onConfirm(
+                                'Cerrar sin guardar',
+                                warning,
+                                'warning'
+                              );
+                              if (!ok) return;
+                            }
                             const remaining = openTabs.filter(
                               (t) => t.path !== tab.path
                             );

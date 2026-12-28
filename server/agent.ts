@@ -693,26 +693,59 @@ export class AgentTools {
     }
 
     if (action === 'build') {
+      const notTested = ['API del proyecto', 'base de datos', 'login/autenticación'];
       if (hasPkg && pkgScripts.build) {
-        return this.execTool('npm run build', 'npm', ['run', 'build'], 120_000);
+        const result = await this.execTool('npm run build', 'npm', ['run', 'build'], 120_000);
+        return {
+          ...result,
+          buildEvidence: {
+            level: result.ok ? ('build-script' as const) : ('failed' as const),
+            tested: ['script de build del proyecto (npm run build)'],
+            notTested,
+            summary: result.ok
+              ? 'El script de build del proyecto terminó bien. Eso no prueba API, base de datos ni login.'
+              : 'El script de build del proyecto falló. No se probó API, base de datos ni login.',
+          },
+        };
       }
-      const hasHtml = fs.existsSync(path.join(this.workspaceRoot, 'index.html'));
+      const hasHtml =
+        fs.existsSync(path.join(this.workspaceRoot, 'index.html')) ||
+        fs.existsSync(path.join(this.workspaceRoot, 'frontend', 'index.html'));
       if (hasHtml) {
+        const summary =
+          'Solo se comprobó que existe index.html; no se compiló JS/TS ni se probó API, base de datos o login. Esto no es un build verificado.';
         return {
           command: 'static-web-check',
           returncode: 0,
-          stdout: 'Proyecto web estático listo (index.html detectado, sin paso de build externo requerido).',
+          stdout: summary,
           stderr: '',
           duration_ms: 5,
           ok: true,
+          buildEvidence: {
+            level: 'html-entry-only',
+            tested: ['existe la entrada HTML (index.html)'],
+            notTested: ['compilación JS/TS', ...notTested],
+            summary,
+          },
         };
       }
-      return this.execTool(
+      const result = await this.execTool(
         'python3 -m compileall -q .',
         'python3',
         ['-m', 'compileall', '-q', '.'],
         60_000
       );
+      return {
+        ...result,
+        buildEvidence: {
+          level: result.ok ? ('python-compileall' as const) : ('failed' as const),
+          tested: ['compilación de sintaxis Python (compileall)'],
+          notTested,
+          summary: result.ok
+            ? 'La sintaxis Python compiló (compileall). No se probó ejecución, API, base de datos ni login.'
+            : 'La compilación de sintaxis Python falló. No se probó API, base de datos ni login.',
+        },
+      };
     }
 
     if (action === 'typecheck') {

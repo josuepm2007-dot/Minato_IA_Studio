@@ -743,6 +743,13 @@ export interface ToolRunResult {
   stderr: string;
   duration_ms: number;
   ok: boolean;
+  /** Fase 13: qué probó realmente un build y qué no (API/BD/login). */
+  buildEvidence?: {
+    level: 'build-script' | 'html-entry-only' | 'python-compileall' | 'failed';
+    tested: string[];
+    notTested: string[];
+    summary: string;
+  };
 }
 
 // --- MINATO AI STUDIO 3.0 Types ---

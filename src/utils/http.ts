@@ -441,6 +441,7 @@ export type ClientApprovalScope =
   | 'workspace_rename'
   | 'workspace_delete'
   | 'live_studio_exec'
+  | 'live_studio_package_repair'
   | 'backup_restore'
   | 'media_save_to_project'
   | 'repo_import'

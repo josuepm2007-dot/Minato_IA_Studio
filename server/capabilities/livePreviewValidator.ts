@@ -13,6 +13,7 @@ import {
   normalizeReactDomClientImports,
 } from '../engineering/codeIntegrity.ts';
 import { inspectProjectDependencies } from './dependencyInspector.ts';
+import { isNodeBuiltinModule } from '../engineering/coordination/integrityInventory.ts';
 import { validateThreeJsProjectStatic } from './toolRegistry.ts';
 
 export type PreviewDiagnosticCategory =
@@ -440,7 +441,8 @@ export function extractBarePackageRoot(specifier: string): string {
     clean.startsWith('.') ||
     clean.startsWith('/') ||
     clean.startsWith('#') ||
-    /^(?:https?:|data:|blob:|node:|virtual:)/i.test(clean)
+    /^(?:https?:|data:|blob:|node:|virtual:)/i.test(clean) ||
+    isNodeBuiltinModule(clean)
   ) {
     return '';
   }
@@ -475,7 +477,8 @@ export function findRemainingBareSpecifiers(code: string): string[] {
       !spec ||
       spec.startsWith('.') ||
       spec.startsWith('/') ||
-      /^(?:https?:|data:|blob:|node:)/i.test(spec)
+      /^(?:https?:|data:|blob:|node:)/i.test(spec) ||
+      isNodeBuiltinModule(spec)
     ) {
       continue;
     }
@@ -1199,6 +1202,134 @@ export function findImplicitPreviewScriptEntry(
   return null;
 }
 
+
+/**
+ * Fase 13: variables VITE_* del propio proyecto para la preview.
+ * Solo se leen claves VITE_* de archivos .env* del proyecto (raíz y
+ * subcarpetas frontend/client/web/app y ancestros del entry dentro del
+ * proyecto). Nunca se leen secretos no-VITE ni credenciales de MINATO:
+ * Vite expone las VITE_* al cliente por diseño, el resto no sale del disco.
+ */
+export function readPreviewViteEnv(
+  projectRoot: string,
+  entryAbsPath?: string
+): Record<string, string> {
+  const resolvedRoot = path.resolve(projectRoot || '');
+  if (!projectRoot || !fs.existsSync(resolvedRoot)) return {};
+  const dirs: string[] = [resolvedRoot];
+  for (const sub of ['frontend', 'client', 'web', 'app']) {
+    const candidate = path.join(resolvedRoot, sub);
+    if (fs.existsSync(candidate)) dirs.push(candidate);
+  }
+  if (entryAbsPath) {
+    let dir = path.dirname(path.resolve(entryAbsPath));
+    const chain: string[] = [];
+    while (dir === resolvedRoot || dir.startsWith(`${resolvedRoot}${path.sep}`)) {
+      chain.push(dir);
+      if (dir === resolvedRoot) break;
+      dir = path.dirname(dir);
+    }
+    for (const d of chain.reverse()) {
+      if (!dirs.includes(d)) dirs.push(d);
+    }
+  }
+  // Precedencia Vite (modo production de la preview): lo último gana.
+  const fileNames = ['.env', '.env.local', '.env.production', '.env.production.local'];
+  const out: Record<string, string> = {};
+  for (const dir of dirs) {
+    for (const name of fileNames) {
+      const file = path.join(dir, name);
+      let raw = '';
+      try {
+        if (!fs.existsSync(file) || !fs.statSync(file).isFile()) continue;
+        if (fs.statSync(file).size > 64_000) continue;
+        raw = fs.readFileSync(file, 'utf-8');
+      } catch {
+        continue;
+      }
+      for (const line of raw.split(/\r?\n/)) {
+        const trimmed = line.trim();
+        if (!trimmed || trimmed.startsWith('#')) continue;
+        const m = trimmed.match(/^(?:export\s+)?(VITE_[A-Z0-9_]+)\s*=\s*(.*)$/);
+        if (!m) continue;
+        let value = m[2].trim();
+        if (
+          (value.startsWith('"') && value.endsWith('"') && value.length >= 2) ||
+          (value.startsWith("'") && value.endsWith("'") && value.length >= 2)
+        ) {
+          value = value.slice(1, -1);
+        } else {
+          value = value.replace(/\s+#.*$/, '').trim();
+        }
+        out[m[1]] = value;
+      }
+    }
+  }
+  return out;
+}
+
+export type PreviewBuildEvidenceLevel =
+  | 'preview-bundle-compiled'
+  | 'html-entry-only'
+  | 'no-entry'
+  | 'failed';
+
+export interface PreviewBuildEvidence {
+  level: PreviewBuildEvidenceLevel;
+  tested: string[];
+  notTested: string[];
+  summary: string;
+}
+
+/**
+ * Fase 13: «Build OK» honesto. Distingue compilar el bundle de preview de
+ * simplemente encontrar un index.html, y dice qué no se probó.
+ */
+export function buildPreviewBuildEvidence(input: {
+  esbuildBundleOk: boolean | null;
+  hasIndexHtml: boolean;
+  previewEntry?: string;
+  scriptEntryRel?: string;
+}): PreviewBuildEvidence {
+  const notTested = ['API del proyecto', 'base de datos', 'login/autenticación'];
+  if (input.esbuildBundleOk === false) {
+    return {
+      level: 'failed',
+      tested: ['empaquetado de vista previa (esbuild)'],
+      notTested,
+      summary:
+        'El empaquetado de vista previa falló; no se probó API, base de datos ni login.',
+    };
+  }
+  if (input.esbuildBundleOk === true) {
+    return {
+      level: 'preview-bundle-compiled',
+      tested: [
+        `bundle de vista previa compilado${input.scriptEntryRel ? ` desde ${input.scriptEntryRel}` : ''}`,
+      ],
+      notTested,
+      summary:
+        'Bundle de vista previa compilado. No se probó API, base de datos ni login: eso exige levantar el backend y usar la app.',
+    };
+  }
+  if (input.hasIndexHtml) {
+    return {
+      level: 'html-entry-only',
+      tested: [`existe la entrada HTML${input.previewEntry ? ` (${input.previewEntry})` : ''}`],
+      notTested: ['compilación JS/TS', ...notTested],
+      summary:
+        'Solo se comprobó que existe index.html; no se compiló JS/TS ni se probó API, base de datos o login. Esto no es un build verificado.',
+    };
+  }
+  return {
+    level: 'no-entry',
+    tested: [],
+    notTested: ['compilación JS/TS', ...notTested],
+    summary:
+      'Sin entrada HTML ni bundle que compilar; no se probó compilación, API, base de datos ni login.',
+  };
+}
+
 export interface BundlePreviewOptions {
   moduleRoot?: string | null;
   minify?: boolean;
@@ -1861,6 +1992,12 @@ export async function bundlePreviewModuleWithEsbuild(
           'import.meta.env.MODE': '"production"',
           'import.meta.env.SSR': 'false',
           'import.meta.env.BASE_URL': '"./"',
+          // Fase 13: VITE_* del proyecto (solo esas; nunca secretos no-VITE)
+          ...Object.fromEntries(
+            Object.entries(readPreviewViteEnv(projectRoot, entryAbsPath)).map(
+              ([key, value]) => [`import.meta.env.${key}`, JSON.stringify(value)]
+            )
+          ),
         },
         plugins: buildPlugins(useVirtualSafeFs),
       };
@@ -2021,6 +2158,7 @@ export async function validatePreviewBundleInWorkspace(
   remainingBareSpecifiers?: string[];
   missingLocalScripts?: string[];
   missingLocalStylesheets?: string[];
+  buildEvidence: PreviewBuildEvidence;
   secondaryHtmlIssues?: Array<{
     htmlFile: string;
     missingScripts: string[];
@@ -2189,6 +2327,12 @@ export async function validatePreviewBundleInWorkspace(
     scriptEntryRel,
     moduleResolutionMode,
     remainingBareSpecifiers,
+    buildEvidence: buildPreviewBuildEvidence({
+      esbuildBundleOk,
+      hasIndexHtml: runtime.hasIndexHtml,
+      previewEntry: runtime.previewEntry,
+      scriptEntryRel,
+    }),
     ...(missingLocalScripts.length > 0 ? { missingLocalScripts } : {}),
     ...(missingLocalStylesheets.length > 0 ? { missingLocalStylesheets } : {}),
     ...(secondaryHtmlIssues.length > 0 ? { secondaryHtmlIssues } : {}),
@@ -2358,9 +2502,7 @@ export async function runLiveStudioWorkspaceValidation(
             ? `Hojas de estilo locales faltantes en "${bundleCheck.runtime.previewEntry}": ${bundleCheck.missingLocalStylesheets!.join(', ')}`
             : (bundleCheck.secondaryHtmlIssues?.length || 0) > 0
               ? `HTML secundario con referencias rotas o sin type="module": ${bundleCheck.secondaryHtmlIssues!.map((s) => `${s.htmlFile} (${[...s.missingScripts, ...s.missingStylesheets].join(', ')})`).join('; ')}`
-              : bundleCheck.esbuildBundleOk === true
-                ? 'Empaquetado de vista previa correcto.'
-                : 'Sin entrada JS/TS de vista previa para empaquetar.',
+              : bundleCheck.buildEvidence.summary,
     },
   ];
 
@@ -2426,6 +2568,7 @@ export async function runLiveStudioWorkspaceValidation(
     webgl,
     esbuildBundleOk: bundleCheck.esbuildBundleOk,
     esbuildBundleError: bundleCheck.esbuildBundleError,
+    buildEvidence: bundleCheck.buildEvidence,
     moduleResolutionMode: bundleCheck.moduleResolutionMode,
     remainingBareSpecifiers: bundleCheck.remainingBareSpecifiers,
     stages: normalizedStages,

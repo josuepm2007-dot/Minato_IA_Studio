@@ -56,6 +56,45 @@ import {
   validateJsonContent,
 } from '../engineering/codeIntegrity.ts';
 
+
+export interface PackageJsonRepairInfo {
+  needed: boolean;
+  file: string;
+  error?: string;
+  requiresConfirmation: true;
+}
+
+/**
+ * Fase 13: detectar package.json corrupto SIN escribir en disco.
+ * La reparación solo ocurre en POST /package-json/repair con aprobación.
+ */
+export function detectCorruptPackageJson(projectRoot: string): PackageJsonRepairInfo {
+  const pkgPath = path.join(path.resolve(projectRoot || ''), 'package.json');
+  if (!projectRoot || !fs.existsSync(pkgPath)) {
+    return { needed: false, file: 'package.json', requiresConfirmation: true };
+  }
+  try {
+    const raw = fs.readFileSync(pkgPath, 'utf-8');
+    const check = validateJsonContent('package.json', raw);
+    if (check.valid) {
+      return { needed: false, file: 'package.json', requiresConfirmation: true };
+    }
+    return {
+      needed: true,
+      file: 'package.json',
+      error: check.error || 'JSON inválido',
+      requiresConfirmation: true,
+    };
+  } catch (err: unknown) {
+    return {
+      needed: true,
+      file: 'package.json',
+      error: err instanceof Error ? err.message : String(err),
+      requiresConfirmation: true,
+    };
+  }
+}
+
 function resolveAuthorizedLiveStudioTarget(
   workspace: WorkspaceManager,
   requestedProjectPath?: unknown,
@@ -123,6 +162,28 @@ function buildStateSnapshot(
     operations: workspace.listOperations(60, ownerUid),
     activityLog: workspace.listActivity(80, ownerUid),
   };
+}
+
+
+/**
+ * Fase 13: reescribe llamadas a la API del proyecto hacia el proxy aislado
+ * de preview. Cubre '/api/...' relativo y URLs absolutas loopback
+ * (http://localhost:PUERTO/api/..., 127.0.0.1, [::1], 0.0.0.0).
+ * Cualquier otra URL (externa o loopback sin /api) queda intacta.
+ */
+export function rewritePreviewApiUrl(rawUrl: string, tokenPrefix: string): string {
+  const url = String(rawUrl || '');
+  if (!url || !tokenPrefix) return url;
+  if (/^\/api(?:\/|$|\?)/.test(url)) {
+    return `${tokenPrefix}__api${url.slice(4)}`;
+  }
+  const m = url.match(
+    /^https?:\/\/(?:localhost|127\.0\.0\.1|\[::1\]|0\.0\.0\.0)(?::\d{1,5})?(\/api(?:\/[^?#]*)?(?:\?[^#]*)?(?:#.*)?)$/i
+  );
+  if (m) {
+    return `${tokenPrefix}__api${m[1].slice(4)}`;
+  }
+  return url;
 }
 
 export function buildPreviewBridgeScript(bridgeNonce: string, tokenPrefix = ''): string {
@@ -281,19 +342,48 @@ export function buildPreviewBridgeScript(bridgeNonce: string, tokenPrefix = ''):
       }, '*');
     } catch (_e) {}
   }
-  // Route same-origin root-relative /api/... calls through the isolated preview backend proxy ONLY (never external URLs)
+  // Fase 13: route project API calls through the isolated preview backend
+  // proxy: root-relative /api/... AND absolute loopback URLs
+  // (http://localhost:PUERTO/api/...). External URLs are never rewritten.
+  function minatoRewriteApiUrl(rawUrl) {
+    var url = String(rawUrl || '');
+    if (!url || !MINATO_TOKEN_PREFIX) return url;
+    if (/^\\/api(?:\\/|$|\\?)/.test(url)) {
+      return MINATO_TOKEN_PREFIX + '__api' + url.slice(4);
+    }
+    var m = url.match(/^https?:\\/\\/(?:localhost|127\\.0\\.0\\.1|\\[::1\\]|0\\.0\\.0\\.0)(?::\\d{1,5})?(\\/api(?:\\/[^?#]*)?(?:\\?[^#]*)?(?:#.*)?)$/i);
+    if (m) return MINATO_TOKEN_PREFIX + '__api' + m[1].slice(4);
+    return url;
+  }
   if (MINATO_TOKEN_PREFIX && typeof window.fetch === 'function') {
     var origFetch = window.fetch;
     window.fetch = function (input, init) {
       try {
         var rawUrl = typeof input === 'string' ? input : (input && input.url ? input.url : '');
-        if (rawUrl && /^\\/api(?:\\/|$|\\?)/.test(rawUrl)) {
-          var proxied = MINATO_TOKEN_PREFIX + '__api' + rawUrl.slice(4);
+        var proxied = minatoRewriteApiUrl(rawUrl);
+        if (proxied !== rawUrl) {
+          if (typeof input !== 'string' && input && typeof Request === 'function') {
+            return origFetch.call(this, new Request(proxied, input), init);
+          }
           return origFetch.call(this, proxied, init);
         }
       } catch (_e) {}
       return origFetch.apply(this, arguments);
     };
+  }
+  if (MINATO_TOKEN_PREFIX && typeof window.XMLHttpRequest === 'function') {
+    try {
+      var origXhrOpen = window.XMLHttpRequest.prototype.open;
+      window.XMLHttpRequest.prototype.open = function (method, url) {
+        try {
+          var args = Array.prototype.slice.call(arguments);
+          if (typeof url === 'string') args[1] = minatoRewriteApiUrl(url);
+          return origXhrOpen.apply(this, args);
+        } catch (_e) {
+          return origXhrOpen.apply(this, arguments);
+        }
+      };
+    } catch (_e) {}
   }
   // Fix root-relative <img> src paths inside opaque sandbox so project public/ assets load under token prefix
   if (MINATO_TOKEN_PREFIX && typeof MutationObserver === 'function') {
@@ -2308,28 +2398,8 @@ noteForm?.addEventListener('submit', (ev) => {
         });
         return;
       }
-      try {
-        healCorruptPackageJsonOnDisk(activeRoot, {
-          saveContent: (repairedJson) => {
-            workspace.saveFile(
-              'package.json',
-              repairedJson,
-              true,
-              activeRoot,
-              {
-                agentId: 'live-studio-integrity',
-                agentName: 'Live Studio Integrity',
-                summary: 'Auto-reparación de package.json corrupto/truncado al abrir vista previa',
-                projectId: typeof req.body?.projectId === 'string' ? req.body.projectId : undefined,
-                source: 'live_studio',
-              },
-              ownerUid
-            );
-          },
-        });
-      } catch {
-        // non-fatal if project is read-only/archived
-      }
+      // Fase 13: sin autocura silenciosa; se reporta y se ofrece reparar.
+      const packageJsonRepair = detectCorruptPackageJson(activeRoot);
       const reqEntry =
         typeof req.body?.entry === 'string'
           ? req.body.entry.trim().replace(/^\/+/, '')
@@ -2359,6 +2429,7 @@ noteForm?.addEventListener('submit', (ev) => {
         projectPath: activeRoot,
         projectId: activeRec?.projectId,
         isolatedOrigin: previewOrigin || 'opaque-sandbox',
+        ...(packageJsonRepair.needed ? { packageJsonRepair } : {}),
       });
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : String(err);
@@ -2496,28 +2567,8 @@ noteForm?.addEventListener('submit', (ev) => {
         return;
       }
       const startedAt = Date.now();
-      try {
-        healCorruptPackageJsonOnDisk(activeRoot, {
-          saveContent: (repairedJson) => {
-            workspace.saveFile(
-              'package.json',
-              repairedJson,
-              true,
-              activeRoot,
-              {
-                agentId: 'live-studio-integrity',
-                agentName: 'Live Studio Integrity',
-                summary: 'Auto-reparación de package.json corrupto/truncado durante validación',
-                projectId: typeof req.body?.projectId === 'string' ? req.body.projectId : undefined,
-                source: 'live_studio',
-              },
-              ownerUid
-            );
-          },
-        });
-      } catch {
-        // non-fatal if project is read-only/archived
-      }
+      // Fase 13: sin autocura silenciosa; se reporta y se ofrece reparar.
+      const packageJsonRepair = detectCorruptPackageJson(activeRoot);
       const report = await runLiveStudioWorkspaceValidation(workspace, activeRoot);
       const valIssues: string[] = [
         ...report.completenessIssues.map((ci) => `Incompleto: ${ci.file}`),
@@ -2552,6 +2603,74 @@ noteForm?.addEventListener('submit', (ev) => {
         ...report,
         projectPath: activeRoot,
         syncState,
+        ...(packageJsonRepair.needed ? { packageJsonRepair } : {}),
+      });
+    } catch (err: unknown) {
+      res.status(400).json({
+        error: err instanceof Error ? err.message : String(err),
+      });
+    }
+  });
+
+
+  // Fase 13: reparación de package.json SOLO como acción explícita con
+  // aprobación de servidor de un solo uso (nunca al validar/abrir preview).
+  router.post('/package-json/repair', (req, res) => {
+    try {
+      const ownerUid = resolveOwnerUid(req);
+      const activeRoot = resolveAuthorizedLiveStudioTarget(
+        workspace,
+        req.body?.projectPath,
+        ownerUid,
+        req.body?.projectId
+      );
+      if (!activeRoot) {
+        res.status(404).json({ error: 'No hay proyecto activo.' });
+        return;
+      }
+      const expectedDigest = hashPayload({
+        action: 'package_json_repair',
+        projectPath: activeRoot,
+      });
+      if (
+        !verifyApprovalToken(
+          typeof req.body?.approvalToken === 'string' ? req.body.approvalToken : '',
+          'live_studio_package_repair',
+          expectedDigest
+        )
+      ) {
+        res.status(403).json({
+          error: 'Aprobación de servidor inválida o expirada para reparar package.json.',
+        });
+        return;
+      }
+      const before = detectCorruptPackageJson(activeRoot);
+      if (!before.needed) {
+        res.json({ ok: true, repaired: false, packageJsonRepair: before });
+        return;
+      }
+      const result = healCorruptPackageJsonOnDisk(activeRoot, {
+        saveContent: (repairedJson) => {
+          workspace.saveFile(
+            'package.json',
+            repairedJson,
+            true,
+            activeRoot,
+            {
+              agentId: 'live-studio-integrity',
+              agentName: 'Live Studio Integrity',
+              summary: 'Reparación de package.json confirmada por el usuario en Live Studio',
+              projectId: typeof req.body?.projectId === 'string' ? req.body.projectId : undefined,
+              source: 'live_studio',
+            },
+            ownerUid
+          );
+        },
+      });
+      res.json({
+        ok: result.valid,
+        repaired: result.healed,
+        packageJsonRepair: detectCorruptPackageJson(activeRoot),
       });
     } catch (err: unknown) {
       res.status(400).json({

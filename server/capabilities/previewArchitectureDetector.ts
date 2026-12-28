@@ -316,9 +316,44 @@ export function detectProjectArchitecture(projectRoot: string): ProjectArchitect
     }
   }
   const scripts = pkg.scripts || {};
-  const allDeps = { ...(pkg.devDependencies || {}), ...(pkg.dependencies || {}) };
+  const allDeps: Record<string, string> = {
+    ...(pkg.devDependencies || {}),
+    ...(pkg.dependencies || {}),
+  };
+  // Monorepo ligero frontend/ + backend/: las dependencias pueden vivir en
+  // los package.json anidados; se fusionan solo para clasificar el stack.
+  for (const nested of ['frontend/package.json', 'client/package.json', 'web/package.json', 'backend/package.json', 'server/package.json', 'api/package.json']) {
+    try {
+      const nestedPath = path.join(projectRoot, nested);
+      if (!fs.existsSync(nestedPath)) continue;
+      const nestedPkg = JSON.parse(fs.readFileSync(nestedPath, 'utf-8')) as {
+        dependencies?: Record<string, string>;
+        devDependencies?: Record<string, string>;
+      };
+      for (const [name, ver] of Object.entries({
+        ...(nestedPkg.devDependencies || {}),
+        ...(nestedPkg.dependencies || {}),
+      })) {
+        if (!allDeps[name]) allDeps[name] = ver;
+      }
+    } catch {
+      // package.json anidado corrupto: lo reporta la validación, no el detector
+    }
+  }
 
-  const frontendCandidates = ['dist/index.html', 'index.html', 'public/index.html'];
+  const frontendCandidates = [
+    'dist/index.html',
+    'frontend/dist/index.html',
+    'client/dist/index.html',
+    'web/dist/index.html',
+    'index.html',
+    'frontend/index.html',
+    'client/index.html',
+    'web/index.html',
+    'app/index.html',
+    'public/index.html',
+    'frontend/public/index.html',
+  ];
   const frontendEntry = frontendCandidates.find((c) => fs.existsSync(path.join(projectRoot, c)));
   const hasFrontendEntry = Boolean(frontendEntry);
   if (hasFrontendEntry) stack.add('html');
@@ -344,14 +379,42 @@ export function detectProjectArchitecture(projectRoot: string): ProjectArchitect
   if (firebase.usesAuth) stack.add('firebase-auth');
 
   // Detect backend entry files
+  // Fase 13: proyectos frontend/ + backend/ (tipo TaskFlow) primero en sus
+  // entradas típicas; antes solo se miraba raíz/server/ y la API nunca se
+  // ofrecía para levantar aunque existiera backend/src/index.ts.
   const backendEntryCandidates = [
+    'backend/src/index.ts',
+    'backend/src/index.js',
+    'backend/src/index.mjs',
+    'backend/src/server.ts',
+    'backend/src/server.js',
+    'backend/src/server.mjs',
+    'backend/index.ts',
+    'backend/index.js',
+    'backend/index.mjs',
+    'backend/server.ts',
+    'backend/server.js',
+    'backend/server.mjs',
+    'backend/app.ts',
+    'backend/app.js',
+    'server/index.ts',
+    'server/index.js',
+    'server/index.mjs',
+    'server/server.ts',
+    'server/server.js',
+    'api/index.ts',
+    'api/index.js',
+    'api/server.ts',
+    'api/server.js',
+    'src/server.ts',
+    'src/server.js',
+    'src/server.mjs',
+    'src/index.ts',
+    'src/index.js',
     'server.ts',
     'server.mjs',
     'server.js',
-    'server/index.ts',
-    'server/index.js',
-    'src/server.ts',
-    'src/server.js',
+    'app.ts',
     'app.js',
     'index.ts',
     'index.js',

@@ -568,3 +568,18 @@ pruebas en `tests/fase12Dashboard.test.ts`. Queda fuera, por alcance: abrir
 la corrida concreta desde «Últimas ejecuciones» (no hay cableado de
 selección de sesión en App/Chat Global; se atiende en Chat Global) y el
 punto ciego de tareas autónomas (Centro de tareas/Autonomous Control).
+
+## Fase 13 · Live Studio — módulo 2 de 17 (local, sin publicar, 2026-12-28)
+
+Live Studio dejó de fingir que un fullstack funciona: detector de backend
+para `frontend/` + `backend/` (`backend/src/index.ts` y equivalentes, con
+oferta de levantar la API en la UI), preview que reescribe
+`http://localhost:PUERTO/api/...` y `XMLHttpRequest` al proxy aislado e
+inyecta `VITE_*` del proyecto sin filtrar secretos no-VITE, Build honesto
+con evidencia (`html-entry-only` ≠ compilado; API/base de datos/login no
+probados se dicen), builtins de Node sin falso positivo en
+`vite.config.*`/imports, confirmación al cerrar pestaña sin guardar y fin
+de la autocura silenciosa de `package.json` (reparación confirmable con
+aprobación `live_studio_package_repair`, ruta nueva en el inventario: 382).
+Pruebas en `tests/fase13LiveStudio.test.ts`. Queda fuera, por alcance: la
+pantalla aceptar/rechazar diffs de agentes antes de aplicar (Chat Global).
