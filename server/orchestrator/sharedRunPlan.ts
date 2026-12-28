@@ -159,7 +159,8 @@ export function formatSharedRunPlanForAgent(plan: SharedRunPlan, selfAgentId: st
   }
   lines.push(
     '',
-    'REGLA DE PROPIEDAD: escribe SOLO en tus rutas en propiedad. Escribir en el archivo de otro agente se bloquea y queda registrado; si necesitas un cambio ajeno, propónselo a su dueño en tu respuesta.'
+    'REGLA DE PROPIEDAD: escribe SOLO en tus rutas en propiedad. Escribir en el archivo de otro agente se bloquea y queda registrado; si necesitas un cambio ajeno, propónselo a su dueño en tu respuesta.',
+    'ALCANCE MÍNIMO (Fase 14.3): toca solo los archivos que la tarea necesita; si la tarea limita la capa («solo frontend»/«solo backend»), escribir en la otra capa se bloquea. Edit antes que reescritura: en archivos existentes entrega edits puntuales (search/replace); la reescritura completa solo procede si el cambio es mayoritario o la justificas con «reescritura completa justificada: <motivo>». No uses símbolos, imports ni componentes que no existan en el proyecto o que no crees tú en esta corrida. Nunca entregues contenido placeholder («...»).'
   );
   return lines.join('\n');
 }

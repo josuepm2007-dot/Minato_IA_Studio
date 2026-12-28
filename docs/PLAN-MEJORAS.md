@@ -678,3 +678,44 @@ La preview integrada arranca el mismo backend aislado de Live Studio
 muestra el error exacto. El proceso de validación se apaga siempre
 (finally), también si la validación falla. Pruebas en
 `tests/fase14Arreglo2.test.ts`. Sin rutas nuevas (inventario sigue en 383).
+
+## Fase 14.3 · Alcance mínimo y síntesis sin inventos (local, sin publicar, 2026-12-28)
+
+Pruebas reales: (a) front+back reclutó Backend+Frontend y el Frontend
+(Cohere) entregó placeholder «...», bloqueado por evidencia sin reintento;
+(b) «Solo frontend: … No toques archivos del backend…» reclutó igualmente
+Backend+Frontend, el Backend reescribió 5 archivos no pedidos
+(`taskService.ts`, `routes/tasks.ts`, `middlewares/auth.ts`,
+`db/database.js`, `models/Task.ts`) dejando el backend sin arrancar, el
+Frontend usó `apiFetch`/`setTasks`/`Spinner` inexistentes y la síntesis
+mostró contenido inventado de archivos no escritos con token de ejemplo
+(`MINATO_DEMO_TOKEN`) y «listo para producción» pese a ENTREGA BLOQUEADA.
+Causas raíz: la restricción de capa no existía como señal (mencionar
+«backend» activaba la señal cruzada), reescribir completo era el camino por
+defecto, nadie verificaba símbolos nuevos antes de escribir y la síntesis
+LLM recibía salidas completas sin saneado posterior.
+
+Arreglos en `server/orchestrator/minimalScopeGuards.ts` (puro, con
+fixtures) cableados en reclutamiento/propiedad
+(`autonomousDirector.ts`), escritura
+(`globalOrchestratorWorkspaceActions.ts`), plan compartido y corrida
+(`globalOrchestratorRunStream.ts`): limitación explícita de capa manda
+sobre la señal cruzada (1 constructor de esa capa, propiedad acotada,
+`layer_scope_guard` bloquea la capa prohibida con motivo; compartidos los
+gobiernan las guardas existentes); edit antes que reescritura en
+incremental (existente ≥40 líneas y ≤50% de líneas cambiadas por LCS ⇒
+reescritura rechazada con motivo y umbral; mayoritaria o justificada con
+«reescritura completa justificada: …» pasa registrada); símbolos que
+existen (solo símbolos nuevos frente al original: import relativo sin
+resolver, named export inexistente, paquete no declarado si se conoce
+`package.json`, llamada/JSX no definido ⇒ `unknown_symbol_guard` con
+nombre exacto; builtins/declarados/creados en la corrida/deuda previa no
+se marcan); síntesis saneada antes del encabezado honesto (fuera bloques
+de archivos no escritos, tokens de ejemplo y producción-lista con entrega
+bloqueada, con nota de lo retirado) más prohibición en el prompt de
+síntesis; placeholder de escritor ⇒ reintento único con otro
+modelo/proveedor candidato (`placeholder_retry`, registrado, con guarda
+anti-bucle y sin tope de tokens nuevo en UNLIMITED), y solo bloquea por
+evidencia si el reintento también falla. Pruebas en
+`tests/fase14Alcance.test.ts`. Sin rutas nuevas (inventario sigue en 383).
+Siguiente módulo en orden de menú: Chat IA (4 de 17).

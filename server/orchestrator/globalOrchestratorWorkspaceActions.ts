@@ -16,6 +16,14 @@ import { detectRoundContradictions as detectStackContradictions } from './contra
 import { GlobalOrchestratorToolchainsLayer } from './globalOrchestratorToolchains.ts';
 import { extractMinatoActions } from './actions.ts';
 import { checkFileOwnership, recordOwnershipBlock } from './sharedRunPlan.ts';
+import {
+  assessFullRewrite,
+  checkLayerRestrictionWrite,
+  detectLayerRestriction,
+  extractRewriteJustification,
+  findUnknownSymbols,
+  hasLayerRestriction,
+} from './minimalScopeGuards.ts';
 
 export abstract class GlobalOrchestratorWorkspaceActionsLayer extends GlobalOrchestratorToolchainsLayer {
   protected applyWorkspaceActionsForAgent(
@@ -171,6 +179,63 @@ export abstract class GlobalOrchestratorWorkspaceActionsLayer extends GlobalOrch
       return false;
     };
 
+    // Fase 14.3: restricción de capa de la tarea e índice del proyecto para
+    // verificar símbolos. Los archivos del mismo lote cuentan como creados
+    // en la corrida por su dueño.
+    const layerRestriction = detectLayerRestriction(incrementalOpts?.instruction || '');
+    let projectIndexCache:
+      | { files: string[]; contents: Record<string, string>; deps?: string[] }
+      | undefined;
+    const getProjectIndex = () => {
+      if (projectIndexCache) return projectIndexCache;
+      const files: string[] = [];
+      const contents: Record<string, string> = {};
+      const skipDirs = new Set(['node_modules', '.git', 'dist', 'coverage', '.minato']);
+      const walk = (dir: string, rel: string) => {
+        if (files.length >= 2000) return;
+        let entries: fs.Dirent[] = [];
+        try { entries = fs.readdirSync(dir, { withFileTypes: true }); } catch { return; }
+        for (const entry of entries) {
+          if (files.length >= 2000) return;
+          const childRel = rel ? `${rel}/${entry.name}` : entry.name;
+          if (entry.isDirectory()) {
+            if (!skipDirs.has(entry.name)) walk(path.join(dir, entry.name), childRel);
+          } else if (entry.isFile()) {
+            files.push(childRel);
+            if (/\.(?:tsx?|jsx?|mjs|cjs|mts|cts)$/i.test(entry.name)) {
+              try {
+                const abs = path.join(dir, entry.name);
+                if (fs.statSync(abs).size <= 512 * 1024) {
+                  contents[childRel] = fs.readFileSync(abs, 'utf-8');
+                }
+              } catch { /* contenido no legible: exports no verificables */ }
+            }
+          }
+        }
+      };
+      walk(projectPath, '');
+      for (const item of actions.files) {
+        const rel = item.path.replace(/\\/g, '/').replace(/^\/+/, '').replace(/^\.\//, '');
+        if (item.action !== 'delete' && !files.includes(rel)) files.push(rel);
+        if (item.action !== 'delete' && item.content) contents[rel] = item.content;
+      }
+      let deps: string[] | undefined;
+      try {
+        const pkg = JSON.parse(fs.readFileSync(path.join(projectPath, 'package.json'), 'utf-8')) as {
+          dependencies?: Record<string, string>;
+          devDependencies?: Record<string, string>;
+          peerDependencies?: Record<string, string>;
+        };
+        deps = [
+          ...Object.keys(pkg.dependencies || {}),
+          ...Object.keys(pkg.devDependencies || {}),
+          ...Object.keys(pkg.peerDependencies || {}),
+        ];
+      } catch { deps = undefined; }
+      projectIndexCache = { files, contents, deps };
+      return projectIndexCache;
+    };
+
     for (const fileItem of actions.files) {
       try {
         // Reject bogus JS identifier filenames on create/modify
@@ -205,6 +270,24 @@ export abstract class GlobalOrchestratorWorkspaceActionsLayer extends GlobalOrch
         }
 
         const normItemPath = fileItem.path.replace(/\\/g, '/').replace(/^\/+/, '').replace(/^\.\//, '');
+        // Fase 14.3: «solo frontend» significa solo frontend. Escribir en la
+        // capa prohibida se bloquea con motivo visible, nunca en silencio.
+        if (hasLayerRestriction(layerRestriction) && fileItem.action !== 'delete') {
+          const layerDecision = checkLayerRestrictionWrite(layerRestriction, normItemPath);
+          if (!layerDecision.allowed) {
+            logs.push({
+              id: `tool-${crypto.randomUUID().slice(0, 8)}`,
+              timestamp: new Date().toISOString(),
+              agentId: agent.id,
+              agentName: agent.name,
+              tool: 'layer_scope_guard',
+              target: fileItem.path,
+              status: 'blocked',
+              summary: layerDecision.reason || `Capa prohibida para "${normItemPath}".`,
+            });
+            continue;
+          }
+        }
         // Fase 14: propiedad real de archivos según el plan compartido.
         // Escribir en el archivo de otro dueño se bloquea y queda registrado.
         if (incrementalOpts?.sharedPlan) {
@@ -314,6 +397,75 @@ export abstract class GlobalOrchestratorWorkspaceActionsLayer extends GlobalOrch
                 target: fileItem.path,
                 status: 'error',
                 summary: `${patchCause} Sin contenido completo sustancial propuesto, no hubo reescritura de respaldo; no se escribió nada en "${fileItem.path}".`,
+              });
+              continue;
+            }
+          }
+        }
+
+        // Fase 14.3: edit antes que reescritura + símbolos que existen.
+        // Solo en modo incremental (proyecto existente); en greenfield la
+        // creación completa es el trabajo pedido.
+        if (incrementalOpts?.incrementalMode && fileItem.action !== 'delete') {
+          const originalForGuards = preExists
+            ? this.workspace.readFile(fileItem.path, projectPath, ownerUid)
+            : '';
+          const rewriteDecision = assessFullRewrite({
+            relPath: normItemPath,
+            existed: preExists,
+            usedPatchMode,
+            originalContent: originalForGuards,
+            newContent: resolvedFileContent,
+            justification: extractRewriteJustification(outputText),
+          });
+          if (!rewriteDecision.allowed) {
+            logs.push({
+              id: `tool-${crypto.randomUUID().slice(0, 8)}`,
+              timestamp: new Date().toISOString(),
+              agentId: agent.id,
+              agentName: agent.name,
+              tool: 'minimal_scope_rewrite_guard',
+              target: fileItem.path,
+              status: 'blocked',
+              summary: rewriteDecision.reason || `Reescritura completa rechazada para "${normItemPath}".`,
+            });
+            continue;
+          }
+          if (rewriteDecision.registeredRewrite && rewriteDecision.reason) {
+            logs.push({
+              id: `tool-${crypto.randomUUID().slice(0, 8)}`,
+              timestamp: new Date().toISOString(),
+              agentId: agent.id,
+              agentName: agent.name,
+              tool: 'minimal_scope_rewrite_guard',
+              target: fileItem.path,
+              status: 'ok',
+              summary: rewriteDecision.reason,
+            });
+          }
+          if (/\.(?:tsx?|jsx?|mjs|cjs|mts|cts)$/i.test(normItemPath)) {
+            const index = getProjectIndex();
+            const unknownSymbols = findUnknownSymbols({
+              relPath: normItemPath,
+              content: resolvedFileContent,
+              originalContent: preExists ? originalForGuards : undefined,
+              existingFiles: index.files,
+              fileContents: index.contents,
+              declaredDependencies: index.deps,
+            });
+            if (unknownSymbols.length > 0) {
+              logs.push({
+                id: `tool-${crypto.randomUUID().slice(0, 8)}`,
+                timestamp: new Date().toISOString(),
+                agentId: agent.id,
+                agentName: agent.name,
+                tool: 'unknown_symbol_guard',
+                target: fileItem.path,
+                status: 'blocked',
+                summary:
+                  `Escritura bloqueada en "${normItemPath}": símbolos que no existen en el proyecto: ` +
+                  unknownSymbols.map((u) => `${u.symbol} (${u.detail})`).join('; ') +
+                  `. Corrige usando lo que sí existe o crea el símbolo en su archivo dueño en esta corrida. No se escribió nada.`,
               });
               continue;
             }

@@ -1,6 +1,12 @@
 import crypto from 'node:crypto';
 import { createInitialEngineeringAgents } from '../engineering/agents/catalog.ts';
 import type { EngineeringDomain } from '../engineering/types.ts';
+import {
+  classifyPathLayer,
+  detectLayerRestriction,
+  hasLayerRestriction,
+  type LayerRestriction,
+} from './minimalScopeGuards.ts';
 import type {
   AgentProfile,
   AutonomousTeamMemberPlan,
@@ -41,6 +47,8 @@ export interface RequestDomainAnalysis {
   detectedDomains: string[];
   /** Fase 14.1: la tarea pide trabajo de interfaz Y de API/servidor. */
   crossLayerFeature?: boolean;
+  /** Fase 14.3: limitación explícita de capa («solo frontend», «no toques el backend»). */
+  layerRestriction?: LayerRestriction;
   promptTokens: string[];
   wantsVisualAssets: boolean;
   wantsWorkspaceCode: boolean;
@@ -366,7 +374,12 @@ export function analyzeAutonomousRequest(
     /(conecta|conectar|enlaza|vincula|sincroniza|cablea|une\s+el|une\s+la|wire|connect|hook\s*up|debe\s+(?:pedir|usar|llamar|consultar|verificar|filtrar|mostrar|enviar|recibir)|verifica\s+que|comprueba\s+que|haz\s+que)/i.test(
       lower
     );
+  // Fase 14.3: «Solo frontend: … No toques archivos del backend» reclutó
+  // también Backend porque mencionar «backend» activaba la señal cruzada.
+  // Una limitación explícita de capa manda sobre la señal cruzada.
+  const layerRestriction = detectLayerRestriction(clean);
   const crossLayerFeature =
+    !hasLayerRestriction(layerRestriction) &&
     crossLayerAction &&
     (buildIntent || Boolean(options.incrementalMode) || Boolean(options.allowWorkspaceWrite)) &&
     detectedDomains.has('frontend') &&
@@ -537,7 +550,9 @@ export function analyzeAutonomousRequest(
                     : requestKind === 'bugfix_build'
                       ? crossLayerFeature
                         ? 'Reparación front+back: un constructor por capa (Backend + Frontend) con dueños de archivos separados, sin auditores por menciones incidentales.'
-                        : 'Diagnóstico y reparación técnica: 1–3 especialistas de la capa afectada, sin auditores por menciones incidentales.'
+                        : hasLayerRestriction(layerRestriction)
+                          ? `Alcance limitado por la tarea a solo ${layerRestriction.onlyLayer}: un constructor de esa capa, sin reclutar la otra (Fase 14.3).`
+                          : 'Diagnóstico y reparación técnica: 1–3 especialistas de la capa afectada, sin auditores por menciones incidentales.'
                       : 'Análisis multi-especialidad adaptado dinámicamente a los dominios de la solicitud.';
 
   return {
@@ -545,6 +560,7 @@ export function analyzeAutonomousRequest(
     requestKind,
     detectedDomains: Array.from(detectedDomains),
     crossLayerFeature,
+    layerRestriction,
     promptTokens,
     wantsVisualAssets,
     wantsWorkspaceCode: buildIntent || Boolean(options.allowWorkspaceWrite && mentionsSpecificFile),
@@ -1533,6 +1549,15 @@ export function selectAutonomousTeam(options: {
   if (analysis.crossLayerFeature && explicitCount.exact === undefined) {
     teamCap = Math.max(teamCap, 2);
   }
+  // Fase 14.3: con limitación explícita de capa, un solo constructor de
+  // esa capa (salvo número exacto/todos pedido explícitamente).
+  if (
+    hasLayerRestriction(analysis.layerRestriction) &&
+    explicitCount.exact === undefined &&
+    !explicitCount.all
+  ) {
+    teamCap = Math.min(teamCap, 1);
+  }
   if (explicitCount.max !== undefined) teamCap = Math.min(teamCap, explicitCount.max);
   if (explicitCount.exact !== undefined) teamCap = explicitCount.exact;
   if (explicitCount.all && explicitCount.max === undefined) teamCap = scored.length;
@@ -1552,6 +1577,14 @@ export function selectAutonomousTeam(options: {
 
   const candidateAllowed = (cand: ScoredCandidate): boolean => {
     const spec = cand.entry.specializedRole;
+    // Fase 14.3: la capa prohibida no se recluta; el generalista fullstack
+    // tampoco, porque puede escribir en ambas capas.
+    if (hasLayerRestriction(analysis.layerRestriction)) {
+      const only = analysis.layerRestriction!.onlyLayer;
+      if (spec === 'fullstack_developer') return false;
+      if (only === 'frontend' && ['backend_developer', 'api_developer', 'database_engineer'].includes(spec)) return false;
+      if (only === 'backend' && ['frontend_developer'].includes(spec)) return false;
+    }
     const isCustom = !cand.entry.isCatalogBuiltIn;
     if (isMetaAgentRole(spec)) {
       return metaTopicIsCentral(spec, lowerInstruction, analysis.requestKind);
@@ -1730,6 +1763,12 @@ export function selectAutonomousTeam(options: {
   ];
 
   const buildSlots = (): TeamSlot[] => {
+    // Fase 14.3: limitación explícita de capa = una sola ranura de esa capa.
+    if (hasLayerRestriction(analysis.layerRestriction)) {
+      return analysis.layerRestriction!.onlyLayer === 'frontend'
+        ? [{ roles: ['frontend_developer'], required: true }]
+        : [{ roles: ['backend_developer', 'api_developer'], required: true }];
+    }
     // Fase 14.2: trabajo cruzado front+back = un constructor por capa con
     // dueños separados, también en reparación y en clasificaciones que no
     // son bugfix_build (p. ej. la frase «Conecta…» sin verbo de construcción
@@ -2016,6 +2055,7 @@ export function selectAutonomousTeam(options: {
     allowWorkspaceWrite: options.allowWorkspaceWrite,
     incrementalMode: options.incrementalMode,
     affectedFiles: options.affectedFiles,
+    layerRestriction: analysis.layerRestriction,
   });
 
   return {
@@ -2051,10 +2091,17 @@ export function assignCentralizedFileOwnership(
     allowWorkspaceWrite?: boolean;
     incrementalMode?: boolean;
     affectedFiles?: string[];
+    layerRestriction?: LayerRestriction;
   }
 ): AutonomousTeamMemberPlan[] {
   const agentById = new Map(selectedAgents.map((a) => [a.id, a]));
-  const affectedList = (options.affectedFiles || []).filter(Boolean);
+  // Fase 14.3: la propiedad se restringe a la capa permitida; los archivos
+  // de la capa prohibida no entran en authorizedPaths de nadie.
+  const affectedList = (options.affectedFiles || []).filter(Boolean).filter((f) => {
+    if (!hasLayerRestriction(options.layerRestriction)) return true;
+    const layer = classifyPathLayer(f);
+    return layer === 'shared' || !options.layerRestriction!.forbiddenLayers.includes(layer);
+  });
 
   if (options.incrementalMode && affectedList.length > 0) {
     const authorizedByAgentId = new Map<string, string[]>();
@@ -2096,6 +2143,21 @@ export function assignCentralizedFileOwnership(
     return Boolean(ag && (ag.canWriteFiles || ag.role === 'developer' || ag.role === 'designer'));
   });
   if (!options.allowWorkspaceWrite || writerPlans.length <= 1) {
+    // Fase 14.3: incluso con un solo escritor, la propiedad queda acotada
+    // a la capa permitida para que el plan compartido lo muestre y la
+    // guarda de escritura lo haga cumplir.
+    if (options.allowWorkspaceWrite && hasLayerRestriction(options.layerRestriction)) {
+      const only = options.layerRestriction!.onlyLayer;
+      const patterns =
+        only === 'frontend'
+          ? ['frontend/**', 'client/**', 'web/**', 'src/**', 'index.html']
+          : ['backend/**', 'server/**', 'api/**', 'routes/**', 'controllers/**', 'middlewares/**'];
+      return memberPlans.map((m) =>
+        writerPlans.some((w) => w.agentId === m.agentId)
+          ? { ...m, ownedPathPatterns: patterns }
+          : m
+      );
+    }
     return memberPlans;
   }
 

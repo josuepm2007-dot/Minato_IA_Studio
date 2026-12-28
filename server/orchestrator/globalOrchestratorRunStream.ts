@@ -51,6 +51,11 @@ import {
   updateSharedPlanTask,
 } from './sharedRunPlan.ts';
 import {
+  decidePlaceholderRetry,
+  isPlaceholderFileContent,
+  sanitizeSynthesis,
+} from './minimalScopeGuards.ts';
+import {
   captureRunFileInventory,
   verifyAndRestoreMissingFiles,
   type RunFileInventory,
@@ -3068,6 +3073,162 @@ REGLA DE HONESTIDAD: NUNCA afirmes que "los archivos fueron creados" o "guardado
               }
             }
 
+            // Fase 14.3: placeholder («...») de un agente escritor se
+            // reintenta UNA vez con otro modelo/proveedor antes de
+            // bloquearlo. Respeta cancelación y guarda anti-bucle; UNLIMITED
+            // no añade tope de tokens.
+            const placeholderPaths = applied.incompleteFiles
+              .filter(
+                (item) =>
+                  isPlaceholderFileContent(item.content) &&
+                  !applied.touched.includes(item.path)
+              )
+              .map((item) => item.path);
+            const placeholderDecision = decidePlaceholderRetry({
+              placeholderPaths,
+              alreadyRetried: (execObj.toolLogs || []).some(
+                (l) => l.tool === 'placeholder_retry'
+              ),
+              currentProvider: execObj.providerName || assignedProvider,
+              currentModel: execObj.modelId || assignedModel,
+              fallbackCandidates: assignment?.fallbackCandidates,
+              cancelled: Boolean(
+                ctrl.userCancelledRun || masterAbort.signal.aborted || !allowWorkspaceWrite
+              ),
+            });
+            if (placeholderDecision.shouldRetry && placeholderDecision.candidate) {
+              const loopGuardRetry = this.getAutonomousControls().budgetManager?.checkExecutionGuard({
+                identity: {
+                  ownerUid,
+                  projectId: verifiedProjectId || inputProjectId || existingSession?.projectId,
+                  sessionId,
+                  runId,
+                  executionId: runId,
+                  taskId,
+                  agentId: agent.id,
+                },
+                callSignature: `placeholder-retry:${agent.id}:r${roundNum}:${placeholderPaths.join(',')}`,
+                modeOverride: routingPlan.budgetMode,
+              });
+              if (!loopGuardRetry || loopGuardRetry.allowed) {
+                const retryLog = {
+                  id: `tool-${crypto.randomUUID().slice(0, 8)}`,
+                  timestamp: new Date().toISOString(),
+                  agentId: agent.id,
+                  agentName: agent.name,
+                  tool: 'placeholder_retry',
+                  target: placeholderPaths.join(', '),
+                  status: 'ok' as const,
+                  summary: `Reintento único por placeholder (Fase 14.3): ${placeholderDecision.reason}`,
+                };
+                applied.logs.push(retryLog);
+                let retryOutput = '';
+                try {
+                  for await (const rev of this.executionBridge.askStreamManaged(
+                    [
+                      { role: 'system', content: sysPrompt },
+                      {
+                        role: 'user',
+                        content:
+                          `${buildUserPrompt(true)}\n\nREINTENTO POR PLACEHOLDER: el modelo anterior entregó contenido placeholder («...») para ` +
+                          `${placeholderPaths.join(', ')} y no se escribió nada. Entrega ahora el contenido COMPLETO y real de cada archivo ` +
+                          `que modifiques, sin placeholders, sin símbolos inventados y con edits puntuales si el cambio es pequeño.`,
+                      },
+                    ],
+                    placeholderDecision.candidate.providerName,
+                    {
+                      modelOverride: placeholderDecision.candidate.modelId,
+                      freeModeOnly,
+                      allowPaid,
+                      allowProviderFallback: false,
+                      candidateOrder: [placeholderDecision.candidate],
+                      signal: agentAbort.signal,
+                      scope: {
+                        ownerUid,
+                        projectId: verifiedProjectId || inputProjectId || existingSession?.projectId || 'global-chat',
+                        sessionId,
+                        runId,
+                        executionId: runId,
+                        taskId,
+                        agentId: agent.id,
+                        agentName: agent.name,
+                        taskType: 'placeholder_retry',
+                        budgetMode: routingPlan.budgetMode,
+                        role: agent.role,
+                        requestId: `${runId}:${agent.id}:r${roundNum}:placeholder-retry`,
+                      },
+                    }
+                  )) {
+                    if (rev.event === 'chunk' && rev.delta) retryOutput += rev.delta;
+                    else if (rev.event === 'done' && rev.response) retryOutput = rev.response;
+                    if (
+                      (rev.event === 'start' || rev.event === 'chunk' || rev.event === 'done') &&
+                      rev.provider
+                    ) {
+                      execObj.providerName = rev.provider;
+                    }
+                    if (
+                      (rev.event === 'start' || rev.event === 'chunk' || rev.event === 'done') &&
+                      rev.model
+                    ) {
+                      execObj.modelId = rev.model;
+                    }
+                  }
+                  if (retryOutput.trim()) {
+                    execObj.output += `\n\n[Reintento por placeholder con ${placeholderDecision.candidate.providerName}/${placeholderDecision.candidate.modelId}]\n${retryOutput}`;
+                    const retryApplied = await this.applyWorkspaceActionsForAgentLocked(
+                      agent,
+                      retryOutput,
+                      projectPath,
+                      allowWorkspaceWrite,
+                      override,
+                      ownerUid,
+                      runPatchManager,
+                      `${runId}:${agent.id}:r${roundNum}`,
+                      agentIncrementalOpts
+                    );
+                    applied = {
+                      touched: Array.from(new Set([...applied.touched, ...retryApplied.touched])),
+                      logs: [...applied.logs, ...retryApplied.logs],
+                      incompleteFiles: applied.incompleteFiles.filter(
+                        (item) =>
+                          !retryApplied.touched.includes(item.path) &&
+                          retryApplied.incompleteFiles.some((ri) => ri.path === item.path) === false
+                            ? !placeholderPaths.includes(item.path)
+                            : true
+                      ),
+                    };
+                    // Si el reintento escribió el archivo, ya no es incompleto.
+                    applied.incompleteFiles = applied.incompleteFiles.filter(
+                      (item) => !applied.touched.includes(item.path)
+                    );
+                  }
+                } catch (retryErr: unknown) {
+                  applied.logs.push({
+                    id: `tool-${crypto.randomUUID().slice(0, 8)}`,
+                    timestamp: new Date().toISOString(),
+                    agentId: agent.id,
+                    agentName: agent.name,
+                    tool: 'placeholder_retry',
+                    target: placeholderPaths.join(', '),
+                    status: 'error',
+                    summary: `El reintento por placeholder con ${placeholderDecision.candidate.providerName}/${placeholderDecision.candidate.modelId} falló: ${retryErr instanceof Error ? retryErr.message : String(retryErr)}. El agente queda bloqueado por evidencia si no escribió.`,
+                  });
+                }
+              } else {
+                applied.logs.push({
+                  id: `tool-${crypto.randomUUID().slice(0, 8)}`,
+                  timestamp: new Date().toISOString(),
+                  agentId: agent.id,
+                  agentName: agent.name,
+                  tool: 'placeholder_retry',
+                  target: placeholderPaths.join(', '),
+                  status: 'blocked',
+                  summary: `Reintento por placeholder detenido por guarda anti-bucle: ${loopGuardRetry.reason}`,
+                });
+              }
+            }
+
             chronometer.finishTask(
               writeTask.id,
               applied.logs.some((l) => l.status === 'error') ? 'failed' : 'completed',
@@ -5744,6 +5905,7 @@ REGLA DE HONESTIDAD: NUNCA afirmes que "los archivos fueron creados" o "guardado
             : '') +
           'Sintetiza los resultados reales producidos por todos los agentes participantes. ' +
           'Incluye obligatoriamente: 1) Síntesis ejecutiva unificada y solución final accionable; 2) Contradicciones, errores detectados por Auditor/herramientas o riesgos pendientes; 3) Transparencia total sobre qué agentes completaron, qué falló (si hubo fallos o recuperaciones) y qué archivos reales se crearon o modificaron. ' +
+          'REGLA DE HONESTIDAD (Fase 14.3): nunca muestres contenido de archivos que no estén en ARCHIVOS MODIFICADOS/CREADOS EN WORKSPACE, nunca inventes credenciales ni tokens de ejemplo, y nunca afirmes «listo para producción» si algún agente quedó bloqueado o la validación falló. ' +
           (allowWorkspaceWrite
             ? 'Si ARCHIVOS MODIFICADOS/CREADOS EN WORKSPACE está vacío y hay código completo, incluye los bloques de código completos o un bloque ```minato-actions al final.'
             : 'IMPORTANTE: La escritura directa en workspace estuvo DESACTIVADA (solo lectura). NUNCA afirmes que los archivos fueron creados o escritos en el proyecto; indica claramente que el código quedó como propuesta lista para aplicar a Live Studio.');
@@ -6775,6 +6937,19 @@ REGLA DE HONESTIDAD: NUNCA afirmes que "los archivos fueron creados" o "guardado
               `${e.agentName}: estado ${e.status}${e.completionBlockReason ? ` — ${e.completionBlockReason}` : ''}`
           ),
       });
+      // Fase 14.3: la síntesis no puede mostrar archivos no escritos ni
+      // tokens de ejemplo; lo retirado queda registrado en la nota final.
+      if (run.finalSynthesis) {
+        const sanitized = sanitizeSynthesis({
+          text: run.finalSynthesis,
+          writtenFiles: run.touchedFiles || [],
+          deliveryBlocked:
+            fase14BlockedWrites.length > 0 ||
+            (fase14Validation.ran && fase14Validation.ok === false) ||
+            Boolean(fase14Validation.pending),
+        });
+        run.finalSynthesis = sanitized.text;
+      }
       if (run.finalSynthesis && !run.finalSynthesis.startsWith(honestHeader.slice(0, 40))) {
         run.finalSynthesis = `${honestHeader}\n\n---\n\n${run.finalSynthesis}`;
         if (run.rounds.length > 0) {

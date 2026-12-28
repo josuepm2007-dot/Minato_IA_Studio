@@ -1,0 +1,827 @@
+// Fase 14.3 · Alcance mínimo y síntesis sin inventos.
+//
+// Causas raíz de las pruebas reales del 2026-12-28 (TaskFlow):
+//  1. «Solo frontend: … No toques archivos del backend» reclutó también
+//     Backend, que reescribió 5 archivos no pedidos: la restricción de capa
+//     no existía como señal; mencionar «backend» activaba la señal cruzada.
+//  2. Reescribir archivos completos era el camino por defecto aunque el
+//     cambio cupiera en edits puntuales (auth.ts, database.js reescritos).
+//  3. El frontend usó apiFetch/setTasks/Spinner inexistentes: nadie
+//     verificaba que los símbolos nuevos existieran antes de escribir.
+//  4. La síntesis LLM mostró contenido completo inventado de archivos no
+//     escritos (con token de ejemplo) y «listo para producción» con la
+//     entrega bloqueada; un placeholder «...» bloqueaba sin reintento.
+//
+// Módulo puro (sin red; el índice de archivos lo aporta el llamador) para
+// probarlo con fixtures. El cableado real vive en autonomousDirector
+// (reclutamiento/propiedad), globalOrchestratorWorkspaceActions (escritura)
+// y globalOrchestratorRunStream (reintento placeholder + síntesis).
+
+export type Layer = 'frontend' | 'backend';
+
+export interface LayerRestriction {
+  /** Capa permitida cuando la tarea la limita explícitamente. */
+  onlyLayer?: Layer;
+  /** Capas que la tarea prohíbe tocar explícitamente. */
+  forbiddenLayers: Layer[];
+  /** Frase que originó la restricción, para el motivo visible. */
+  evidence?: string;
+}
+
+const FRONTEND_WORD =
+  '(?:frontend|front-end|interfaz|cliente|ui|vista|componentes?)';
+const BACKEND_WORD =
+  '(?:backend|back-end|servidor|server|api|endpoint|rutas?|base de datos)';
+
+/**
+ * Detecta limitación explícita de capa: «solo frontend», «únicamente
+ * backend», «no toques archivos del backend», «sin tocar el frontend»,
+ * «only frontend», «do not touch the backend»…
+ *
+ * Mencionar la otra capa como contexto («el frontend debe pedir al
+ * backend») NO es restricción: hace falta «solo/únicamente» sobre una capa
+ * o prohibición explícita sobre la otra.
+ */
+export function detectLayerRestriction(instruction: string): LayerRestriction {
+  const text = String(instruction || '');
+  const lower = text
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '');
+
+  const onlyFrontend = new RegExp(
+    `\\b(?:solo|solo\\s+el|solo\\s+la|unicamente|solamente|only)\\s+(?:el\\s+|la\\s+|the\\s+)?${FRONTEND_WORD}\\b`
+  ).exec(lower);
+  const onlyBackend = new RegExp(
+    `\\b(?:solo|solo\\s+el|solo\\s+la|unicamente|solamente|only)\\s+(?:el\\s+|la\\s+|the\\s+)?${BACKEND_WORD}\\b`
+  ).exec(lower);
+
+  const forbidBackend = new RegExp(
+    `\\b(?:no\\s+(?:toques|modifiques|cambies|escribas|alteres)|sin\\s+(?:tocar|modificar|cambiar)|do\\s+not\\s+(?:touch|modify|change)|don'?t\\s+(?:touch|modify|change))\\b[^.;:\\n]{0,40}\\b${BACKEND_WORD}\\b`
+  ).exec(lower);
+  const forbidFrontend = new RegExp(
+    `\\b(?:no\\s+(?:toques|modifiques|cambies|escribas|alteres)|sin\\s+(?:tocar|modificar|cambiar)|do\\s+not\\s+(?:touch|modify|change)|don'?t\\s+(?:touch|modify|change))\\b[^.;:\\n]{0,40}\\b${FRONTEND_WORD}\\b`
+  ).exec(lower);
+
+  const forbidden = new Set<Layer>();
+  if (forbidBackend) forbidden.add('backend');
+  if (forbidFrontend) forbidden.add('frontend');
+
+  let onlyLayer: Layer | undefined;
+  if (onlyFrontend && !onlyBackend) onlyLayer = 'frontend';
+  else if (onlyBackend && !onlyFrontend) onlyLayer = 'backend';
+  // Prohibir una capa en una tarea de construcción acota a la otra, salvo
+  // que también se pida «solo» la prohibida (contradicción: manda «solo»).
+  if (!onlyLayer && forbidden.size === 1) {
+    onlyLayer = forbidden.has('backend') ? 'frontend' : 'backend';
+  }
+  if (onlyLayer) {
+    forbidden.delete(onlyLayer);
+    forbidden.add(onlyLayer === 'frontend' ? 'backend' : 'frontend');
+  }
+
+  const evidence =
+    (onlyLayer === 'frontend' ? onlyFrontend?.[0] : onlyBackend?.[0]) ||
+    forbidBackend?.[0] ||
+    forbidFrontend?.[0];
+  return {
+    onlyLayer,
+    forbiddenLayers: Array.from(forbidden),
+    evidence: evidence?.trim(),
+  };
+}
+
+export function hasLayerRestriction(r: LayerRestriction | undefined): boolean {
+  return Boolean(r && (r.onlyLayer || r.forbiddenLayers.length > 0));
+}
+
+/** Capa de una ruta del proyecto; 'shared' = compartida/neutral. */
+export function classifyPathLayer(relPath: string): Layer | 'shared' {
+  const p = String(relPath || '')
+    .replace(/\\/g, '/')
+    .replace(/^\/+/, '')
+    .replace(/^\.\//, '')
+    .toLowerCase();
+  // Backend primero: «backend/src/routes/tasks.ts» contiene «src/».
+  if (
+    /^(?:backend|server|api)\//.test(p) ||
+    /(?:^|\/)(?:routes?|controllers?|middlewares?|services|models|db|database|prisma|migrations?)\//.test(
+      p
+    ) ||
+    /\.(?:sql)$/.test(p)
+  ) {
+    return 'backend';
+  }
+  if (
+    /^(?:frontend|client|web|public)\//.test(p) ||
+    /^src\//.test(p) ||
+    /(?:^|\/)(?:components?|pages?|views?|hooks?|styles?|context)\//.test(p) ||
+    /\.(?:tsx|jsx|css|scss|html?)$/.test(p)
+  ) {
+    return 'frontend';
+  }
+  return 'shared';
+}
+
+export interface LayerWriteDecision {
+  allowed: boolean;
+  reason?: string;
+}
+
+/**
+ * ¿Puede escribirse `relPath` con esta restricción? La capa prohibida se
+ * bloquea siempre (la prohibición es explícita del usuario; una aprobación
+ * de alcance no la levanta en silencio). Archivos compartidos
+ * (package.json, tsconfig…) no son de ninguna capa: los gobiernan las
+ * guardas de propiedad/alcance existentes.
+ */
+export function checkLayerRestrictionWrite(
+  restriction: LayerRestriction | undefined,
+  relPath: string
+): LayerWriteDecision {
+  if (!hasLayerRestriction(restriction)) return { allowed: true };
+  const layer = classifyPathLayer(relPath);
+  if (layer === 'shared') return { allowed: true };
+  if (restriction!.forbiddenLayers.includes(layer)) {
+    return {
+      allowed: false,
+      reason:
+        `Escritura bloqueada por alcance de capa (Fase 14.3): la tarea limita el trabajo a ` +
+        `${restriction!.onlyLayer === 'frontend' ? 'solo frontend' : 'solo backend'}` +
+        `${restriction!.evidence ? ` («${restriction!.evidence}»)` : ''} y "${relPath}" es de la capa ${layer}. ` +
+        `No se escribió nada; si hace falta tocar esa capa, el usuario debe ampliar el alcance explícitamente.`,
+    };
+  }
+  return { allowed: true };
+}
+
+// ---------------------------------------------------------------------------
+// Edit antes que reescritura
+// ---------------------------------------------------------------------------
+
+/** Archivos más chicos que esto se pueden reescribir sin fricción. */
+export const REWRITE_GUARD_MIN_LINES = 40;
+/**
+ * Umbral medible: si la proporción de líneas cambiadas (LCS sobre líneas,
+ * (quitadas+añadidas)/(original+nuevo)) es ≤ 0.5, el cambio NO es
+ * mayoritario y cabe en edits puntuales: la reescritura completa se
+ * rechaza. Solo procede si el archivo es nuevo, el cambio es mayoritario
+ * (> 0.5) o el agente lo justifica explícitamente y queda registrado.
+ */
+export const REWRITE_GUARD_MAX_SMALL_RATIO = 0.5;
+
+function splitLines(text: string): string[] {
+  return String(text || '').replace(/\r\n/g, '\n').split('\n');
+}
+
+/** Proporción de líneas cambiadas entre dos versiones (0 = idéntico). */
+export function changedLineRatio(original: string, next: string): number {
+  const a = splitLines(original);
+  const b = splitLines(next);
+  if (a.length === 0 && b.length === 0) return 0;
+  // LCS por programación dinámica con filas acotadas; archivos enormes se
+  // comparan por multiconjunto de líneas para no explotar memoria.
+  let common: number;
+  if (a.length * b.length <= 4_000_000) {
+    let prev = new Uint32Array(b.length + 1);
+    let curr = new Uint32Array(b.length + 1);
+    for (let i = 1; i <= a.length; i++) {
+      for (let j = 1; j <= b.length; j++) {
+        curr[j] =
+          a[i - 1] === b[j - 1]
+            ? prev[j - 1] + 1
+            : Math.max(prev[j], curr[j - 1]);
+      }
+      [prev, curr] = [curr, prev];
+      curr.fill(0);
+    }
+    common = prev[b.length];
+  } else {
+    const counts = new Map<string, number>();
+    for (const line of a) counts.set(line, (counts.get(line) || 0) + 1);
+    common = 0;
+    for (const line of b) {
+      const left = counts.get(line) || 0;
+      if (left > 0) {
+        common += 1;
+        counts.set(line, left - 1);
+      }
+    }
+  }
+  const removed = a.length - common;
+  const added = b.length - common;
+  return (removed + added) / Math.max(1, a.length + b.length);
+}
+
+export interface RewriteDecision {
+  allowed: boolean;
+  changedRatio: number;
+  originalLines: number;
+  reason?: string;
+  /** Reescritura mayoritaria/justificada aceptada: queda registrada. */
+  registeredRewrite?: boolean;
+}
+
+export function assessFullRewrite(input: {
+  relPath: string;
+  existed: boolean;
+  usedPatchMode: boolean;
+  originalContent?: string;
+  newContent: string;
+  /** Justificación explícita del agente («reescritura completa justificada: …»). */
+  justification?: string;
+}): RewriteDecision {
+  const originalLines = input.existed
+    ? splitLines(input.originalContent || '').length
+    : 0;
+  const ratio = input.existed
+    ? changedLineRatio(input.originalContent || '', input.newContent)
+    : 1;
+  const base = { changedRatio: ratio, originalLines };
+  if (!input.existed || input.usedPatchMode) return { allowed: true, ...base };
+  if (ratio === 0) return { allowed: true, ...base }; // sin cambio real
+  if (originalLines < REWRITE_GUARD_MIN_LINES) return { allowed: true, ...base };
+  if (input.justification && input.justification.trim().length >= 12) {
+    return {
+      allowed: true,
+      ...base,
+      registeredRewrite: true,
+      reason: `Reescritura completa de "${input.relPath}" aceptada con justificación registrada del agente: ${input.justification.trim().slice(0, 200)}`,
+    };
+  }
+  if (ratio > REWRITE_GUARD_MAX_SMALL_RATIO) {
+    return {
+      allowed: true,
+      ...base,
+      registeredRewrite: true,
+      reason: `Reescritura completa de "${input.relPath}" aceptada y registrada: el cambio es mayoritario (${Math.round(ratio * 100)}% de líneas cambiadas sobre ${originalLines} líneas).`,
+    };
+  }
+  return {
+    allowed: false,
+    ...base,
+    reason:
+      `Reescritura completa rechazada para "${input.relPath}" (Fase 14.3, edit antes que reescritura): ` +
+      `el archivo tiene ${originalLines} líneas y el cambio es solo ${Math.round(ratio * 100)}% de líneas ` +
+      `(umbral de cambio mayoritario: >${Math.round(REWRITE_GUARD_MAX_SMALL_RATIO * 100)}%). ` +
+      `Entrega el cambio como edits puntuales (search/replace) o justifica la reescritura con ` +
+      `«reescritura completa justificada: <motivo>» en tu respuesta. No se escribió nada.`,
+  };
+}
+
+/** Extrae la justificación de reescritura de la salida del agente, si existe. */
+export function extractRewriteJustification(outputText: string): string | undefined {
+  const match =
+    /reescritura\s+completa\s+justificada\s*:\s*([^\n]{12,300})/i.exec(
+      String(outputText || '')
+    ) ||
+    /full\s+rewrite\s+justified\s*:\s*([^\n]{12,300})/i.exec(
+      String(outputText || '')
+    );
+  return match?.[1]?.trim();
+}
+
+// ---------------------------------------------------------------------------
+// Símbolos que existen
+// ---------------------------------------------------------------------------
+
+const NODE_BUILTINS = new Set([
+  'assert', 'buffer', 'child_process', 'cluster', 'console', 'constants',
+  'crypto', 'dgram', 'dns', 'domain', 'events', 'fs', 'http', 'http2',
+  'https', 'inspector', 'module', 'net', 'os', 'path', 'perf_hooks',
+  'process', 'punycode', 'querystring', 'readline', 'repl', 'stream',
+  'string_decoder', 'sys', 'test', 'timers', 'tls', 'trace_events', 'tty', 'url',
+  'util', 'v8', 'vm', 'wasi', 'worker_threads', 'zlib',
+]);
+
+const JS_GLOBALS = new Set([
+  'console', 'window', 'document', 'navigator', 'location', 'history',
+  'localStorage', 'sessionStorage', 'fetch', 'setTimeout', 'setInterval',
+  'clearTimeout', 'clearInterval', 'setImmediate', 'clearImmediate',
+  'queueMicrotask', 'requestAnimationFrame', 'cancelAnimationFrame',
+  'Promise', 'Array', 'Object', 'String', 'Number', 'Boolean', 'BigInt',
+  'Symbol', 'Error', 'TypeError', 'RangeError', 'SyntaxError', 'ReferenceError',
+  'Map', 'Set', 'WeakMap', 'WeakSet', 'Date', 'RegExp', 'JSON', 'Math',
+  'Intl', 'URL', 'URLSearchParams', 'FormData', 'Headers', 'Request',
+  'Response', 'Blob', 'File', 'FileReader', 'Image', 'Audio', 'Event',
+  'CustomEvent', 'EventTarget', 'AbortController', 'AbortSignal',
+  'TextEncoder', 'TextDecoder', 'crypto', 'performance', 'process',
+  'Buffer', 'require', 'module', 'exports', 'global', 'globalThis',
+  'parseInt', 'parseFloat', 'isNaN', 'isFinite', 'encodeURIComponent',
+  'decodeURIComponent', 'encodeURI', 'decodeURI', 'alert', 'confirm',
+  'prompt', 'atob', 'btoa', 'structuredClone', 'getComputedStyle',
+  'matchMedia', 'ResizeObserver', 'IntersectionObserver', 'MutationObserver',
+  'WebSocket', 'Worker', 'HTMLElement', 'Element', 'Node', 'React',
+  'undefined', 'NaN', 'Infinity', 'eval', 'Function', 'Proxy', 'Reflect',
+  'WeakRef', 'FinalizationRegistry', 'SharedArrayBuffer', 'Atomics',
+  'DataView', 'ArrayBuffer', 'Uint8Array', 'Int32Array', 'Float64Array',
+  'describe', 'it', 'test', 'expect', 'vi', 'jest', 'beforeEach',
+  'afterEach', 'beforeAll', 'afterAll', 'mock', 'spyOn',
+]);
+
+const JS_KEYWORDS = new Set([
+  'if', 'else', 'for', 'while', 'do', 'switch', 'case', 'return', 'typeof',
+  'instanceof', 'new', 'delete', 'void', 'in', 'of', 'yield', 'await',
+  'async', 'function', 'class', 'extends', 'super', 'this', 'throw',
+  'try', 'catch', 'finally', 'const', 'let', 'var', 'import', 'export',
+  'from', 'default', 'as', 'break', 'continue', 'debugger', 'static',
+  'get', 'set', 'null', 'true', 'false',
+]);
+
+function stripCommentsAndStrings(code: string): string {
+  return String(code || '')
+    .replace(/\/\*[\s\S]*?\*\//g, ' ')
+    .replace(/\/\/[^\n]*/g, ' ')
+    .replace(/'(?:\\.|[^'\\])*'/g, "''")
+    .replace(/"(?:\\.|[^"\\])*"/g, '""')
+    .replace(/`(?:\\.|[^`\\])*`/g, '``');
+}
+
+interface ImportRef {
+  spec: string;
+  names: string[]; // nombres importados (originales, antes de `as`)
+  localNames: string[];
+  hasDefault: boolean;
+  namespace?: string;
+}
+
+export function parseImports(code: string): ImportRef[] {
+  const refs: ImportRef[] = [];
+  const src = String(code || '');
+  const importRx =
+    /import\s+(?:type\s+)?([\s\S]*?)\s+from\s+['"]([^'"]+)['"]/g;
+  for (const match of src.matchAll(importRx)) {
+    const clause = match[1].trim();
+    const spec = match[2];
+    const names: string[] = [];
+    const localNames: string[] = [];
+    let hasDefault = false;
+    let namespace: string | undefined;
+    const braceMatch = /\{([\s\S]*?)\}/.exec(clause);
+    if (braceMatch) {
+      for (const part of braceMatch[1].split(',')) {
+        const clean = part.trim().replace(/^type\s+/, '');
+        if (!clean) continue;
+        const [orig, alias] = clean.split(/\s+as\s+/).map((s) => s.trim());
+        if (orig) names.push(orig);
+        localNames.push(alias || orig);
+      }
+    }
+    const nsMatch = /\*\s+as\s+([A-Za-z_$][\w$]*)/.exec(clause);
+    if (nsMatch) {
+      namespace = nsMatch[1];
+      localNames.push(nsMatch[1]);
+    }
+    const beforeBrace = clause.replace(/\{[\s\S]*?\}/, '').replace(/,\s*$/, '').trim();
+    const defaultMatch = /^([A-Za-z_$][\w$]*)$/.exec(beforeBrace);
+    if (defaultMatch && !nsMatch) {
+      hasDefault = true;
+      localNames.push(defaultMatch[1]);
+    }
+    refs.push({ spec, names, localNames, hasDefault, namespace });
+  }
+  const sideEffectRx = /import\s+['"]([^'"]+)['"]/g;
+  for (const match of src.matchAll(sideEffectRx)) {
+    refs.push({ spec: match[1], names: [], localNames: [], hasDefault: false });
+  }
+  const requireRx =
+    /(?:const|let|var)\s+(\{[^{}]*\}|[A-Za-z_$][\w$]*)\s*=\s*require\(\s*['"]([^'"]+)['"]\s*\)/g;
+  for (const match of src.matchAll(requireRx)) {
+    const binding = match[1].trim();
+    const names: string[] = [];
+    const localNames: string[] = [];
+    if (binding.startsWith('{')) {
+      for (const part of binding.slice(1, -1).split(',')) {
+        const clean = part.trim();
+        if (!clean) continue;
+        const [orig, alias] = clean.split(/\s*:\s*/).map((s) => s.trim());
+        if (orig) names.push(orig);
+        localNames.push(alias || orig);
+      }
+      refs.push({ spec: match[2], names, localNames, hasDefault: false });
+    } else {
+      refs.push({
+        spec: match[2],
+        names: [],
+        localNames: [binding],
+        hasDefault: true,
+      });
+    }
+  }
+  return refs;
+}
+
+function exportedSymbols(code: string): { named: Set<string>; hasDefault: boolean } {
+  const named = new Set<string>();
+  const src = String(code || '');
+  for (const m of src.matchAll(
+    /export\s+(?:default\s+)?(?:async\s+)?(?:function|class|const|let|var|interface|type|enum|abstract\s+class)\s+([A-Za-z_$][\w$]*)/g
+  )) {
+    named.add(m[1]);
+  }
+  for (const m of src.matchAll(/export\s*\{([^}]*)\}/g)) {
+    for (const part of m[1].split(',')) {
+      const clean = part.trim().replace(/^type\s+/, '');
+      if (!clean) continue;
+      const pieces = clean.split(/\s+as\s+/).map((s) => s.trim());
+      named.add(pieces[pieces.length - 1]);
+    }
+  }
+  for (const m of src.matchAll(/(?:module\.)?exports\.([A-Za-z_$][\w$]*)\s*=/g)) {
+    named.add(m[1]);
+  }
+  const hasDefault =
+    /export\s+default\b/.test(src) || /module\.exports\s*=/.test(src);
+  return { named, hasDefault };
+}
+
+function declaredIdentifiers(code: string): Set<string> {
+  const declared = new Set<string>();
+  const clean = stripCommentsAndStrings(code);
+  for (const ref of parseImports(code)) {
+    for (const name of ref.localNames) declared.add(name);
+  }
+  for (const m of clean.matchAll(
+    /(?:const|let|var|function|class|interface|type|enum)\s+([A-Za-z_$][\w$]*)/g
+  )) {
+    declared.add(m[1]);
+  }
+  // Desestructuración: const { a, b: c } = … / const [x, y] = …
+  for (const m of clean.matchAll(
+    /(?:const|let|var)\s*[\[{]([^\]}]*?)[\]}]\s*=/g
+  )) {
+    for (const part of m[1].split(',')) {
+      const ids = part.match(/[A-Za-z_$][\w$]*/g) || [];
+      // En { a: b } el declarado es b; en { a } es a; en [x] es x.
+      if (ids.length) declared.add(ids[ids.length - 1]);
+    }
+  }
+  // Parámetros de funciones/flecha y catch.
+  for (const m of clean.matchAll(
+    /(?:function\s*[A-Za-z_$]*\s*|catch\s*)\(([^)]*)\)/g
+  )) {
+    for (const part of m[1].split(',')) {
+      const ids = part.match(/[A-Za-z_$][\w$]*/g) || [];
+      if (ids[0]) declared.add(ids[0]);
+      for (const id of ids) declared.add(id);
+    }
+  }
+  for (const m of clean.matchAll(/\(([^()]*)\)\s*(?::[^=]+)?=>/g)) {
+    for (const part of m[1].split(',')) {
+      const ids = part.match(/[A-Za-z_$][\w$]*/g) || [];
+      for (const id of ids) declared.add(id);
+    }
+  }
+  for (const m of clean.matchAll(/(?:^|[\s(,=:])([A-Za-z_$][\w$]*)\s*=>/g)) {
+    declared.add(m[1]);
+  }
+  return declared;
+}
+
+function resolveRelativeImport(
+  fromRelPath: string,
+  spec: string,
+  existing: Set<string>
+): string | undefined {
+  const fromDir = fromRelPath.replace(/\\/g, '/').split('/').slice(0, -1);
+  const parts = [...fromDir];
+  for (const seg of spec.split('/')) {
+    if (seg === '.' || seg === '') continue;
+    if (seg === '..') parts.pop();
+    else parts.push(seg);
+  }
+  const base = parts.join('/');
+  const exts = ['', '.ts', '.tsx', '.js', '.jsx', '.mjs', '.cjs', '.json', '.css'];
+  for (const ext of exts) {
+    if (existing.has(base + ext)) return base + ext;
+  }
+  for (const ext of exts.slice(1)) {
+    if (existing.has(`${base}/index${ext}`)) return `${base}/index${ext}`;
+  }
+  return undefined;
+}
+
+export interface UnknownSymbol {
+  symbol: string;
+  kind: 'import' | 'export' | 'used';
+  detail: string;
+}
+
+export interface SymbolCheckInput {
+  relPath: string;
+  content: string;
+  /** Contenido actual en disco si el archivo existe (solo se marcan símbolos NUEVOS). */
+  originalContent?: string;
+  /** Rutas relativas existentes en el proyecto (+ creadas en la corrida). */
+  existingFiles: string[];
+  /** Contenido conocido por ruta (para verificar exports); opcional. */
+  fileContents?: Record<string, string>;
+  /** Dependencias declaradas en package.json; si se omite, paquetes bare se permiten. */
+  declaredDependencies?: string[];
+}
+
+/**
+ * Símbolos nuevos que no existen: imports relativos que no resuelven,
+ * named imports que el módulo destino no exporta, paquetes no declarados
+ * (solo si se conoce la lista de dependencias) y identificadores usados
+ * (llamadas / componentes JSX) no declarados ni importados.
+ *
+ * Solo se marcan símbolos que NO estaban en el contenido original, para no
+ * bloquear deuda preexistente ni imports válidos de paquetes/builtins.
+ */
+export function findUnknownSymbols(input: SymbolCheckInput): UnknownSymbol[] {
+  const unknown: UnknownSymbol[] = [];
+  const seen = new Set<string>();
+  const add = (u: UnknownSymbol) => {
+    const key = `${u.kind}:${u.symbol}`;
+    if (!seen.has(key)) {
+      seen.add(key);
+      unknown.push(u);
+    }
+  };
+  const existing = new Set(
+    input.existingFiles.map((f) =>
+      f.replace(/\\/g, '/').replace(/^\/+/, '').replace(/^\.\//, '')
+    )
+  );
+  const originalImports = new Set(
+    parseImports(input.originalContent || '').map((r) => r.spec)
+  );
+  const originalDeclared = declaredIdentifiers(input.originalContent || '');
+  const declaredDeps = input.declaredDependencies
+    ? new Set(input.declaredDependencies)
+    : undefined;
+
+  for (const ref of parseImports(input.content)) {
+    const isNewImport = !originalImports.has(ref.spec);
+    if (ref.spec.startsWith('.')) {
+      const resolved = resolveRelativeImport(input.relPath, ref.spec, existing);
+      if (!resolved) {
+        if (isNewImport) {
+          const label =
+            ref.localNames[0] || ref.names[0] || ref.spec;
+          add({
+            symbol: label,
+            kind: 'import',
+            detail: `import "${ref.spec}" no resuelve a ningún archivo del proyecto ni creado en esta corrida`,
+          });
+        }
+        continue;
+      }
+      const targetContent = input.fileContents?.[resolved];
+      if (targetContent !== undefined && isNewImport) {
+        const exportsInfo = exportedSymbols(targetContent);
+        for (const name of ref.names) {
+          if (!exportsInfo.named.has(name)) {
+            add({
+              symbol: name,
+              kind: 'export',
+              detail: `"${resolved}" no exporta "${name}"`,
+            });
+          }
+        }
+        if (ref.hasDefault && !exportsInfo.hasDefault && ref.localNames[0]) {
+          add({
+            symbol: ref.localNames[0],
+            kind: 'export',
+            detail: `"${resolved}" no tiene export default para "${ref.localNames[0]}"`,
+          });
+        }
+      }
+    } else {
+      const pkg = ref.spec.startsWith('@')
+        ? ref.spec.split('/').slice(0, 2).join('/')
+        : ref.spec.split('/')[0];
+      const bare = pkg.replace(/^node:/, '');
+      if (NODE_BUILTINS.has(bare)) continue;
+      if (declaredDeps && !declaredDeps.has(pkg) && isNewImport) {
+        add({
+          symbol: ref.localNames[0] || pkg,
+          kind: 'import',
+          detail: `paquete "${pkg}" no está declarado en package.json del proyecto`,
+        });
+      }
+    }
+  }
+
+  // Identificadores usados: llamadas `nombre(` y componentes JSX `<Nombre`.
+  const declared = declaredIdentifiers(input.content);
+  const clean = stripCommentsAndStrings(input.content);
+  const used = new Map<string, 'call' | 'jsx'>();
+  for (const m of clean.matchAll(/(?<![\w$.])([A-Za-z_$][\w$]*)\s*\(/g)) {
+    if (!used.has(m[1])) used.set(m[1], 'call');
+  }
+  for (const m of clean.matchAll(/<([A-Z][A-Za-z0-9_$]*)(?=[\s/>])/g)) {
+    if (!used.has(m[1])) used.set(m[1], 'jsx');
+  }
+  for (const [name, kind] of used) {
+    if (JS_KEYWORDS.has(name) || JS_GLOBALS.has(name)) continue;
+    if (declared.has(name)) continue;
+    if (originalDeclared.has(name)) continue;
+    // Ya estaba usado en el original (deuda previa): no es símbolo nuevo.
+    if (
+      input.originalContent &&
+      new RegExp(`(?<![\\w$.])${name}\\s*\\(|<${name}(?=[\\s/>])`).test(
+        stripCommentsAndStrings(input.originalContent)
+      )
+    ) {
+      continue;
+    }
+    add({
+      symbol: name,
+      kind: 'used',
+      detail:
+        kind === 'jsx'
+          ? `componente <${name}> usado sin importarlo ni definirlo en el proyecto`
+          : `"${name}(...)" usado sin importarlo ni definirlo en el proyecto`,
+    });
+  }
+  return unknown;
+}
+
+// ---------------------------------------------------------------------------
+// Placeholder y reintento con otro modelo
+// ---------------------------------------------------------------------------
+
+/** ¿El contenido de un archivo propuesto es placeholder («...», vacío…)? */
+export function isPlaceholderFileContent(content: string | undefined | null): boolean {
+  const raw = String(content ?? '');
+  const trimmed = raw.trim();
+  if (!trimmed) return true;
+  if (/^(?:\.\.\.|…)$/.test(trimmed)) return true;
+  const stripped = raw
+    .replace(/\/\*[\s\S]*?\*\//g, '')
+    .replace(/^\s*\/\/.*$/gm, '')
+    .trim();
+  if (!stripped) return true;
+  if (/^(?:\.\.\.|…)$/.test(stripped)) return true;
+  if (/^[\{[]\s*(?:\.\.\.|…)\s*[\]}]$/.test(stripped)) return true;
+  if (
+    /^(?:contenido|codigo|código|implementacion|implementación)\s+completo/i.test(
+      trimmed
+    )
+  ) {
+    return true;
+  }
+  return false;
+}
+
+export interface PlaceholderRetryDecision {
+  shouldRetry: boolean;
+  candidate?: { providerName: string; modelId: string };
+  reason?: string;
+}
+
+/**
+ * Un agente escritor que entrega placeholder se reintenta UNA vez con otro
+ * modelo/proveedor (candidato de fallback distinto del que falló) antes de
+ * bloquearlo. Sin candidato distinto o ya reintentado: no hay reintento y
+ * la guarda de evidencia bloquea como antes.
+ */
+export function decidePlaceholderRetry(input: {
+  placeholderPaths: string[];
+  alreadyRetried: boolean;
+  currentProvider?: string;
+  currentModel?: string;
+  fallbackCandidates?: Array<{ providerName: string; modelId: string }>;
+  cancelled?: boolean;
+}): PlaceholderRetryDecision {
+  if (input.cancelled) return { shouldRetry: false, reason: 'corrida cancelada' };
+  if (input.placeholderPaths.length === 0) {
+    return { shouldRetry: false, reason: 'sin placeholder' };
+  }
+  if (input.alreadyRetried) {
+    return {
+      shouldRetry: false,
+      reason: 'ya se reintentó una vez con otro modelo; el placeholder persiste',
+    };
+  }
+  const candidate = (input.fallbackCandidates || []).find(
+    (c) =>
+      c.providerName !== input.currentProvider ||
+      c.modelId !== input.currentModel
+  );
+  if (!candidate) {
+    return {
+      shouldRetry: false,
+      reason: 'no hay otro modelo/proveedor candidato para reintentar',
+    };
+  }
+  return {
+    shouldRetry: true,
+    candidate,
+    reason:
+      `placeholder en ${input.placeholderPaths.join(', ')}: reintento único con ` +
+      `${candidate.providerName}/${candidate.modelId} (distinto de ` +
+      `${input.currentProvider || '?'}/${input.currentModel || '?'}).`,
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Síntesis sin inventos
+// ---------------------------------------------------------------------------
+
+export interface SynthesisSanitizeResult {
+  text: string;
+  removed: string[];
+}
+
+const EXAMPLE_TOKEN_RX =
+  /\b[A-Z][A-Z0-9_]*_DEMO_TOKEN\b|\bDEMO_TOKEN\b|token\s+de\s+ejemplo|example\s+token|Bearer\s+(?:<[^>]+>|[A-Z][A-Z0-9_]{5,}\b)/i;
+
+function looksLikeFilePath(text: string): string | undefined {
+  const match =
+    /([\w@][\w@./-]*\.(?:tsx?|jsx?|mjs|cjs|css|scss|html?|json|md|py|rs|go|sql|ya?ml|toml))\b/.exec(
+      text
+    );
+  return match?.[1]?.replace(/^\.\//, '');
+}
+
+/**
+ * Quita de la síntesis LLM lo que no puede afirmar:
+ *  - bloques de código presentados como contenido de un archivo que NO se
+ *    escribió en la corrida (encabezado con ruta no escrita + bloque);
+ *  - líneas con credenciales/tokens de ejemplo;
+ *  - afirmaciones «listo para producción» cuando la entrega está bloqueada.
+ * Lo retirado se resume en `removed` para registrarlo, nunca en silencio.
+ */
+export function sanitizeSynthesis(input: {
+  text: string;
+  writtenFiles: string[];
+  deliveryBlocked: boolean;
+}): SynthesisSanitizeResult {
+  const written = new Set(
+    input.writtenFiles.map((f) =>
+      f.replace(/\\/g, '/').replace(/^\/+/, '').replace(/^\.\//, '')
+    )
+  );
+  const removed: string[] = [];
+  const lines = String(input.text || '').split('\n');
+  const out: string[] = [];
+  let i = 0;
+  while (i < lines.length) {
+    const line = lines[i];
+    const fence = /^\s*```/.test(line);
+    if (fence) {
+      // Bloque cercado: ¿el contexto previo lo presenta como un archivo?
+      let j = i + 1;
+      while (j < lines.length && !/^\s*```/.test(lines[j])) j++;
+      const blockLines = lines.slice(i, Math.min(j + 1, lines.length));
+      const context = out.slice(-3).join('\n');
+      const claimedPath = looksLikeFilePath(context);
+      const isActionsBlock = /```\s*minato-actions/i.test(line);
+      if (
+        claimedPath &&
+        !written.has(claimedPath) &&
+        !isActionsBlock
+      ) {
+        removed.push(
+          `contenido inventado de "${claimedPath}" (archivo no escrito en la corrida)`
+        );
+        // Retira también el encabezado que lo presentaba si solo nombraba
+        // ese archivo.
+        while (
+          out.length > 0 &&
+          looksLikeFilePath(out[out.length - 1]) === claimedPath &&
+          out[out.length - 1].trim().length <= claimedPath.length + 12
+        ) {
+          out.pop();
+        }
+        i = j + 1;
+        continue;
+      }
+      if (blockLines.some((l) => EXAMPLE_TOKEN_RX.test(l))) {
+        removed.push('bloque con credencial/token de ejemplo');
+        i = j + 1;
+        continue;
+      }
+      out.push(...blockLines);
+      i = j + 1;
+      continue;
+    }
+    if (EXAMPLE_TOKEN_RX.test(line)) {
+      removed.push('línea con credencial/token de ejemplo');
+      i++;
+      continue;
+    }
+    if (
+      input.deliveryBlocked &&
+      /(listo|lista|ready)\s+(para|for)\s+(producci[oó]n|production)/i.test(line)
+    ) {
+      removed.push('afirmación de producción lista con entrega bloqueada');
+      i++;
+      continue;
+    }
+    out.push(line);
+    i++;
+  }
+  let text = out.join('\n').replace(/\n{3,}/g, '\n\n').trim();
+  if (removed.length > 0) {
+    text +=
+      `\n\n> Nota de honestidad (Fase 14.3): se retiró de esta síntesis ` +
+      `${removed.length} fragmento(s) no verificable(s): ${Array.from(new Set(removed)).join('; ')}. ` +
+      `Solo constan como hechos los archivos escritos en la corrida` +
+      `${input.writtenFiles.length ? `: ${input.writtenFiles.join(', ')}` : ' (ninguno)'}.`;
+  }
+  return { text, removed };
+}
