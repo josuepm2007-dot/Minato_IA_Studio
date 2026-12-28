@@ -619,13 +619,20 @@ export class SmartModelRouter {
       }
     }
 
-    // M-004 budget manager awareness
+    // M-004 budget manager awareness (Fase 14.7: etiqueta = modo real de
+    // la corrida; en UNLIMITED jamás «restringido» ni penalización por
+    // paradas históricas de otras ejecuciones).
     if (this.budgetManager) {
       const bSnap = this.budgetManager.getSummarySnapshot({ ownerUid });
-      if (bSnap.haltReason) {
+      if (bSnap.mode === 'UNLIMITED') {
+        reasons.push('presupuesto Sin límite ∞ (UNLIMITED)');
+      } else if (bSnap.haltReason) {
         score -= 40;
-        reasons.push('presupuesto M-004 restringido');
-      } else if (
+        reasons.push(`presupuesto M-004 restringido (${bSnap.mode})`);
+      } else {
+        reasons.push(`presupuesto ${bSnap.mode}`);
+      }
+      if (
         bSnap.mode === 'ECONOMY' &&
         (candidate.freeModeAllowed || candidate.tier === 'free' || candidate.tier === 'free_keyless')
       ) {

@@ -836,3 +836,19 @@ ser sensibles en `server/workspace/foundation.ts`; `.env` real sigue
 protegido. Pruebas en `tests/fase14Scaffold.test.ts`. Sin rutas nuevas
 (inventario sigue en 384). Siguiente módulo en orden de menú: Agentes IA
 (5 de 17).
+
+## Fase 14.7 · UNLIMITED manda de verdad (local, sin publicar, 2026-12-28)
+
+Correctiva tras la captura de Josué: UNLIMITED seleccionado con aviso
+rojo «Presupuesto de ejecución agotado» y tarjetas «presupuesto M-004
+restringido». Causa raíz: las paradas persistidas de ejecuciones
+anteriores se recogían como halt actual en `getSummarySnapshot` sin
+filtrar por ámbito, con mensaje genérico de presupuesto agotado, y
+cambiar a UNLIMITED no limpiaba el estado por tokens pegado. Ahora una
+parada solo es actual si su ámbito coincide con la identidad pedida,
+cambiar a UNLIMITED limpia paradas/halt por tokens (llamadas, duración
+y anti-bucle se conservan), el aviso nombra la causa real y la tarjeta
+del router muestra el modo real (`budgetLabel`, «Sin límite ∞» en
+UNLIMITED). Pruebas en `tests/fase14Unlimited.test.ts`. Sin rutas
+nuevas (inventario sigue en 384). Siguiente módulo en orden de menú:
+Agentes IA (5 de 17).

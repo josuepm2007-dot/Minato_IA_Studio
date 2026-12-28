@@ -2367,7 +2367,7 @@ export class AutonomousControlHub {
         providerRecoverySummary,
         workerStatus: this.linuxWorker.getStatus(),
         reportMarkdown: reportSections.join('\n'),
-        summary: `${steps.filter((s) => s.status === 'COMPLETED').length}/${steps.length} paso(s) verificados · Estado: ${resolvedStatus} · Modo: ${executionMode}${budgetSummary.haltReason ? ' · Presupuesto agotado' : ''}`,
+        summary: `${steps.filter((s) => s.status === 'COMPLETED').length}/${steps.length} paso(s) verificados · Estado: ${resolvedStatus} · Modo: ${executionMode}${budgetSummary.haltReason ? ' · Ejecución detenida (ver motivo)' : ''}`,
         verified,
         durationMs: Date.now() - t0,
       };

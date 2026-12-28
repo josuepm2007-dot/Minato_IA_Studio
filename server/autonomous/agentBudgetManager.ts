@@ -373,6 +373,8 @@ export interface AgentBudgetSummarySnapshot {
   taskId?: string;
   workflowId?: string;
   mode: BudgetMode;
+  /** Fase 14.7: etiqueta honesta del modo real para tarjetas/UI. */
+  budgetLabel: string;
   limits: HierarchicalBudgetLimits;
   safetyCeilings: Readonly<HierarchicalBudgetLimits>;
   totals: {
@@ -439,7 +441,11 @@ interface PersistedBudgetStore {
   stops: Array<{
     scopeKey: string;
     ownerUid: string;
+    level?: BudgetScopeLevel;
     projectId?: string;
+    sessionId?: string;
+    taskId?: string;
+    workflowId?: string;
     agentId?: string;
     executionId?: string;
     reason: string;
@@ -483,6 +489,22 @@ function isTokenStopReason(reason?: string): boolean {
         /reserva de cierre m-004 alcanzada \([\d.]+ > [\d.]+ tokens/i.test(reason) ||
         /consumo sin progreso excedido/i.test(reason))
   );
+}
+
+/** Fase 14.7: etiqueta del modo real; UNLIMITED nunca dice «restringido». */
+export function budgetModeLabel(mode: BudgetMode): string {
+  return mode === 'UNLIMITED' ? 'Sin límite ∞' : `presupuesto ${mode}`;
+}
+
+function stopLevelOf(stop: { scopeKey: string; level?: BudgetScopeLevel }): BudgetScopeLevel | undefined {
+  if (stop.level) return stop.level;
+  // Registros persistidos anteriores a la Fase 14.7: owner::level::…
+  const parts = stop.scopeKey.split('::');
+  const candidate = parts[1] as BudgetScopeLevel | undefined;
+  return candidate &&
+    ['agent', 'execution', 'task', 'workflow', 'session', 'project'].includes(candidate)
+    ? candidate
+    : undefined;
 }
 
 function clampLimitsToSafetyCeilings(
@@ -642,7 +664,19 @@ export class AgentBudgetManager {
   private loopStates = new Map<string, ExecutionLoopState>();
   private stops = new Map<
     string,
-    { scopeKey: string; ownerUid: string; projectId?: string; agentId?: string; executionId?: string; reason: string; at: string }
+    {
+      scopeKey: string;
+      ownerUid: string;
+      level?: BudgetScopeLevel;
+      projectId?: string;
+      sessionId?: string;
+      taskId?: string;
+      workflowId?: string;
+      agentId?: string;
+      executionId?: string;
+      reason: string;
+      at: string;
+    }
   >();
   private static readonly MAX_ENTRIES = 2_000;
   private static readonly DEFAULT_RESERVATION_TTL_MS = 5 * 60_000;
@@ -756,6 +790,22 @@ export class AgentBudgetManager {
       updatedAt: new Date().toISOString(),
     };
     this.configs.set(owner, cfg);
+    if (validMode === 'UNLIMITED') {
+      // Fase 14.7: un estado «presupuesto agotado» pegado de un modo con
+      // tope no puede seguir deteniendo ni anunciándose en UNLIMITED.
+      // Las paradas por llamadas/duración/anti-bucle se conservan.
+      for (const [k, stop] of Array.from(this.stops.entries())) {
+        if (stop.ownerUid === owner && isTokenStopReason(stop.reason)) {
+          this.stops.delete(k);
+        }
+      }
+      for (const [k, loop] of Array.from(this.loopStates.entries())) {
+        if (k.startsWith(`${owner}::`) && isTokenStopReason(loop.haltedReason)) {
+          loop.haltedReason = undefined;
+          loop.tokensSinceLastProgress = 0;
+        }
+      }
+    }
     if (validMode !== 'UNLIMITED' && projectId && projectId.trim() && customLimits) {
       this.projectConfigs.set(
         this.makeProjectConfigKey(owner, projectId),
@@ -1048,7 +1098,10 @@ export class AgentBudgetManager {
       reservedCalls,
       remainingCalls,
       exceeded,
-      stopReason: stopRec?.reason,
+      stopReason:
+        stopRec && limits.unlimitedTokens && isTokenStopReason(stopRec.reason)
+          ? undefined
+          : stopRec?.reason,
     };
   }
 
@@ -1333,7 +1386,11 @@ export class AgentBudgetManager {
       this.stops.set(scopeKey, {
         scopeKey,
         ownerUid: this.cleanOwner(id.ownerUid),
+        level,
         projectId: id.projectId,
+        sessionId: id.sessionId,
+        taskId: id.taskId,
+        workflowId: id.workflowId,
         agentId: level === 'agent' ? id.agentId : undefined,
         executionId: id.executionId || id.runId,
         reason: redactSecrets(reason).slice(0, 320),
@@ -1771,8 +1828,28 @@ export class AgentBudgetManager {
     for (const s of this.stops.values()) {
       if (s.ownerUid !== ownerUid) continue;
       if (limits.unlimitedTokens && isTokenStopReason(s.reason)) continue;
-      if (identity.projectId && s.projectId !== identity.projectId) continue;
-      if (identity.executionId && s.executionId && s.executionId !== identity.executionId) continue;
+      // Fase 14.7: una parada solo es «actual» si su ámbito coincide con la
+      // identidad pedida. Las paradas de ejecuciones/agentes anteriores son
+      // historial: no bloquean corridas nuevas ni pintan el aviso rojo en
+      // el panel global ni la etiqueta «restringido» en las tarjetas.
+      const level = stopLevelOf(s);
+      const isCurrent =
+        level === 'project'
+          ? Boolean(identity.projectId) && s.projectId === identity.projectId
+          : level === 'session'
+            ? Boolean(identity.sessionId) &&
+              (s.sessionId ? s.sessionId === identity.sessionId : s.scopeKey.includes(`::${identity.sessionId}`)) &&
+              (!identity.projectId || !s.projectId || s.projectId === identity.projectId)
+            : level === 'workflow'
+              ? Boolean(identity.workflowId) &&
+                (s.workflowId ? s.workflowId === identity.workflowId : s.scopeKey.endsWith(`::${identity.workflowId}`))
+              : level === 'task'
+                ? Boolean(identity.taskId) &&
+                  (s.taskId ? s.taskId === identity.taskId : s.scopeKey.endsWith(`::${identity.taskId}`))
+                : // execution / agent / legado sin nivel: solo la misma ejecución
+                  Boolean(identity.executionId || identity.runId) &&
+                  s.executionId === (identity.executionId || identity.runId);
+      if (!isCurrent) continue;
       if (s.agentId) {
         stoppedAgents.push({ agentId: s.agentId, reason: s.reason, at: s.at });
         const a = byAgentMap.get(s.agentId);
@@ -1799,6 +1876,7 @@ export class AgentBudgetManager {
       taskId: identity.taskId,
       workflowId: identity.workflowId,
       mode: cfg.mode,
+      budgetLabel: budgetModeLabel(cfg.mode),
       limits,
       safetyCeilings: BUDGET_HARD_SAFETY_CEILINGS,
       totals,
@@ -1811,8 +1889,12 @@ export class AgentBudgetManager {
       stoppedAgents,
       activeReservationsCount,
       haltReason,
+      // Fase 14.7: el aviso dice la causa real; «presupuesto agotado» solo
+      // cuando la parada fue por tokens (nunca en UNLIMITED).
       userMessage: haltReason
-        ? 'Presupuesto de ejecución agotado. Se detuvieron nuevas llamadas. Los cambios ya verificados se conservaron.'
+        ? isTokenStopReason(haltReason)
+          ? 'Presupuesto de ejecución agotado. Se detuvieron nuevas llamadas. Los cambios ya verificados se conservaron.'
+          : `Ejecución detenida: ${haltReason}`
         : undefined,
     };
   }
