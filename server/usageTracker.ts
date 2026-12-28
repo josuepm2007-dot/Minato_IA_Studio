@@ -116,6 +116,7 @@ export class UsageTracker {
   private cooldowns = new Map<string, CooldownEntry>();
   private invalidKeyProviders = new Set<string>();
   private permanentGoneTargets = new Map<string, { at: string; reason: string; status: number }>();
+  private permanentGonePath: string;
   private healthyKeyChecker: ((providerName: string, ownerUid?: string) => boolean) | null = null;
   public readonly dataRoot: string;
 
@@ -124,6 +125,14 @@ export class UsageTracker {
     this.metricsPath = path.join(dataRoot, 'usage-metrics.json');
     this.quotasPath = path.join(dataRoot, 'provider-quotas.json');
     this.opsPath = path.join(dataRoot, 'operational-stats.json');
+    this.permanentGonePath = path.join(dataRoot, 'permanent-gone-models.json');
+    const persistedGone = readJsonFile<Record<string, { at: string; reason: string; status: number }>>(
+      this.permanentGonePath,
+      {}
+    );
+    for (const [k, v] of Object.entries(persistedGone)) {
+      if (v && typeof v.reason === 'string') this.permanentGoneTargets.set(k, v);
+    }
     this.records = readJsonFile<UsageMetricRecord[]>(this.metricsPath, []);
     this.quotas = readJsonFile<Record<string, ProviderQuotaInfo>>(this.quotasPath, {});
     this.operationalStats = readJsonFile<Record<string, OperationalStatEntry>>(
@@ -164,16 +173,28 @@ export class UsageTracker {
     ownerUid?: string
   ): void {
     const key = this.scopeModelKey(providerName, modelId, ownerUid);
+    const base = String(reason || `HTTP ${status} Gone`).slice(0, 320);
+    const notice = `Modelo retirado: ${providerName}/${modelId} quedó fuera de la selección automática. Quítalo de tu configuración en Proveedores o elige otro modelo.`;
     this.permanentGoneTargets.set(key, {
       at: new Date().toISOString(),
-      reason: String(reason || `HTTP ${status} Gone`).slice(0, 400),
+      reason: base.includes('fuera de la selección automática') ? base : `${base} ${notice}`.slice(0, 560),
       status,
     });
+    this.persistPermanentGone();
+  }
+
+  private persistPermanentGone(): void {
+    try {
+      atomicWriteJson(this.permanentGonePath, Object.fromEntries(this.permanentGoneTargets));
+    } catch {
+      // Persistencia best-effort: la exclusión en memoria sigue vigente.
+    }
   }
 
   clearPermanentGone(providerName: string, modelId?: string, ownerUid?: string): void {
     if (modelId !== undefined) {
       this.permanentGoneTargets.delete(this.scopeModelKey(providerName, modelId, ownerUid));
+      this.persistPermanentGone();
       return;
     }
     const prefix = `${this.normalizeOwner(ownerUid)}::${providerName}::`;
@@ -182,6 +203,7 @@ export class UsageTracker {
         this.permanentGoneTargets.delete(k);
       }
     }
+    this.persistPermanentGone();
   }
 
   getPermanentGone(
@@ -209,11 +231,13 @@ export class UsageTracker {
     category: AiErrorCategory,
     reason: string,
     ownerUid?: string,
-    retryAfterMs?: number | null
+    retryAfterMs?: number | null,
+    isDailyLimit = false
   ): void {
     if (category === 'user_cancelled' || category === 'internal_abort') return;
     if (category === 'context_too_large') return;
     if (
+      !isDailyLimit &&
       this.healthyKeyChecker &&
       category !== 'model_unavailable' &&
       this.healthyKeyChecker(providerName, ownerUid)
@@ -257,7 +281,24 @@ export class UsageTracker {
               ? 45_000
               : 15_000;
 
-    if (category === 'model_unavailable') {
+    if (isDailyLimit) {
+      // Fase 8: cuota diaria compartida (organización/modelo). Enfriamiento largo
+      // acotado al modelo: hasta el reinicio indicado o, sin dato, hasta la
+      // próxima medianoche UTC (mínimo 1 h, máximo 24 h). No se rota de clave.
+      const nextUtcMidnight = Date.UTC(
+        new Date(now).getUTCFullYear(),
+        new Date(now).getUTCMonth(),
+        new Date(now).getUTCDate() + 1
+      );
+      const dailyTtl = parsedHintMs
+        ? Math.min(24 * 3_600_000, Math.max(60_000, Math.round(parsedHintMs)))
+        : Math.min(24 * 3_600_000, Math.max(3_600_000, nextUtcMidnight - now));
+      this.cooldowns.set(`model:${this.scopeModelKey(providerName, modelId, ownerUid)}`, {
+        until: now + dailyTtl,
+        category,
+        reason: `${reason} [enfriamiento diario hasta ${new Date(now + dailyTtl).toISOString()}]`,
+      });
+    } else if (category === 'model_unavailable') {
       this.cooldowns.set(`model:${this.scopeModelKey(providerName, modelId, ownerUid)}`, {
         until: now + ttlMs,
         category,

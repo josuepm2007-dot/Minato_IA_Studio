@@ -361,3 +361,32 @@ o decisión explícita de mantenerlo personal con la misma checklist.
 > Apache-2.0 (`LICENSE`), versión 5.2.0 en la fuente única y espejos,
 > modelo público auto-hospedado, descripción y temas aprobados y renombre
 > a `Minato_IA_Studio` pendiente de ejecutar en GitHub al publicar.
+
+
+---
+
+## Fase 8 — Resiliencia de proveedores (aprobada, ejecutada en local y publicada en GitHub, 2026-12-28)
+
+Motivada por el historial real de errores de Josué (532 eventos, 18–28 dic
+2026: bóveda bloqueada 59, rate limit 73, cuota agotada 39, timeouts 30,
+modelos retirados/no disponibles 33; Groq TPD devolvió 10 rate limits en
+2 s rotando claves con cuota compartida).
+
+1. **Límite diario = enfriamiento largo**: `isDailyLimit` en la
+   clasificación (`server/resilience/keyEngine.ts`); en ask/askStream no se
+   rota de clave y `UsageTracker.markCooldown(..., isDailyLimit)` aplica
+   enfriamiento por modelo hasta el reinicio indicado o la próxima
+   medianoche UTC (mínimo 1 h, máximo 24 h), aunque queden claves sanas.
+   Los rate limits cortos conservan rotación/espera.
+2. **Modelos retirados fuera de rotación**: señales 410/end of
+   life/retirado/decommissioned marcan el modelo como retirado, excluido de
+   selección automática y reintentos, con aviso para quitarlo de la
+   configuración (sin borrarla automáticamente) y persistencia en
+   `permanent-gone-models.json` del directorio de datos.
+3. **Bóveda bloqueada, aviso único**: un solo evento por usuario con
+   «Bóveda bloqueada: desbloquéala para usar tus claves», deduplicado en
+   `recordCredentialTelemetry` sea cual sea el proveedor que lo detecte;
+   los proveedores sin clave siguen disponibles sin ruido repetido.
+4. **Pruebas**: `tests/fase8ResilienciaProveedores.test.ts` (4 casos).
+
+Publicada en GitHub el 2026-12-28 con la aprobación explícita de Josué.

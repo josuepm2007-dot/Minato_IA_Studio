@@ -1327,7 +1327,9 @@ export class ProviderRegistry extends ProviderRegistryKeysLayer {
             });
             if (signal?.aborted) throw err;
             const category = classified?.category || classifyAiError(msg, httpErr?.status);
+            const isDailyLimit = Boolean(classified?.isDailyLimit);
             const hasOtherHealthyKey =
+              !isDailyLimit &&
               (classified?.keyAction === 'rate_limited' ||
                 classified?.keyAction === 'quota_exhausted' ||
                 classified?.keyAction === 'invalid_key') &&
@@ -1357,7 +1359,8 @@ export class ProviderRegistry extends ProviderRegistryKeysLayer {
                 category,
                 msg,
                 ownerUid,
-                classified?.retryAfterMs
+                classified?.retryAfterMs,
+                isDailyLimit
               );
             }
             this.usageTracker?.recordUsage({
@@ -1432,6 +1435,7 @@ export class ProviderRegistry extends ProviderRegistryKeysLayer {
               executionTargets.splice(targetIdx + 1, tail.length, ...reordered);
             }
             const shouldBreakProviderKeys =
+              isDailyLimit ||
               isRetiredOrGone ||
               isCtxOverflowFailure ||
               classified?.keyAction === 'none' ||
@@ -2094,7 +2098,9 @@ export class ProviderRegistry extends ProviderRegistryKeysLayer {
             });
             if (signal?.aborted) throw err;
             const category = classified?.category || classifyAiError(msg, httpErr?.status);
+            const isDailyLimit = Boolean(classified?.isDailyLimit);
             const hasOtherHealthyKey =
+              !isDailyLimit &&
               (classified?.keyAction === 'rate_limited' ||
                 classified?.keyAction === 'quota_exhausted' ||
                 classified?.keyAction === 'invalid_key') &&
@@ -2124,7 +2130,8 @@ export class ProviderRegistry extends ProviderRegistryKeysLayer {
                 category,
                 msg,
                 ownerUid,
-                classified?.retryAfterMs
+                classified?.retryAfterMs,
+                isDailyLimit
               );
             }
             this.usageTracker?.recordUsage({
@@ -2197,6 +2204,7 @@ export class ProviderRegistry extends ProviderRegistryKeysLayer {
               executionTargets.splice(targetIdx + 1, tail.length, ...reordered);
             }
             const shouldBreakProviderKeys =
+              isDailyLimit ||
               isRetiredOrGone ||
               chunks.length > 0 ||
               isCtxOverflowFailure ||

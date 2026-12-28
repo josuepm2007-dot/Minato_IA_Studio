@@ -5,6 +5,10 @@
 > en el README y en los informes del repositorio; no consta una fecha de
 > publicación verificable para cada una, por lo que no se les asigna fecha.
 
+## [Sin publicar] - Fase 8 (2026-12-28)
+
+- **Fase 8 de resiliencia de proveedores (publicada en GitHub el 2026-12-28; la versión sigue 5.2.0)**: límite diario/cuota diaria (TPD/RPD) clasificado como tal, sin rotación de claves que comparten la cuota y con enfriamiento largo por modelo hasta el reinicio indicado (o próxima medianoche UTC, mínimo 1 h); modelos retirados (410/end of life) excluidos de la selección automática con aviso para quitarlos de la configuración y exclusión persistente entre reinicios; bóveda bloqueada con un solo aviso claro («Bóveda bloqueada: desbloquéala para usar tus claves») en vez de un fallo por proveedor. Pruebas nuevas en `tests/fase8ResilienciaProveedores.test.ts`.
+
 ## [5.2.0] - sin publicar (preparación 2026-12-28)
 
 - **Decisiones de producto aplicadas en local (2026-12-28, sin publicar)**: licencia Apache-2.0 (`LICENSE` y campo `license` en `package.json`), versión 5.2.0 en `shared/version.ts`, `package.json`, `metadata.json` e `index.html`, modelo público auto-hospedado, descripción y temas del repo aprobados y renombre a `Minato_IA_Studio` pendiente de ejecutar en GitHub al publicar. Sin fecha de release: la publicación requiere la aprobación final de Josué.

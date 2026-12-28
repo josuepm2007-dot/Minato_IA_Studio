@@ -104,6 +104,13 @@ export abstract class ProviderRegistryCoreLayer {
     repairsPerformed?: string[];
   }): void {
     if (!this.executionHistory) return;
+    // Fase 8: aviso único de bóveda bloqueada por usuario/bóveda, sea cual sea
+    // el proveedor que lo detectó primero; el resto no genera ruido repetido.
+    if (params.decryptOutcome === 'vault_locked') {
+      const noticeKey = `${this.normalizeOwnerUid(params.ownerUid)}::vault_locked::notice`;
+      if (this.lastRecordedDecryptIssue.get(noticeKey) === 'VAULT_LOCKED_NOTICE') return;
+      this.lastRecordedDecryptIssue.set(noticeKey, 'VAULT_LOCKED_NOTICE');
+    }
     try {
       const safeOriginal = params.originalError
         ? redactSecrets(params.originalError).slice(0, 320)
@@ -217,11 +224,12 @@ export abstract class ProviderRegistryCoreLayer {
           params.status === 'failed' || params.status === 'recovered'
             ? {
                 errorCode: resolvedErrorCode,
-                humanSummary:
-                  safeRoot ||
-                  safeFinal ||
-                  safeOriginal ||
-                  `Evento de credenciales en ${params.providerName}`,
+                humanSummary: isVaultLocked
+                  ? 'Bóveda bloqueada: desbloquéala para usar tus claves.'
+                  : safeRoot ||
+                    safeFinal ||
+                    safeOriginal ||
+                    `Evento de credenciales en ${params.providerName}`,
                 technicalCause: safeRoot || safeOriginal || params.authStage,
                 suggestedAction:
                   safeFix ||

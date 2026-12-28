@@ -377,6 +377,8 @@ export interface DetailedErrorClassification {
   httpStatus?: number;
   retryAfterMs?: number;
   isPermanentGone?: boolean;
+  /** Fase 8: límite diario/cuota diaria (TPD/RPD): no rotar claves que comparten cuota. */
+  isDailyLimit?: boolean;
   scope?: KeyExhaustionScope;
   reason: string;
 }
@@ -727,7 +729,13 @@ export function classifyDetailedAiError(
     httpStatus === 410 ||
     /\b410\s+gone\b/i.test(cleanMsg) ||
     lower.includes('retirado oficialmente') ||
-    lower.includes('endpoint retired');
+    lower.includes('endpoint retired') ||
+    lower.includes('reached its end of life') ||
+    lower.includes('end of life on') ||
+    lower.includes('model retired') ||
+    lower.includes('modelo retirado') ||
+    lower.includes('decommissioned') ||
+    (lower.includes('deprecated') && (lower.includes('model') || lower.includes('modelo')));
   if (
     httpStatus === 404 ||
     httpStatus === 410 ||
@@ -753,6 +761,10 @@ export function classifyDetailedAiError(
     lower.includes('endpoint no encontrado') ||
     lower.includes('retirado oficialmente') ||
     lower.includes('endpoint retired') ||
+    lower.includes('reached its end of life') ||
+    lower.includes('model retired') ||
+    lower.includes('modelo retirado') ||
+    lower.includes('decommissioned') ||
     lower.includes('deprecated endpoint') ||
     lower.includes('no longer supported') ||
     /\bgone\b/i.test(cleanMsg)
@@ -990,6 +1002,8 @@ export function classifyDetailedAiError(
     lower.includes('(rpd)') ||
     lower.includes('daily limit') ||
     lower.includes('daily quota') ||
+    lower.includes('per day') ||
+    lower.includes('cuota diaria') ||
     lower.includes('límite diario');
 
   if (hasDailyLimitSignal && !hasHardQuotaSignal) {
@@ -1007,6 +1021,7 @@ export function classifyDetailedAiError(
       scope: isModelDaily ? 'model_only' : 'global_key',
       httpStatus: httpStatus ?? 429,
       retryAfterMs,
+      isDailyLimit: true,
       reason: `${cleanMsg} [scope=daily_limit]`,
     };
   }
