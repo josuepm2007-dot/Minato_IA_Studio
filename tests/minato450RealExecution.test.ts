@@ -414,11 +414,13 @@ rl.on('line', (line) => {
     expect(res.verified).toBe(true);
     expect(res.executionId).toMatch(/^exec-/);
     expect((res.toolDispatches?.length ?? 0)).toBeGreaterThanOrEqual(2);
-    expect((res.multiAgentReport?.totalAgentsSelected ?? 0)).toBeGreaterThanOrEqual(2);
-    expect((res.multiAgentReport?.acpEnvelopesCount ?? 0)).toBeGreaterThanOrEqual(4);
+    // Fase 11: inspección focalizada recluta 1–3, sin relleno.
+    expect((res.multiAgentReport?.totalAgentsSelected ?? 0)).toBeGreaterThanOrEqual(1);
+    expect((res.multiAgentReport?.totalAgentsSelected ?? 0)).toBeLessThanOrEqual(3);
+    expect((res.multiAgentReport?.acpEnvelopesCount ?? 0)).toBeGreaterThanOrEqual(2);
     expect(res.receipt?.receiptVersion).toBe('3.0');
     expect(res.receipt?.executionId).toBe(res.executionId);
-    expect((res.receipt?.agentIds?.length ?? 0)).toBeGreaterThanOrEqual(2);
+    expect((res.receipt?.agentIds?.length ?? 0)).toBeGreaterThanOrEqual(1);
     expect((res.receipt?.toolIds?.length ?? 0)).toBeGreaterThanOrEqual(2);
     expect(res.receipt?.receiptHash).toMatch(/^[a-f0-9]{64}$/);
     expect(Array.isArray(res.receipt?.skillVerifications)).toBe(true);

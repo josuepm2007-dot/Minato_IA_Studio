@@ -135,7 +135,7 @@ describe('M-007 Bloque 2 — Enrutamiento Inteligente Universal (40 Agentes + 40
     }
   });
 
-  it('2: elimina el límite arbitrario de 8 roles y escala dinámicamente > 8 especialistas en misiones complejas sin activar ciegamente los 40', () => {
+  it('2: Fase 11 acota misiones complejas a 6–8 especialistas por capas sin activar ciegamente los 40', () => {
     const providers = setupProviders(tmpDir, 'user-a');
     const router = new SmartModelRouter(providers, providers.getUsageTracker()!);
     const complexPrompt =
@@ -159,8 +159,12 @@ describe('M-007 Bloque 2 — Enrutamiento Inteligente Universal (40 Agentes + 40
     });
 
     expect(plan.ok).toBe(true);
-    expect(plan.selection.selectedAgents.length).toBeGreaterThan(8);
-    expect(plan.selection.selectedAgents.length).toBeLessThan(40);
+    expect(plan.selection.selectedAgents.length).toBeGreaterThanOrEqual(6);
+    expect(plan.selection.selectedAgents.length).toBeLessThanOrEqual(8);
+    const planRoles = plan.selection.selectedAgents.map((a) => a.specializedRole || a.role);
+    expect(planRoles).toContain('frontend_developer');
+    expect(planRoles).toContain('backend_developer');
+    expect(planRoles).not.toContain('fullstack_developer');
     expect(plan.catalogInventory.totalAgents).toBe(40);
     expect(plan.catalogInventory.totalRoutes).toBe(40);
     expect(plan.catalogInventory.totalSkills).toBe(25);

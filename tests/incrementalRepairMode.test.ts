@@ -619,10 +619,12 @@ describe('MINATO INCREMENTAL_REPAIR_MODE — PRUEBAS A-H', () => {
       'src/App.tsx': 'export const appVersion = "stable-1.0";\n',
     };
 
-    let seqCall = 0;
-    const h = createIncrementalHarness(initialFiles, async () => {
-      seqCall += 1;
-      if (seqCall === 1) {
+    // Fase 11: el mock responde por el mensaje en curso, no por número de
+    // llamada; el tamaño del equipo ya no debe desplazar las respuestas.
+    const h = createIncrementalHarness(initialFiles, async (messages) => {
+      const prompt = messages.map((m) => m.content).join('\n');
+      const currentMessage = prompt.includes('Mensaje 3:') ? 3 : prompt.includes('Mensaje 2:') ? 2 : 1;
+      if (currentMessage === 1) {
         return `\`\`\`minato-actions\n${JSON.stringify({
           files: [
             {
@@ -633,7 +635,7 @@ describe('MINATO INCREMENTAL_REPAIR_MODE — PRUEBAS A-H', () => {
           ],
         })}\n\`\`\``;
       }
-      if (seqCall === 2) {
+      if (currentMessage === 2) {
         return `\`\`\`minato-actions\n${JSON.stringify({
           files: [
             {

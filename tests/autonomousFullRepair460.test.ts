@@ -269,9 +269,11 @@ describe('MINATO 4.6.0 — Integral Repair Suite (Full Verification)', () => {
       expect(analysis.intentClassification).toBe('READ');
       expect(analysis.effectLevel).toBe('READ');
       expect(analysis.requiresApproval).toBe(false);
-      // Must NOT blindly pull in 31 agents
-      expect(analysis.selectedAgentIds.length).toBeGreaterThanOrEqual(4);
-      expect(analysis.selectedAgentIds.length).toBeLessThanOrEqual(16);
+      // Fase 11: auditoría de seguridad acotada a 2–4, superficies pedidas.
+      expect(analysis.selectedAgentIds.length).toBeGreaterThanOrEqual(2);
+      expect(analysis.selectedAgentIds.length).toBeLessThanOrEqual(4);
+      expect(analysis.selectedAgentIds).toContain('agent-appsec-auditor');
+      expect(analysis.selectedAgentIds).toContain('agent-dependency-auditor');
 
       // Explicit request for all 40 agents still returns all 40
       const allAnalysis = hub.analyzeAutonomousIntent('Ejecuta una auditoría con todos los agentes del sistema', owner);

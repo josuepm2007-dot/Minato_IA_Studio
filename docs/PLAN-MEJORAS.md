@@ -487,3 +487,66 @@ que un límite interno de tokens no detenga a los agentes.
 Respaldos verificables en `~/workspace/backups/minato-ia-stude/`
 (`2026-12-28-fase10-pre/` y `2026-12-28-fase10/`). Versión sigue 5.2.0.
 Publicada en GitHub el 2026-12-28 con la aprobación explícita de Josué.
+
+## Fase 11 — Menos agentes, sin pisos (publicada en GitHub el 2026-12-28)
+
+Motivada por la auditoría de coordinación del 2026-12-28: el reclutamiento
+por plantilla con pisos mínimos metía generalistas solapados (7 agentes para
+crear dos middlewares) y los agentes no se ponían de acuerdo porque cada uno
+interpretaba la tarea completa sin un acuerdo compartido. Esta fase ataca el
+tamaño y la composición del equipo; el plan compartido/contratos, la
+propiedad real de archivos, la validación temprana, el arbitraje, el piso de
+calidad de modelos y las guardas anti-bucle quedan para las Fases 12–16.
+
+1. **Sin pisos de relleno**: el reclutamiento automático es por ranuras de
+   trabajo real con evidencia directa y umbral relativo por ranura. Techos:
+   pregunta simple 1; consulta técnica 1–2; análisis focalizado 1–3;
+   reparación simple/un archivo 1; incremental varios archivos 1–3; bugfix
+   moderado 1–3; página web/herramienta 2–3; app 3D 3–4; auditoría de
+   seguridad explícita 2–4; fullstack 3–5; enterprise amplio sin pedir equipo
+   grande 6–8. Número exacto pedido se respeta; «todos los agentes» recluta
+   todos los habilitados; la negación («no actives los 40») gana.
+2. **Clasificación estricta**: escritura habilitada no convierte un ajuste en
+   `web_page`; login/dashboard en un arreglo chico no es fullstack; una
+   instrucción larga no escala sola a enterprise (hacen falta señales de
+   plataforma amplia o enumerar muchas capas reales); auditoría de seguridad
+   exige pedir auditoría/revisión, mencionar `auth` en una reparación no
+   recluta auditores.
+3. **Un agente por clúster solapado**: arquitectura máximo uno (dos solo con
+   investigación externa explícita); Programador fullstack o especialistas
+   por capa, no ambos; Backend/API uno (API aparte solo con
+   contrato/integración como entregable); Frontend o Diseñador/Creative
+   (ambos solo con diseño visual como trabajo separado); un verificador de
+   calidad; un auditor de seguridad principal (secretos/dependencias/
+   permisos solo con su superficie); meta-agentes fuera del automático salvo
+   tarea sobre ellos; capas ops/datos/integración/móvil solo si se piden.
+4. **Obligatorios/personalizados dentro del techo**: sin lista fija
+   obligatoria fullstack/enterprise; mencionar memoria/truncamiento/skills
+   no añade agentes salvo tema central; personalizado fuerte compite por su
+   ranura y reemplaza al equivalente débil; personalizado nombrado entra;
+   selección manual/pool explícito se respeta exacto.
+5. **Adaptación con evidencia**: máximo 1 reclutamiento por ola, 2 por
+   corrida normal y 3 en enterprise/equipo grande explícito; Build Fixer
+   por error real de compilación/validación, no por mencionar «error»;
+   AppSec/Secrets por hallazgo concreto; Testing por pruebas fallidas o
+   hueco demostrado; nota en vivo máximo 1 por corrida salvo ampliación
+   explícita; mismo clúster activo/pendiente bloquea otro; Pollinations sin
+   clave sigue sin adaptación adicional (máximo 3, o 2 en reparación).
+6. **Standby y rondas**: reemplazo 1 por 1, máximo 2 por corrida, mismo
+   clúster/capa. Rondas automáticas: reparación/pregunta/ajuste 1;
+   construcción normal máximo 2; enterprise amplio máximo 3; petición
+   explícita hasta 5 se respeta. La segunda ronda solo repite responsables
+   de errores/contradicciones/criterios pendientes más un verificador si hace
+   falta. ECONOMY recorta conservando capas distintas; UNLIMITED no cambia.
+7. **Pruebas**: `tests/fase11MenosAgentes.test.ts` (16 casos) cubre los
+   criterios de aceptación (TaskFlow 1–2, un archivo 1, landing 2–3,
+   fullstack 4–5, OWASP 2–4, 3D 3–4, enterprise 6–8, exacto/todos/negación/
+   máximo, personalizado fuerte y nombrado, manual exacto, ECONOMY por
+   capas y adaptación con evidencia/límites/clúster/nota en vivo). Pruebas
+   existentes que fijaban equipos grandes se ajustaron a techo nuevo + capas
+   requeridas + sin duplicados.
+
+Respaldos verificables en `~/workspace/backups/minato-ia-stude/`
+(`2026-12-28-fase11-pre/` y `2026-12-28-fase11/`). Versión sigue 5.2.0.
+Ejecutada en local el 2026-12-28 y publicada en GitHub el 2026-12-28 con
+la aprobación explícita de Josué.

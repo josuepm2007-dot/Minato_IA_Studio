@@ -73,8 +73,14 @@ describe('MINATO 4.8.0 Surgical Repair — Defect 1: Adaptive agent selection & 
         'Desarrolla una aplicación web fullstack con frontend React, backend Express API y base de datos SQLite.',
     });
     expect(fullstack.analysis.requestKind).toBe('fullstack_app');
-    expect(fullstack.selectedAgents.length).toBeGreaterThanOrEqual(6);
-    expect(fullstack.selectedAgents.length).toBeLessThanOrEqual(16);
+    // Fase 11: techo fullstack 5, capas presentes, sin duplicados.
+    expect(fullstack.selectedAgents.length).toBeGreaterThanOrEqual(4);
+    expect(fullstack.selectedAgents.length).toBeLessThanOrEqual(5);
+    const fullstackRoles = fullstack.selectedAgents.map((a) => a.specializedRole || a.role);
+    expect(fullstackRoles).toContain('frontend_developer');
+    expect(fullstackRoles).toContain('backend_developer');
+    expect(fullstackRoles).toContain('database_engineer');
+    expect(fullstackRoles).not.toContain('fullstack_developer');
   });
 
   it('does NOT activate 40 agents for NEXUS INVENTORY PRO when negation forbids all 40', () => {
@@ -85,7 +91,7 @@ describe('MINATO 4.8.0 Surgical Repair — Defect 1: Adaptive agent selection & 
       instruction: prompt,
     });
     expect(sel.selectedAgents.length).toBeGreaterThanOrEqual(6);
-    expect(sel.selectedAgents.length).toBeLessThanOrEqual(20);
+    expect(sel.selectedAgents.length).toBeLessThanOrEqual(8);
     expect(sel.selectedAgents.length).toBeLessThan(allAgents.length);
   });
 
@@ -95,8 +101,8 @@ describe('MINATO 4.8.0 Surgical Repair — Defect 1: Adaptive agent selection & 
       instruction:
         'Diseña y construye una plataforma empresarial ERP multi-tenant con microservicios, backend Node, frontend React, base de datos PostgreSQL, analítica, CI/CD, observabilidad, pruebas E2E, accesibilidad y seguridad OWASP.',
     });
-    expect(enterprise.selectedAgents.length).toBeGreaterThanOrEqual(8);
-    expect(enterprise.selectedAgents.length).toBeLessThanOrEqual(22);
+    expect(enterprise.selectedAgents.length).toBeGreaterThanOrEqual(6);
+    expect(enterprise.selectedAgents.length).toBeLessThanOrEqual(8);
     expect(enterprise.selectedAgents.length).toBeLessThan(allAgents.length);
   });
 

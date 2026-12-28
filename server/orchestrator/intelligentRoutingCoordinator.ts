@@ -26,6 +26,8 @@ import type {
   RoutingAssignment,
 } from '../types.ts';
 import {
+  agentClusterKey,
+  buildMultiWaveExecutionDag,
   type AutonomousSelectionResult,
   selectAutonomousTeam,
 } from './autonomousDirector.ts';
@@ -534,19 +536,41 @@ export function planUniversalRouting(input: UniversalRoutingPlanInput): Universa
     });
     if (rec.preferFreeProviders) preferFreeProviders = true;
     if (budgetMode === 'ECONOMY' && selection.selectedAgents.length > rec.recommendedMaxAgents) {
-      const keepIds = new Set(
-        selection.memberPlans
-          .slice(0, Math.max(1, rec.recommendedMaxAgents))
-          .map((m) => m.agentId)
-      );
+      // Fase 11: el recorte ECONOMY conserva capas/clústeres distintos en
+      // vez de quedarse con los primeros de la lista.
+      const limit = Math.max(1, rec.recommendedMaxAgents);
+      const agentById = new Map(selection.selectedAgents.map((a) => [a.id, a]));
+      const keepIds = new Set<string>();
+      const keptClusters = new Set<string>();
+      for (const plan of selection.memberPlans) {
+        if (keepIds.size >= limit) break;
+        const agent = agentById.get(plan.agentId);
+        if (!agent) continue;
+        const cluster = agentClusterKey(agent);
+        if (keptClusters.has(cluster)) continue;
+        keptClusters.add(cluster);
+        keepIds.add(plan.agentId);
+      }
+      for (const plan of selection.memberPlans) {
+        if (keepIds.size >= limit) break;
+        keepIds.add(plan.agentId);
+      }
       selection.selectedAgents = selection.selectedAgents.filter((a) => keepIds.has(a.id));
+      const trimmedDag = buildMultiWaveExecutionDag(selection.selectedAgents, {}, {
+        parallelMode: false,
+        allowWorkspaceWrite: input.allowWorkspaceWrite,
+      });
+      selection.dag = trimmedDag;
       selection.memberPlans = selection.memberPlans
         .filter((m) => keepIds.has(m.agentId))
         .map((m) => ({
           ...m,
-          dependsOnAgentIds: m.dependsOnAgentIds.filter((d) => keepIds.has(d)),
+          waveIndex: trimmedDag.waveByAgentId.get(m.agentId) ?? m.waveIndex,
+          dependsOnAgentIds: trimmedDag.dependencies[m.agentId] || [],
+          criticalDependencies: trimmedDag.criticalDependencies[m.agentId] || [],
+          optionalDependencies: trimmedDag.optionalDependencies[m.agentId] || [],
         }));
-      selection.analysis.rationale += ` [M-004 ${budgetMode}: acotado a ${selection.selectedAgents.length} agente(s)]`;
+      selection.analysis.rationale += ` [M-004 ${budgetMode}: acotado a ${selection.selectedAgents.length} agente(s) de capas distintas]`;
     }
   }
 
@@ -814,6 +838,16 @@ export function findCompatibleStandbyReassignment(
     if (overlap > 0) {
       score += Math.min(20, overlap * 5);
     }
+
+    // Fase 11: standby es reemplazo 1 por 1 del mismo clúster/capa.
+    // Un Programador fullstack puede cubrir una capa constructora caída.
+    const failedCluster = agentClusterKey(input.failedAgent);
+    const candCluster = agentClusterKey(cand);
+    const sameCluster =
+      candCluster === failedCluster ||
+      (candCluster === 'fullstack' &&
+        ['backend_api', 'frontend_design', 'database'].includes(failedCluster));
+    if (!sameCluster) continue;
 
     // Must share at least role or domain or meaningful capability overlap
     if (score < 20) continue;

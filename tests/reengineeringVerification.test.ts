@@ -103,7 +103,14 @@ describe('Dynamic orchestration & critical vs optional DAG dependencies', () => 
       instruction: 'Construye una aplicación full-stack con frontend React, backend Express, API REST y base de datos SQL con tests y seguridad',
       allowWorkspaceWrite: true,
     });
-    expect(fullstack.selectedAgents.length).toBeGreaterThanOrEqual(6);
+    // Fase 11: fullstack acotado a 3–5, uno por capa más verificador.
+    expect(fullstack.selectedAgents.length).toBeGreaterThanOrEqual(4);
+    expect(fullstack.selectedAgents.length).toBeLessThanOrEqual(5);
+    const fullstackRoles = fullstack.selectedAgents.map((a) => a.specializedRole || a.role);
+    expect(fullstackRoles).toContain('frontend_developer');
+    expect(fullstackRoles).toContain('backend_developer');
+    expect(fullstackRoles).toContain('database_engineer');
+    expect(fullstackRoles).not.toContain('fullstack_developer');
     expect(fullstack.dag.dagValidated).toBe(true);
     expect(fullstack.memberPlans.every((m) => Boolean(m.reason))).toBe(true);
   });

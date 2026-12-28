@@ -671,7 +671,7 @@ Output: 2 HDMI-A-1 enabled connected
     }
   });
 
-  it('AC 3.0: scales agent/skill selection without artificial caps, replays SSE events, inspects workspace read-only, and attaches recoveryHints', async () => {
+  it('AC 3.0: Fase 11 acota selección amplia a 6–8 por capas, replays SSE events, inspects workspace read-only, and attaches recoveryHints', async () => {
     const dataDir = makeTmpDir();
     const workspace = new WorkspaceManager();
     const vault = new ErrorIntelligenceVault(dataDir);
@@ -725,11 +725,12 @@ Output: 2 HDMI-A-1 enabled connected
         status: 'resolved',
       });
 
-      // Complex multi-domain prompt should select > 8 agents without artificial slice(0,8) cap
+      // Fase 11: enumerar muchas capas reales da equipo enterprise 6–8, sin relleno.
       const complexPrompt =
         'Audita el proyecto React TypeScript, revisa arquitectura frontend backend API base de datos seguridad rendimiento QA pruebas despliegue DevOps documentación UX diseño MCP investigación web escritorio';
       const intent = hub.analyzeAutonomousIntent(complexPrompt, ownerUid);
-      expect(intent.selectedAgentIds.length).toBeGreaterThan(8);
+      expect(intent.selectedAgentIds.length).toBeGreaterThanOrEqual(6);
+      expect(intent.selectedAgentIds.length).toBeLessThanOrEqual(8);
 
       // SSE ring buffer replay returns strictly missed events in order
       const e1 = hub.emitEvent('activity', ownerUid, { seq: 1 });

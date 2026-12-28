@@ -212,7 +212,7 @@ export function createInventoryHandlers(dataFile) {
             },
           ],
         })}\n\`\`\``;
-      } else if (bodyStr.includes('Actúas como Full-Stack Developer')) {
+      } else if (bodyStr.includes('Actúas como Full-Stack Developer') || bodyStr.includes('Actúas como Database Engineer') /* Fase 11: Testing/QA son auditores de solo lectura; la suite la escribe un developer */) {
         reply = `Suite automatizada e integración de pruebas implementadas.\n\`\`\`minato-actions\n${JSON.stringify({
           folders: ['tests'],
           files: [
@@ -610,7 +610,7 @@ if (canvas) {
           tasks: {},
           dependencies: {},
         });
-      } else if (bodyStr.includes('Actúas como Backend Developer') || bodyStr.includes('Actúas como Full-Stack Developer')) {
+      } else if (bodyStr.includes('Actúas como Backend Developer') || bodyStr.includes('Actúas como Full-Stack Developer') || bodyStr.includes('Actúas como Database Engineer') /* Fase 11: Testing/QA son auditores de solo lectura; la suite la escribe un developer */) {
         reply = `Motor de procesamiento de datos y agregación implementado.\n\`\`\`minato-actions\n${JSON.stringify({
           folders: ['src', 'tests'],
           files: [
@@ -955,7 +955,7 @@ export class EnterpriseDb {
             },
           ],
         })}\n\`\`\``;
-      } else if (bodyStr.includes('Actúas como Full-Stack Developer')) {
+      } else if (bodyStr.includes('Actúas como Full-Stack Developer') || bodyStr.includes('Actúas como Database Engineer') /* Fase 11: Testing/QA son auditores de solo lectura; la suite la escribe un developer */) {
         reply = `Pruebas de autenticación, DB y panel admin creadas.\n\`\`\`minato-actions\n${JSON.stringify({
           files: [
             {
@@ -1230,7 +1230,7 @@ if (canvas) mountWorld(canvas);
           tasks: {},
           dependencies: {},
         });
-      } else if (bodyStr.includes('Actúas como Backend Developer') || bodyStr.includes('Actúas como Full-Stack Developer')) {
+      } else if (bodyStr.includes('Actúas como Backend Developer') || bodyStr.includes('Actúas como Full-Stack Developer') || bodyStr.includes('Actúas como Database Engineer') /* Fase 11: Testing/QA son auditores de solo lectura; la suite la escribe un developer */) {
         reply = `Herramienta CLI ejecutable generada.\n\`\`\`minato-actions\n${JSON.stringify({
           folders: ['src', 'tests', 'data'],
           files: [
@@ -1390,7 +1390,7 @@ test('CLI outputs aggregated JSON totals for sample CSV', () => {
           tasks: {},
           dependencies: {},
         });
-      } else if (bodyStr.includes('Actúas como Backend Developer') || bodyStr.includes('Actúas como Full-Stack Developer')) {
+      } else if (bodyStr.includes('Actúas como Backend Developer') || bodyStr.includes('Actúas como Full-Stack Developer') || bodyStr.includes('Actúas como Database Engineer') /* Fase 11: Testing/QA son auditores de solo lectura; la suite la escribe un developer */) {
         reply = `Motor de análisis topológico y suite de pruebas creados.\n\`\`\`minato-actions\n${JSON.stringify({
           folders: ['src', 'tests'],
           files: [

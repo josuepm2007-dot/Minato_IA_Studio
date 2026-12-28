@@ -105,18 +105,17 @@ describe('MINATO 4.8.1 — Intelligent Orchestration (all 40 built-in agents)', 
     expect(sqlQ.selectedAgents.length).toBeLessThanOrEqual(2);
     expect(sqlQ.selectedAgents.map((a) => a.id)).toContain('agent-database-eng');
 
-    // 4. Auth bugfix -> backend, appsec, permission, testing (no bloat)
+    // 4. Fase 11: mencionar auth en una reparación no recluta auditores.
     const authFix = selectAutonomousTeam({
       allAgents,
       instruction: 'Corrige el sistema de autenticación',
     });
     expect(authFix.analysis.requestKind).toBe('bugfix_build');
-    expect(authFix.selectedAgents.length).toBeLessThanOrEqual(6);
+    expect(authFix.selectedAgents.length).toBeLessThanOrEqual(2);
     const authIds = authFix.selectedAgents.map((a) => a.id);
     expect(authIds).toContain('agent-backend-dev');
-    expect(authIds).toContain('agent-appsec-auditor');
-    expect(authIds).toContain('agent-permission-auditor');
-    expect(authIds).toContain('agent-testing-specialist');
+    expect(authIds).not.toContain('agent-appsec-auditor');
+    expect(authIds).not.toContain('agent-permission-auditor');
 
     // 5. Complete 3D app -> app_3d, no mobile-dev or build-fixer upfront
     const app3d = selectAutonomousTeam({
@@ -130,16 +129,17 @@ describe('MINATO 4.8.1 — Intelligent Orchestration (all 40 built-in agents)', 
     expect(ids3d).not.toContain('agent-mobile-dev');
     expect(ids3d).not.toContain('agent-build-fixer');
 
-    // 6. Security audit -> capped 5–8 pure security/review specialists (never 26)
+    // 6. Fase 11: auditoría de seguridad acotada a 2–4, superficies pedidas
     const secAudit = selectAutonomousTeam({
       allAgents,
       instruction: 'Realiza una auditoría de seguridad',
     });
     expect(secAudit.analysis.requestKind).toBe('security_audit');
-    expect(secAudit.selectedAgents.length).toBeGreaterThanOrEqual(5);
-    expect(secAudit.selectedAgents.length).toBeLessThanOrEqual(8);
+    expect(secAudit.selectedAgents.length).toBeGreaterThanOrEqual(2);
+    expect(secAudit.selectedAgents.length).toBeLessThanOrEqual(4);
     expect(secAudit.selectedAgents.map((a) => a.id)).toContain('agent-appsec-auditor');
-    expect(secAudit.selectedAgents.map((a) => a.id)).toContain('agent-secrets-auditor');
+    // Sin superficie de secretos pedida, Secrets Auditor no entra por plantilla.
+    expect(secAudit.selectedAgents.map((a) => a.id)).not.toContain('agent-secrets-auditor');
 
     // 7. Fullstack app -> fullstack_app with coordinator, scopeBoundaries, and acyclic DAG
     const fullstack = selectAutonomousTeam({

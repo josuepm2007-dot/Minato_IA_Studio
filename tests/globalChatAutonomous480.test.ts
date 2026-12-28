@@ -480,7 +480,7 @@ describe('MINATO 4.8.0 — Global Chat Autonomous End-to-End Integration (15 Man
     expect(typeof h.orchestrator.resumeFromCheckpoint).toBe('function');
   });
 
-  it('13. [REAL_CORE] Solicitud multidisciplinaria educativa: selecciona equipo amplio dinámico con TechnicalAuthority común', () => {
+  it('13. [REAL_CORE] Solicitud multidisciplinaria educativa: selecciona equipo acotado por capas con TechnicalAuthority común', () => {
     const dataDir = makeTempDir('minato-gc-13-');
     const studioStore = new StudioStore(dataDir);
     const allAgents = studioStore.listAgents('u-gc');
@@ -498,8 +498,14 @@ describe('MINATO 4.8.0 — Global Chat Autonomous End-to-End Integration (15 Man
       allowWorkspaceWrite: true,
       coordinationMode: 'auto',
     });
-    expect(team.selectedAgents.length).toBeGreaterThanOrEqual(10);
-    expect(team.selectedAgents.length).toBeLessThanOrEqual(40);
+    // Fase 11: fullstack acotado a 3–5, uno por capa, sin relleno.
+    expect(team.selectedAgents.length).toBeGreaterThanOrEqual(4);
+    expect(team.selectedAgents.length).toBeLessThanOrEqual(5);
+    const teamRoles = team.selectedAgents.map((a) => a.specializedRole || a.role);
+    expect(teamRoles).toContain('frontend_developer');
+    expect(teamRoles).toContain('backend_developer');
+    expect(teamRoles).toContain('database_engineer');
+    expect(teamRoles).not.toContain('fullstack_developer');
 
     const bp = buildBlueprintFromWorkspace({
       projectPath: dataDir,

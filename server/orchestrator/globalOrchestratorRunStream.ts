@@ -22,7 +22,7 @@ import { inspectProjectDependencies } from '../capabilities/dependencyInspector.
 import { buildContinuationPrompt, inspectFileCompleteness, mergeContinuedContent, type ProjectBuildManifest, verifyCrossModuleCompatibility } from '../engineering/incrementalBuilder.ts';
 import type { ConsensusProposalInput, EngineeringPhase, EvidenceClassificationKind, RoutingProfile } from '../engineering/types.ts';
 import { RunChronometer, stageLabelFor } from '../telemetry/chronometry.ts';
-import { buildMultiWaveExecutionDag, buildStructuredExecutionPlan, evaluateMidRunAdaptation, formatStructuredPlanSummary, matchesDomainPathPattern } from './autonomousDirector.ts';
+import { buildMultiWaveExecutionDag, buildStructuredExecutionPlan, evaluateMidRunAdaptation, formatStructuredPlanSummary, matchesDomainPathPattern, parseExplicitAgentCountRequest } from './autonomousDirector.ts';
 import { checkAgentBudgetExceeded, validateAgentActionPermission } from '../engineering/agents/catalog.ts';
 import { compactMessagesForBudget, resolveModelContextSpec } from '../contextBudgetManager.ts';
 import { classifyAiError, UsageTracker } from '../usageTracker.ts';
@@ -827,12 +827,35 @@ export abstract class GlobalOrchestratorRunStreamLayer extends GlobalOrchestrato
       ownerUid
     );
 
-    const rawEffectiveRounds =
+    // Fase 11: rondas automáticas según alcance. Reparación/pregunta/ajuste
+    // 1, construcción normal máximo 2, enterprise máximo 3. Una petición
+    // explícita de rondas (en la instrucción o maxRounds >= 3) se respeta
+    // hasta 5.
+    const reviewRounds = Math.max(1, Math.min(input.maxRounds ?? 2, 5));
+    const explicitRoundsMatch = input.instruction.match(/\b([1-5])\s+rondas?\b/i);
+    const automaticRoundCap =
       input.mode === 'parallel'
         ? 1
         : input.mode === 'review'
-          ? Math.max(1, Math.min(input.maxRounds ?? 2, 5))
-          : Math.max(1, Math.min(input.maxRounds ?? settings.defaultMaxRounds, 5));
+          ? 2
+          : autonomousSelection.analysis.requestKind === 'enterprise_platform'
+            ? 3
+            : ['web_page', 'software_tool', 'app_3d', 'fullstack_app'].includes(
+                  autonomousSelection.analysis.requestKind
+                )
+              ? 2
+              : 1;
+    const requestedRounds = input.maxRounds ?? settings.defaultMaxRounds;
+    const rawEffectiveRounds =
+      input.mode === 'parallel'
+        ? 1
+        : explicitRoundsMatch
+          ? Math.max(1, Math.min(Number(explicitRoundsMatch[1]), 5))
+          : requestedRounds >= 3
+            ? Math.max(1, Math.min(requestedRounds, 5))
+            : input.mode === 'review'
+              ? Math.min(reviewRounds, automaticRoundCap)
+              : Math.max(1, Math.min(requestedRounds, automaticRoundCap));
     const effectiveRounds =
       incrementalDecision.enabled &&
       incrementalDecision.scope === 'single_file' &&
@@ -1580,6 +1603,20 @@ export abstract class GlobalOrchestratorRunStreamLayer extends GlobalOrchestrato
       // Step 2: Execute rounds across true dependency-aware multi-wave DAGs + shared tool cache + real chronometry
       let previousRoundExecutions: GlobalAgentExecution[] = [];
       let lastRoundAuditorErrors = false;
+      // Fase 11: presupuesto de adaptación de la corrida.
+      let adaptationRecruitedCount = 0;
+      let liveNoteAdaptationCount = 0;
+      const explicitAgentCount = parseExplicitAgentCountRequest(input.instruction);
+      // Reparación simple de un archivo: 1 agente, sin reclutar adaptación.
+      const maxAdaptationsThisRun =
+        isKeylessPollinationsOnly ||
+        (incrementalDecision.enabled && effectiveIncrementalScope === 'single_file')
+        ? 0
+        : autonomousSelection.analysis.requestKind === 'enterprise_platform' ||
+            explicitAgentCount.all ||
+            (explicitAgentCount.exact ?? 0) >= 9
+          ? 3
+          : 2;
 
       for (let roundNum = 1; roundNum <= effectiveRounds; roundNum++) {
         await this.waitIfPaused(ctrl);
@@ -1665,6 +1702,45 @@ export abstract class GlobalOrchestratorRunStreamLayer extends GlobalOrchestrato
           focus: w.focus,
           agentIds: [...w.agentIds],
         }));
+        if (roundNum > 1 && coordinationMode === 'auto') {
+          // Fase 11: la segunda ronda no repite todo el equipo. Solo los
+          // responsables de errores/contradicciones/criterios pendientes y
+          // un verificador si hace falta.
+          const responsibleIds = new Set(
+            previousRoundExecutions
+              .filter(
+                (e) =>
+                  e.status === 'error' ||
+                  e.status === 'blocked' ||
+                  e.status === 'disconnected' ||
+                  (e.toolLogs || []).some(
+                    (tl) => tl.status === 'error' && !tl.nonBlocking && !tl.degraded
+                  )
+              )
+              .map((e) => e.agentId)
+          );
+          const verifierRoles = new Set([
+            'testing_specialist',
+            'qa_engineer',
+            'code_reviewer',
+            'build_fixer',
+            'appsec_auditor',
+            'security_engineer',
+          ]);
+          let verifierKept = false;
+          for (const wave of waveQueue) {
+            wave.agentIds = wave.agentIds.filter((agentId) => {
+              if (responsibleIds.has(agentId)) return true;
+              const agent = selectedAgents.find((a) => a.id === agentId);
+              const isVerifier = verifierRoles.has(String(agent?.specializedRole || ''));
+              if (isVerifier && !verifierKept) {
+                verifierKept = true;
+                return true;
+              }
+              return false;
+            });
+          }
+        }
 
         let roundAuditorErrors = false;
         const activeWaitByAgent = new Map<string, string>();
@@ -3425,7 +3501,19 @@ REGLA DE HONESTIDAD: NUNCA afirmes que "los archivos fueron creados" o "guardado
                   contradictions: interimContradictions,
                   allowWorkspaceWrite,
                   incrementalMode: incrementalDecision.enabled,
+                  alreadyRecruitedCount: adaptationRecruitedCount,
+                  liveNoteRecruitedCount: liveNoteAdaptationCount,
+                  maxRecruitmentsThisRun: maxAdaptationsThisRun,
+                  explicitScopeExpansion: run.liveNotes.some((n) =>
+                    /(ampl[ií]a|ampliar|a[nñ]ade tambi[eé]n|agrega tambi[eé]n|adem[aá]s incluye|nuevo alcance)/i.test(
+                      n.content
+                    )
+                  ),
                 });
+                adaptationRecruitedCount += adaptation.recruit.length;
+                liveNoteAdaptationCount += adaptation.recruit.filter(
+                  (r) => r.source === 'live_note'
+                ).length;
 
                 for (const ret of adaptation.retireAgentIds) {
                   if (dispatchedIds.has(ret.agentId) || retiredIds.has(ret.agentId)) continue;

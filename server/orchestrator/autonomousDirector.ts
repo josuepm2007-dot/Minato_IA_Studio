@@ -123,7 +123,7 @@ export function buildAgentCapabilityIndex(agents: AgentProfile[]): IndexedAgentC
       ['frontend', /(frontend|react|vue|svelte|html|css|tailwind|dom|ui|ux|3d|three|webgl|canvas|accesibilidad)/i],
       ['ui_ux', /(diseño|diseno|ui|ux|visual|jerarqu[ií]a|tipograf|est[eé]tica|paleta|layout|narrativa|marca)/i],
       ['backend', /(backend|express|node|server|servidor|autenticaci|sesi[oó]n|middleware|negocio|microservicio)/i],
-      ['api', /(api|rest|graphql|http|sse|endpoint|contrato|paginaci|idempotencia|webhook)/i],
+      ['api', /(\bapi\b|rest|graphql|http|sse|endpoint|contrato|paginaci|idempotencia|webhook)/i],
       ['database', /(database|base de datos|sql|postgres|mysql|sqlite|mongo|drizzle|prisma|migraci|indice|esquema)/i],
       ['devops', /(devops|docker|ci\/cd|despliegue|deploy|build|entorno|puerto|vite|kubernetes|infraestructura)/i],
       ['mobile', /(mobile|m[oó]vil|responsive|pwa|t[aá]ctil|viewport|android|ios|react native)/i],
@@ -257,44 +257,44 @@ export function analyzeAutonomousRequest(
 
   const detectedDomains = new Set<string>();
   const domainPatterns: Array<[string, RegExp]> = [
-    ['frontend', /(frontend|react|react-router|browserrouter|routerprovider|usecontext|usenavigate|uselocation|useparams|useroutes|vue|svelte|angular|html|css|tailwind|dom|interfaz|landing|p[aá]gina web|sitio web|aplicaci[oó]n\s+web|web\s*app|spa|3d|three\.?js|webgl|canvas|shader|glsl|panel\s+administrativo|dashboard|portal|reportes|jsx|tsx)/i],
-    ['ui_ux', /(\bui\b|\bux\b|dise[nñ]o|visual|est[eé]tic|paleta|tipograf|layout|accesibilidad|animaci|interactivo|responsiv|panel\s+administrativo|dashboard|portal)/i],
-    ['backend', /(backend|servidor|server|express|node\.?js|python|fastapi|django|autenticaci|auth|jwt|oauth|sesion|sesi[oó]n|rbac|cola|worker|microservicio|full-?stack|cli\b|procesamiento de datos|pipeline|parser|etl|herramienta de software)/i],
-    ['api', /(api|rest|graphql|endpoint|webhook|sse|streaming|websocket|contrato|http|ruta|reportes|panel\s+administrativo)/i],
-    ['database', /(base de datos|database|db|sql|postgres|postgresql|mysql|sqlite|mariadb|mongodb|prisma|drizzle|migraci|tabla|esquema|modelo de datos|full-?stack|administrar|estudiantes|profesores|cursos|matr[ií]culas|calificaciones|inventario|facturaci[oó]n|\bcrud\b)/i],
-    ['architecture', /(arquitectura|dise[nñ]o de sistema|sistema|modular|escalab|enterprise|empresarial|plataforma|saas|multi-?tenant|full-?stack|motor|pipeline|herramienta)/i],
+    ['frontend', /(frontend|react|react-router|browserrouter|routerprovider|usecontext|usenavigate|uselocation|useparams|useroutes|vue|svelte|angular|html|css|tailwind|\bdom\b|interfaz|panel\s+administrativo|dashboard|landing|p[aá]gina web|sitio web|aplicaci[oó]n\s+web|web\s*app|\bspa\b|3d|three\.?js|webgl|canvas|shader|glsl|jsx|tsx)/i],
+    ['ui_ux', /(\bui\b|\bux\b|dise[nñ]o|visual|est[eé]tic|paleta|tipograf|layout|accesibilidad|animaci|interactivo|responsiv)/i],
+    ['backend', /(backend|servidor|server|express|node\.?js|python|fastapi|django|autenticaci|\bauth\b|jwt|oauth|sesion|sesi[oó]n|rbac|cola|worker|microservicio)/i],
+    ['api', /(api|rest|graphql|endpoint|webhook|sse|streaming|websocket|contrato|http)/i],
+    ['database', /(base de datos|database|\bdb\b|sql|postgres|postgresql|mysql|sqlite|mariadb|mongodb|prisma|drizzle|migraci|tabla|esquema|modelo de datos|estudiantes|profesores|cursos|matr[ií]culas|calificaciones|inventario|facturaci[oó]n|\bcrud\b)/i],
+    ['architecture', /(arquitectura|dise[nñ]o de sistema|modular|escalab|enterprise|empresarial|multi-?tenant)/i],
     ['system_architecture', /(distribuido|resiliencia|tolerancia|observabilidad|alta disponibilidad|enterprise|empresarial|multi-?tenant|escalab)/i],
-    ['planning', /(plan|hoja de ruta|fases|roadmap|estructura|plataforma|aplicaci[oó]n completa|enterprise|full-?stack)/i],
+    ['planning', /(plan|hoja de ruta|fases|roadmap)/i],
     ['requirements', /(requisito|analiza|an[aá]lisis|compara|ventajas|desventajas|diferencia|caso|criterio)/i],
     ['research', /(investiga|compara|fuentes|estado del arte|documentaci[oó]n|referencia|benchmark)/i],
-    ['devops', /(devops|docker|ci\/cd|pipeline|deploy|despliegue|producci[oó]n|vite|build|env|infraestructura|monorepo|enterprise)/i],
-    ['mobile', /(m[oó]vil|mobile|responsive|pwa|ios|android|t[aá]ctil|viewport)/i],
-    ['creative', /(creativ|marca|branding|narrativa|concepto|hero|3d|estudio creativo|portafolio|banner|ilustraci|imagen)/i],
-    ['code_review', /(revisa|review|audita|calidad|refactor|mantenibilidad|producci[oó]n|full-?stack|enterprise)/i],
-    ['qa', /(qa|calidad|end-to-end|e2e|regresi[oó]n|validaci[oó]n|criterio|producci[oó]n|full-?stack|enterprise)/i],
-    ['testing', /(test|tests|prueba|pruebas|vitest|jest|pytest|tdd|unitari|integraci[oó]n|cobertura|full-?stack|enterprise)/i],
+    ['devops', /(devops|docker|ci\/cd|deploy|despliegue|vite|infraestructura|monorepo)/i],
+    ['mobile', /(m[oó]vil|mobile|pwa|\bios\b|android|t[aá]ctil|viewport)/i],
+    ['creative', /(creativ|marca|branding|narrativa|concepto|hero|estudio creativo|portafolio|banner|ilustraci|imagen)/i],
+    ['code_review', /(revisa|review|audita|calidad|refactor|mantenibilidad)/i],
+    ['qa', /(qa|calidad|end-to-end|e2e|regresi[oó]n|validaci[oó]n|criterio)/i],
+    ['testing', /(test|tests|prueba|pruebas|vitest|jest|pytest|tdd|unitari|integraci[oó]n|cobertura)/i],
     ['build_fix', /(error de compilaci|error en tiempo de ejecuci[oó]n|typeerror|referenceerror|syntaxerror|usecontext\s*\(.*\)\s*is\s*null|invalid hook call|failed to resolve import|element type is invalid|\btsc\b|typescript\s+(?:error|fail)|error\s+ts\d{4}|ts\d{4}:|error\s+de\s+typescript|falla el build|no compila|arregla|corrige|repara|fix|bug|rot[oa]|is null|undefined|syntax error|unexpected|cannot read|no carga|no funciona|no renderiza|live preview|esm\.sh\/react-router)/i],
     ['refactoring', /(refactor|reestructura|simplifica|duplicad|limpia el c[oó]digo|deuda t[eé]cnica)/i],
-    ['performance', /(rendimiento|performance|optimiza|latencia|velocidad|fps|memoria|bundle|shader|carga|webgl|three\.?js|3d)/i],
-    ['security', /(seguridad|security|auditor|vulnerabilidad|owasp|hardening|cifrado|protecci[oó]n|auth|enterprise|full-?stack)/i],
-    ['appsec', /(xss|ssrf|csrf|sql injection|inyecci[oó]n|owasp|sanitiz|traversal|autenticaci|segura|appsec|seguridad)/i],
-    ['dependencies', /(dependencias|package\.json|npm|paquetes|librer[ií]as|vulnerabilidades de paquetes|enterprise)/i],
+    ['performance', /(rendimiento|performance|optimiza|latencia|velocidad|fps|memoria|bundle|shader|webgl|three\.?js)/i],
+    ['security', /(seguridad|security|auditor|vulnerabilidad|owasp|hardening|cifrado|protecci[oó]n)/i],
+    ['appsec', /(xss|ssrf|csrf|sql injection|inyecci[oó]n|owasp|sanitiz|traversal|appsec|seguridad)/i],
+    ['dependencies', /(dependencias|package\.json|npm|paquetes|librer[ií]as|vulnerabilidades de paquetes)/i],
     ['secrets', /(secretos|secrets|api key|token|credencial|\.env|contrase[nñ]a|password|fuga)/i],
-    ['permissions', /(permisos|rbac|roles|privilegio|autorizaci[oó]n|acceso|admin|tenant|enterprise)/i],
-    ['documentation', /(documenta|documentaci[oó]n|readme|gu[ií]a|manual|openapi|swagger|arquitectura|full-?stack|enterprise)/i],
-    ['learning', /(aprendizaje|patrones|lecciones|mejora continua|retrospectiva|enterprise)/i],
-    ['evaluation', /(evalua|evaluaci[oó]n|m[eé]tricas|benchmark|comparativa|precision|calidad|enterprise)/i],
-    ['context', /(contexto|dependencias del repo|grafo|repositorio completo|archivos del proyecto|enterprise)/i],
-    ['routing', /(routing|proveedores|modelos|costos|cuotas|multi-modelo|enterprise)/i],
-    ['supervisor', /(coordina|supervisa|consenso|enterprise)/i],
+    ['permissions', /(permisos|rbac|roles|privilegio|autorizaci[oó]n|multi-?tenant)/i],
+    ['documentation', /(documenta|documentaci[oó]n|readme|gu[ií]a|manual|openapi|swagger)/i],
+    ['learning', /(aprendizaje|patrones|lecciones|mejora continua|retrospectiva)/i],
+    ['evaluation', /(evalua|evaluaci[oó]n|m[eé]tricas|benchmark|comparativa|precision)/i],
+    ['context', /(contexto|dependencias del repo|grafo|repositorio completo|archivos del proyecto)/i],
+    ['routing', /(routing|proveedores|modelos|costos|cuotas|multi-modelo)/i],
+    ['supervisor', /(coordina|supervisa|consenso)/i],
     ['3d', /(\b3d\b|three\.?js|webgl|glsl|shader|raymarch|escena 3d|modelo 3d|babylon)/i],
-    ['accessibility', /(accesibilidad|a11y|wcag|aria|contraste|lector de pantalla)/i],
+    ['accessibility', /(accesibilidad|a11y|wcag|\baria\b|contraste|lector de pantalla)/i],
     ['observability', /(observabilidad|trazas|tracing|opentelemetry|alertas|slo|monitoreo)/i],
     ['reliability', /(\bsre\b|alta disponibilidad|failover|recuperaci[oó]n ante fallos)/i],
     ['data_engineering', /(\betl\b|ingesta de datos|data pipeline|warehouse|streaming de datos)/i],
     ['integration', /(integraci[oó]n externa|webhook|terceros|erp|crm|pasarela de pago|stripe)/i],
     ['e2e', /(\be2e\b|playwright|cypress|pruebas de navegador)/i],
-    ['release', /(release|versionado|semver|publicaci[oó]n|changelog)/i],
+    ['release', /(release|versionado|semver|changelog)/i],
   ];
 
   for (const [domainName, rx] of domainPatterns) {
@@ -332,13 +332,22 @@ export function analyzeAutonomousRequest(
   const mentionsSpecificFile =
     /\b[\w./-]+\.(?:tsx?|jsx?|mjs|cjs|css|scss|html?|json|py|rs|go)\b/i.test(clean);
 
+  // Fase 11: tener escritura habilitada NO es intención de construir. Solo el
+  // verbo explícito de la instrucción clasifica la tarea; allowWorkspaceWrite
+  // es un permiso, no una señal de alcance.
   const buildIntent =
-    /(crea|construye|desarrolla|dise[nñ]a|implementa|programa|genera|refactor|arregla|corrige|repara|migra|integra|modifica|actualiza|cambia|ajusta)/i.test(
+    /(crea|construye|desarrolla|dise[nñ]a|implementa|programa|genera|refactor|arregla|corrige|repara|migra|integra|modifica|actualiza|cambia|ajusta|a[nñ]ade|agrega|elimina|borra)/i.test(
       lower
-    ) || Boolean(options.allowWorkspaceWrite);
+    );
+  const explicitFullstackRequest = hasNonNegatedPattern(lower, /full-?stack/i);
+  // Fullstack exige capas reales en una construcción: frontend + backend, o
+  // petición explícita. Backend+API o backend+BD solos son un servicio, y
+  // mencionar login/dashboard en un arreglo no convierte nada en fullstack.
   const fullstackSignals =
-    detectedDomains.has('backend') &&
-    (detectedDomains.has('frontend') || detectedDomains.has('database') || detectedDomains.has('api'));
+    !isRepairRequest &&
+    !options.incrementalMode &&
+    (explicitFullstackRequest ||
+      (buildIntent && detectedDomains.has('frontend') && detectedDomains.has('backend')));
   const explicitAllAgents = hasNonNegatedPattern(
     lower,
     /(todos los agentes|(?:32|40) agentes|equipo completo|all agents|every agent)/i
@@ -347,7 +356,7 @@ export function analyzeAutonomousRequest(
     explicitAllAgents ||
     hasNonNegatedPattern(
       lower,
-      /(enterprise|empresarial|plataforma completa|multi-?tenant|ecosistema|auditor[ií]a integral|arquitectura completa)/i
+      /(enterprise|empresarial|multi-?tenant|ecosistema|auditor[ií]a integral|arquitectura completa)/i
     );
   const app3dSignals =
     buildIntent &&
@@ -364,10 +373,10 @@ export function analyzeAutonomousRequest(
     !app3dSignals &&
     !detectedDomains.has('frontend') &&
     !fullstackSignals &&
-    (/(herramienta|cli\b|librer[ií]a|biblioteca|motor|engine|pipeline|procesamiento|procesador|parser|algoritmo|transformaci[oó]n|agregaci[oó]n|automatiz|script|utilidad|sdk)/i.test(lower) ||
-      detectedDomains.has('testing') ||
-      detectedDomains.has('backend'));
-  // Long prompts alone (e.g., detailed bug reports or specs) must NOT escalate to enterprise_platform
+    /(herramienta|cli\b|librer[ií]a|biblioteca|motor|engine|pipeline|procesamiento|procesador|parser|algoritmo|transformaci[oó]n|agregaci[oó]n|automatiz|script|utilidad|sdk|servicio|api|backend)/i.test(lower);
+  // Fase 11: una instrucción larga o técnica no escala sola a enterprise.
+  // Hacen falta señales explícitas de plataforma amplia o muchos dominios
+  // independientes de verdad en una construcción.
   const enterpriseSignals =
     explicitEnterpriseSignals ||
     (!isRepairRequest &&
@@ -375,7 +384,9 @@ export function analyzeAutonomousRequest(
       !softwareToolSignals &&
       !app3dSignals &&
       !fullstackSignals &&
-      (detectedDomains.size >= 8 || (detectedDomains.size >= 6 && wordCount >= 110)));
+      // Enumerar muchas capas reales (auditoría/construcción amplia) sí es
+      // evidencia; la longitud sola, no.
+      (detectedDomains.size >= 10 || (buildIntent && detectedDomains.size >= 8)));
 
   const isSimpleQuestion =
     !buildIntent &&
@@ -435,7 +446,9 @@ export function analyzeAutonomousRequest(
     complexityLevel = 'complex';
   } else if (
     (detectedDomains.has('security') || detectedDomains.has('appsec') || detectedDomains.has('secrets')) &&
-    /(audita|auditor[ií]a|vulnerabilidad|seguridad|pentest|revisa seguridad)/i.test(lower) &&
+    // Fase 11: auditoría exige pedir auditoría/revisión; mencionar auth o
+    // seguridad en una reparación o construcción no recluta auditores.
+    /(audita|auditor[ií]a|pentest|revisi[oó]n de seguridad|revisa la seguridad|security audit)/i.test(lower) &&
     !fullstackSignals
   ) {
     requestKind = 'security_audit';
@@ -446,7 +459,7 @@ export function analyzeAutonomousRequest(
   } else if (detectedDomains.has('build_fix') && isRepairRequest && !fullstackSignals) {
     requestKind = 'bugfix_build';
     complexityLevel = detectedDomains.size >= 4 && wordCount >= 40 ? 'complex' : 'moderate';
-  } else if (fullstackSignals || /full-?stack/i.test(lower)) {
+  } else if (fullstackSignals) {
     requestKind = 'fullstack_app';
     complexityLevel = 'complex';
   } else if (
@@ -477,19 +490,19 @@ export function analyzeAutonomousRequest(
       : requestKind === 'specific_technical'
         ? `Consulta o ajuste técnico específico (${Array.from(detectedDomains).join(', ') || 'técnico'}): se asignan 1–2 especialistas focalizados sin sobrecargar el equipo.`
         : requestKind === 'app_3d'
-          ? `Aplicación 3D/WebGL detectada (${Array.from(detectedDomains).join(', ')}): se coordina arquitectura, frontend/3D, diseño visual, rendimiento, QA/testing y documentación según el alcance.`
+          ? `Aplicación 3D/WebGL detectada (${Array.from(detectedDomains).join(', ')}): equipo acotado de 3–4: frontend/3D, dirección visual y un verificador/rendimiento.`
           : requestKind === 'web_page'
-            ? `Proyecto web/visual detectado (${Array.from(detectedDomains).join(', ') || 'UI/Frontend'}): se coordina equipo especializado en arquitectura, frontend, diseño UX/UI, calidad y verificación.`
+            ? `Proyecto web/visual detectado (${Array.from(detectedDomains).join(', ') || 'UI/Frontend'}): equipo acotado de 2–3: frontend, un verificador y, solo con evidencia, diseño o arquitectura.`
             : requestKind === 'software_tool'
-              ? `Herramienta de software / lógica y procesamiento detectada (${Array.from(detectedDomains).join(', ') || 'lógica/tests'}): se coordina equipo de arquitectura, implementación, testing automatizado y revisión.`
+              ? `Herramienta de software / lógica y procesamiento detectada (${Array.from(detectedDomains).join(', ') || 'lógica/tests'}): equipo acotado de 2–3: implementación, un verificador y, solo con evidencia, arquitectura.`
               : requestKind === 'fullstack_app'
-                ? `Aplicación full-stack detectada (${Array.from(detectedDomains).join(', ')}): se reclutan especialistas de arquitectura, backend, API, base de datos, frontend, seguridad, testing y documentación.`
+                ? `Aplicación full-stack detectada (${Array.from(detectedDomains).join(', ')}): equipo acotado de 3–5, uno por capa real más un verificador, sin duplicados.`
                 : requestKind === 'enterprise_platform'
-                  ? `Proyecto complejo/empresarial multi-dominio (${detectedDomains.size} dominios): se organiza un equipo amplio multi-ola con cobertura de arquitectura, implementación, QA, AppSec, infraestructura e inteligencia.`
+                  ? `Proyecto complejo/empresarial multi-dominio (${detectedDomains.size} dominios): equipo acotado de 6–8 por capas con evidencia; equipo completo solo si se pide explícitamente.`
                   : requestKind === 'security_audit'
-                    ? 'Auditoría técnica y de seguridad: se movilizan los auditores especializados (AppSec, secretos, dependencias, permisos y revisión de código) con límite acotado.'
+                    ? 'Auditoría técnica y de seguridad: auditor principal más revisión y solo las superficies pedidas, máximo 4.'
                     : requestKind === 'bugfix_build'
-                      ? 'Diagnóstico y reparación técnica: se seleccionan especialistas del dominio afectado, revisión de código, seguridad si corresponde y testing focalizado.'
+                      ? 'Diagnóstico y reparación técnica: 1–3 especialistas de la capa afectada, sin auditores por menciones incidentales.'
                       : 'Análisis multi-especialidad adaptado dinámicamente a los dominios de la solicitud.';
 
   return {
@@ -498,7 +511,7 @@ export function analyzeAutonomousRequest(
     detectedDomains: Array.from(detectedDomains),
     promptTokens,
     wantsVisualAssets,
-    wantsWorkspaceCode: buildIntent,
+    wantsWorkspaceCode: buildIntent || Boolean(options.allowWorkspaceWrite && mentionsSpecificFile),
     wantsFullEnterpriseTeam: requestKind === 'enterprise_platform',
     rationale,
   };
@@ -861,6 +874,177 @@ export interface AutonomousSelectionResult {
   totalCatalogAgents: number;
 }
 
+
+// ---------------------------------------------------------------------------
+// Fase 11 — menos agentes, sin pisos.
+// El reclutamiento automático trabaja por ranuras de trabajo y clústeres:
+// un agente entra solo si hay una capa/función real para él, con evidencia
+// directa en la instrucción, y ningún clúster solapado se duplica.
+// ---------------------------------------------------------------------------
+
+export interface ExplicitAgentCountRequest {
+  /** Número exacto pedido afirmativamente ("usa 10 agentes"). */
+  exact?: number;
+  /** Techo pedido por el usuario ("máximo 3 agentes"). */
+  max?: number;
+  /** "todos los agentes / equipo completo" afirmativo. */
+  all: boolean;
+}
+
+function isNegatedAt(source: string, matchIndex: number): boolean {
+  const windowStart = Math.max(0, matchIndex - 70);
+  const rawPrefix = source.slice(windowStart, matchIndex);
+  const clauseParts = rawPrefix.split(/[.!?;:\n]+/);
+  const localClause = clauseParts[clauseParts.length - 1] || '';
+  return /\b(?:no|sin|ni|nunca|jam[aá]s|tampoco|ning[uú]n|ninguna|evita|evitar|prohibido|not|don'?t|do\s+not|never|without|avoid|stop|skip)\b(?:\s+\w+){0,6}\s*$/i.test(
+    localClause
+  );
+}
+
+export function parseExplicitAgentCountRequest(instruction: string): ExplicitAgentCountRequest {
+  const clean = stripCheckpointAndPastedNoise(instruction).toLowerCase();
+  const all = hasNonNegatedPattern(
+    clean,
+    /(todos los agentes|equipo completo|all agents|every agent|los (?:32|40) agentes|(?:32|40) agentes)/i
+  );
+
+  let max: number | undefined;
+  const maxRx = /(?:m[aá]ximo|hasta|no m[aá]s de|at most|max)\s+(\d{1,2})\s+(?:agentes|agents)\b/gi;
+  let m: RegExpExecArray | null;
+  while ((m = maxRx.exec(clean)) !== null) {
+    const value = Number(m[1]);
+    if (value >= 1 && value <= 60) max = value;
+  }
+
+  let exact: number | undefined;
+  if (!all && max === undefined) {
+    const exactRx =
+      /(?:usa|usar|utiliza|utilizar|quiero|necesito|equipo de|activa|recluta|coordina|use|with|con)\s+(?:los\s+|las\s+)?(\d{1,2})\s+(?:agentes|agents)\b/gi;
+    while ((m = exactRx.exec(clean)) !== null) {
+      if (isNegatedAt(clean, m.index)) continue;
+      const value = Number(m[1]);
+      if (value >= 1 && value <= 60) exact = value;
+    }
+    if (exact === undefined) {
+      const bareRx = /\b(\d{1,2})\s+(?:agentes|agents)\b/gi;
+      while ((m = bareRx.exec(clean)) !== null) {
+        if (isNegatedAt(clean, m.index)) continue;
+        const value = Number(m[1]);
+        if (value >= 1 && value <= 60 && value !== 32 && value !== 40) exact = value;
+      }
+    }
+  }
+
+  return { exact, max, all };
+}
+
+const META_SPECIALIZED_ROLES = new Set<string>([
+  'learning_agent',
+  'evaluation_agent',
+  'context_manager',
+  'model_routing_specialist',
+  'agent_supervisor',
+]);
+
+export function isMetaAgentRole(specializedRole: string): boolean {
+  return META_SPECIALIZED_ROLES.has(String(specializedRole || '').toLowerCase());
+}
+
+/** Clúster de trabajo de un agente: dos agentes del mismo clúster se solapan. */
+export function agentClusterKey(agent: {
+  id?: string;
+  role?: string;
+  specializedRole?: string;
+  domain?: string;
+}): string {
+  const spec = String(agent.specializedRole || agent.role || '').toLowerCase();
+  if (agent.id === 'agent-designer') return 'frontend_design';
+  switch (spec) {
+    case 'principal_engineer':
+    case 'software_architect':
+    case 'system_architect':
+    case 'technical_planner':
+    case 'requirements_analyst':
+    case 'research_agent':
+      return 'architecture';
+    case 'fullstack_developer':
+      return 'fullstack';
+    case 'backend_developer':
+    case 'api_developer':
+      return 'backend_api';
+    case 'frontend_developer':
+    case 'creative':
+      return 'frontend_design';
+    case 'database_engineer':
+      return 'database';
+    case 'code_reviewer':
+    case 'qa_engineer':
+    case 'testing_specialist':
+    case 'e2e_automation_engineer':
+    case 'accessibility_auditor':
+    case 'performance_analyst':
+    case 'performance_optimizer':
+    case 'refactoring_specialist':
+      return 'quality';
+    case 'security_engineer':
+    case 'appsec_auditor':
+    case 'secrets_auditor':
+    case 'dependency_auditor':
+    case 'permission_auditor':
+      return 'security';
+    case 'build_fixer':
+      return 'build';
+    case 'devops_engineer':
+      return 'devops';
+    case 'mobile_developer':
+      return 'mobile';
+    case 'data_engineer':
+      return 'data';
+    case 'integration_specialist':
+      return 'integration';
+    case 'observability_engineer':
+      return 'observability';
+    case 'reliability_engineer':
+      return 'reliability';
+    case 'release_manager':
+      return 'release';
+    case 'documentation_agent':
+      return 'documentation';
+    default:
+      if (isMetaAgentRole(spec)) return `meta:${spec}`;
+      return spec || String(agent.domain || agent.role || 'custom');
+  }
+}
+
+/**
+ * Un meta-agente solo entra al reclutamiento automático si la tarea trata
+ * centralmente de él. Mencionar memoria/truncamiento/skills dentro de otra
+ * tarea no lo añade.
+ */
+function metaTopicIsCentral(specializedRole: string, lower: string, requestKind: RequestKind): boolean {
+  const broadBuild =
+    requestKind === 'fullstack_app' || requestKind === 'enterprise_platform' || requestKind === 'web_page';
+  switch (specializedRole) {
+    case 'context_manager':
+      return (
+        !broadBuild &&
+        /(context manager|gesti[oó]n de contexto|presupuesto de tokens|compactaci[oó]n de contexto|compactar el contexto|resumen de conversaci[oó]n|truncamiento|archivos incompletos|memoria y continuidad|continuidad de contexto|cat[aá]logo de skills|las \d+ skills|todas las skills)/i.test(
+          lower
+        )
+      );
+    case 'learning_agent':
+      return /(learning agent|aprendizaje del sistema|lecciones aprendidas|retrospectiva)/i.test(lower);
+    case 'evaluation_agent':
+      return /(evaluation agent|evaluaci[oó]n de modelos|benchmark de modelos|comparativa de modelos)/i.test(lower);
+    case 'model_routing_specialist':
+      return /(model routing|enrutamiento de modelos|routing de proveedores|asignaci[oó]n de proveedores)/i.test(lower);
+    case 'agent_supervisor':
+      return /(agent supervisor|supervisor de agentes|arbitraje entre agentes|consenso entre agentes)/i.test(lower);
+    default:
+      return false;
+  }
+}
+
 export function selectAutonomousTeam(options: {
   allAgents: AgentProfile[];
   instruction: string;
@@ -1002,7 +1186,7 @@ export function selectAutonomousTeam(options: {
         score += 36;
       } else if (isDbFocused && entry.specializedRole === 'database_engineer') {
         score += 38;
-      } else if (isAuthFocused && ['backend_developer', 'appsec_auditor', 'permission_auditor'].includes(entry.specializedRole)) {
+      } else if (isAuthFocused && ['backend_developer'].includes(entry.specializedRole)) {
         score += 36;
       } else if (matchedKeywords.length > 0 || matchedTags.length > 0) {
         score += 12;
@@ -1026,18 +1210,17 @@ export function selectAutonomousTeam(options: {
       }
     } else if (analysis.requestKind === 'app_3d') {
       if (
-        ['software_architect', 'frontend_developer', 'creative', 'performance_optimizer', 'testing_specialist', 'qa_engineer'].includes(
+        ['frontend_developer', 'creative', 'performance_optimizer', 'testing_specialist', 'qa_engineer'].includes(
           entry.specializedRole
         ) ||
         entry.agent.role === 'designer'
       ) {
-        score += 32;
+        score += 24;
       } else if (entry.specializedRole === 'performance_analyst') {
         score += 6;
       }
-      if (/completa|completo|producci[oó]n/i.test(lowerInstruction)) {
-        if (['documentation_agent', 'appsec_auditor'].includes(entry.specializedRole)) score += 30;
-      }
+      if (analysis.detectedDomains.includes('documentation') && entry.specializedRole === 'documentation_agent') score += 24;
+      if (analysis.detectedDomains.includes('security') && entry.specializedRole === 'appsec_auditor') score += 24;
       if (
         ['mobile_developer', 'build_fixer', 'database_engineer', 'release_manager', 'data_engineer', 'e2e_automation_engineer', 'devops_engineer', 'refactoring_specialist'].includes(entry.specializedRole) &&
         !analysis.detectedDomains.includes(entry.specializedRole.replace('_engineer', ''))
@@ -1046,7 +1229,7 @@ export function selectAutonomousTeam(options: {
       }
     } else if (analysis.requestKind === 'web_page') {
       if (
-        ['software_architect', 'technical_planner', 'frontend_developer', 'fullstack_developer', 'creative', 'qa_engineer', 'code_reviewer', 'performance_analyst'].includes(
+        ['frontend_developer', 'creative', 'qa_engineer', 'code_reviewer'].includes(
           entry.specializedRole
         ) ||
         entry.agent.role === 'designer'
@@ -1067,11 +1250,11 @@ export function selectAutonomousTeam(options: {
       }
     } else if (analysis.requestKind === 'software_tool') {
       if (
-        ['software_architect', 'technical_planner', 'backend_developer', 'fullstack_developer', 'testing_specialist', 'qa_engineer', 'code_reviewer', 'performance_analyst', 'documentation_agent'].includes(
+        ['backend_developer', 'fullstack_developer', 'testing_specialist', 'qa_engineer', 'code_reviewer'].includes(
           entry.specializedRole
         )
       ) {
-        score += 26;
+        score += 24;
       }
       if (
         ['mobile_developer', 'creative'].includes(entry.specializedRole) &&
@@ -1080,30 +1263,22 @@ export function selectAutonomousTeam(options: {
         score -= 10;
       }
     } else if (analysis.requestKind === 'fullstack_app') {
+      // Fase 11: sin bono de plantilla a 16 roles. Solo las capas con
+      // evidencia reciben impulso; el resto compite por su ranura.
       if (
         [
-          'software_architect',
-          'system_architect',
-          'technical_planner',
-          'requirements_analyst',
           'backend_developer',
           'frontend_developer',
           'api_developer',
           'database_engineer',
-          'fullstack_developer',
           'qa_engineer',
           'testing_specialist',
           'code_reviewer',
-          'appsec_auditor',
-          'security_engineer',
-          'documentation_agent',
-          'devops_engineer',
-        ].includes(entry.specializedRole) ||
-        entry.agent.role === 'designer'
+        ].includes(entry.specializedRole)
       ) {
-        score += 42;
+        score += 24;
       } else if (
-        ['data_engineer', 'release_manager', 'integration_specialist', 'e2e_automation_engineer', 'observability_engineer', 'reliability_engineer', 'performance_optimizer'].includes(entry.specializedRole)
+        ['data_engineer', 'release_manager', 'integration_specialist', 'e2e_automation_engineer', 'observability_engineer', 'reliability_engineer', 'performance_optimizer', 'devops_engineer', 'documentation_agent'].includes(entry.specializedRole)
       ) {
         const domainMap: Record<string, string> = {
           data_engineer: 'data_engineering',
@@ -1113,16 +1288,18 @@ export function selectAutonomousTeam(options: {
           observability_engineer: 'observability',
           reliability_engineer: 'reliability',
           performance_optimizer: 'performance',
+          devops_engineer: 'devops',
+          documentation_agent: 'documentation',
         };
         if (!analysis.detectedDomains.includes(domainMap[entry.specializedRole] || '')) {
           score -= 22;
         }
       }
       if (
-        (analysis.detectedDomains.includes('security') || analysis.detectedDomains.includes('appsec') || isAuthFocused) &&
+        (analysis.detectedDomains.includes('security') || analysis.detectedDomains.includes('appsec')) &&
         ['appsec_auditor', 'security_engineer', 'permission_auditor'].includes(entry.specializedRole)
       ) {
-        score += 36;
+        score += 24;
       }
       if (entry.specializedRole === 'build_fixer' && !isBuildErrorFocused) {
         score -= 26;
@@ -1133,7 +1310,7 @@ export function selectAutonomousTeam(options: {
           entry.specializedRole
         )
       ) {
-        score += 48;
+        score += 36;
       } else if (['backend_developer', 'system_architect', 'qa_engineer'].includes(entry.specializedRole) && (isAuthFocused || isApiFocused)) {
         score += 22;
       } else if (entry.domain === 'security') {
@@ -1191,8 +1368,8 @@ export function selectAutonomousTeam(options: {
         score -= isSimpleIncremental ? 20 : 12;
       }
       if (isAuthFocused) {
-        if (['backend_developer', 'appsec_auditor', 'permission_auditor', 'testing_specialist'].includes(entry.specializedRole)) {
-          score += 46;
+        if (['backend_developer', 'testing_specialist'].includes(entry.specializedRole)) {
+          score += 40;
         }
         if (['frontend_developer', 'data_engineer', 'release_manager', 'sre_reliability', 'reliability_engineer', 'integration_specialist', 'mobile_developer', 'designer', 'devops_engineer'].includes(entry.specializedRole)) {
           score -= 26;
@@ -1207,18 +1384,18 @@ export function selectAutonomousTeam(options: {
         }
       }
     } else if (analysis.requestKind === 'enterprise_platform') {
-      // Broad cross-domain eligibility: every domain specialist starts with positive relevance,
-      // while core delivery roles receive priority so adaptive caps never drop frontend/backend/architect
-      score += 18;
+      // Fase 11: nadie parte con relevancia positiva por ser enterprise.
+      // Solo las capas con evidencia en la instrucción reciben impulso.
       if (
         (entry.specializedRole === 'frontend_developer' && domainSet.has('frontend')) ||
         (entry.specializedRole === 'backend_developer' && domainSet.has('backend')) ||
         (entry.specializedRole === 'database_engineer' && domainSet.has('database')) ||
-        ['software_architect', 'fullstack_developer', 'testing_specialist', 'qa_engineer'].includes(
-          entry.specializedRole
-        )
+        (entry.specializedRole === 'devops_engineer' && domainSet.has('devops')) ||
+        (entry.specializedRole === 'observability_engineer' && domainSet.has('observability')) ||
+        (entry.specializedRole === 'e2e_automation_engineer' && domainSet.has('e2e')) ||
+        ['software_architect', 'testing_specialist', 'qa_engineer'].includes(entry.specializedRole)
       ) {
-        score += 30;
+        score += 24;
       }
     }
 
@@ -1249,142 +1426,487 @@ export function selectAutonomousTeam(options: {
 
   scored.sort((a, b) => b.score - a.score);
 
-  let selectedScored: ScoredCandidate[] = [];
-
+  // -------------------------------------------------------------------------
+  // Fase 11 — selección por ranuras, sin pisos de relleno.
+  // Cada ranura es una función real (capa constructora, verificador,
+  // auditor de una superficie). Si una ranura no tiene evidencia, no se
+  // rellena con generalistas: el equipo simplemente es más chico.
+  // -------------------------------------------------------------------------
+  const lowerInstruction = stripCheckpointAndPastedNoise(options.instruction).toLowerCase();
   const topScore = scored[0]?.score ?? 0;
-
-  if (analysis.requestKind === 'simple_question') {
-    // Simple question -> strictly 1 best optimal agent (no bloat)
-    selectedScored = scored.slice(0, 1);
-  } else if (analysis.requestKind === 'specific_technical') {
-    // Specific technical question/fix -> 1 to 2 tightly focused specialists
-    const strong = scored.filter((s) => s.score >= Math.max(28, topScore * 0.55));
-    selectedScored = strong.length >= 2 ? strong.slice(0, 2) : scored.slice(0, Math.min(2, Math.max(1, strong.length)));
-  } else if (analysis.requestKind === 'focused_analysis' || analysis.requestKind === 'research_docs') {
-    const minRel = Math.max(32, Math.round(topScore * 0.55));
-    const maxCap = Math.min(5, Math.max(3, analysis.detectedDomains.length + 1));
-    const positive = scored.filter((s) => s.score >= minRel);
-    selectedScored = (positive.length >= 2 ? positive : scored.slice(0, Math.min(3, scored.length))).slice(0, maxCap);
-  } else if (analysis.requestKind === 'app_3d') {
-    const minRel = Math.max(58, Math.round(topScore * 0.6));
-    const maxCap = Math.min(10, Math.max(6, analysis.detectedDomains.length + 3));
-    const matched = scored.filter((s) => s.score >= minRel);
-    selectedScored = (matched.length >= 5 ? matched : scored.slice(0, Math.min(6, scored.length))).slice(0, maxCap);
-  } else if (analysis.requestKind === 'web_page') {
-    const minRel = Math.max(46, Math.round(topScore * 0.52));
-    const maxCap = Math.min(9, Math.max(5, analysis.detectedDomains.length + 3));
-    const matched = scored.filter((s) => s.score >= minRel);
-    selectedScored = (matched.length >= 5 ? matched : scored.slice(0, Math.min(6, scored.length))).slice(0, maxCap);
-  } else if (analysis.requestKind === 'software_tool') {
-    const minRel = Math.max(42, Math.round(topScore * 0.5));
-    const maxCap = Math.min(10, Math.max(5, analysis.detectedDomains.length + 3));
-    const matched = scored.filter((s) => s.score >= minRel);
-    selectedScored = (matched.length >= 5 ? matched : scored.slice(0, Math.min(6, scored.length))).slice(0, maxCap);
-  } else if (analysis.requestKind === 'bugfix_build') {
-    if (analysis.complexityLevel === 'simple') {
-      // Strictly 1 specialized agent for simple single-file repairs (zero bloat)
-      const writeFirst = options.allowWorkspaceWrite
-        ? scored.filter((s) => s.entry.agent.canWriteFiles)
-        : scored;
-      selectedScored = (writeFirst.length > 0 ? writeFirst : scored).slice(0, 1);
-    } else if (options.incrementalMode) {
-      // Incremental multi-file or architectural repair: minimal necessary specialists only
-      const writeEligible = options.allowWorkspaceWrite
-        ? scored.filter((s) => s.entry.agent.canWriteFiles || (options.incrementalScope === 'architectural' && s.entry.specializedRole === 'software_architect'))
-        : scored;
-      const pool = writeEligible.length > 0 ? writeEligible : scored;
-      const maxInc = options.incrementalScope === 'architectural' ? 4 : 3;
-      const minRel = Math.max(30, Math.round((pool[0]?.score ?? topScore) * 0.48));
-      const matched = pool.filter((s) => s.score >= minRel);
-      selectedScored = (matched.length >= 2 ? matched : pool.slice(0, Math.min(2, pool.length))).slice(0, maxInc);
-    } else {
-      const minRel = Math.max(45, Math.round(topScore * 0.5));
-      const matched = scored.filter((s) => s.score >= minRel);
-      selectedScored = matched.length >= 3 ? matched.slice(0, Math.min(6, matched.length)) : scored.slice(0, Math.min(4, scored.length));
-    }
-  } else if (analysis.requestKind === 'security_audit') {
-    const minRel = Math.max(48, Math.round(topScore * 0.55));
-    const maxCap = Math.min(8, Math.max(5, analysis.detectedDomains.length + 2));
-    const matched = scored.filter((s) => s.score >= minRel);
-    selectedScored = (matched.length >= 4 ? matched : scored.slice(0, Math.min(6, scored.length))).slice(0, maxCap);
-  } else if (analysis.requestKind === 'fullstack_app') {
-    // Adaptive upper cap proportional to detected domains — prevents dumping all 36-40 agents on a normal full-stack app
-    const maxFullstack = Math.min(14, Math.max(8, analysis.detectedDomains.length + 4));
-    const matched = scored.filter((s) => s.score >= 30);
-    selectedScored = (matched.length >= 8 ? matched : scored.slice(0, Math.min(maxFullstack, scored.length))).slice(0, maxFullstack);
-  } else {
-    // enterprise_platform -> recruit all 40 ONLY on affirmative explicit request; otherwise cap adaptively
-    const cleanForAllCheck = stripCheckpointAndPastedNoise(options.instruction);
-    const wantsAllExplicit = hasNonNegatedPattern(
-      cleanForAllCheck,
-      /(todos los agentes|(?:32|40) agentes|equipo completo|all agents|every agent)/i
+  const explicitCount = parseExplicitAgentCountRequest(options.instruction);
+  const affectedFiles = options.affectedFiles || [];
+  const hasFrontendEvidence =
+    domainSet.has('frontend') ||
+    domainSet.has('ui_ux') ||
+    domainSet.has('3d') ||
+    affectedFiles.some((f) => /\.(?:tsx|jsx|css|scss|html)$/i.test(f));
+  const hasBackendEvidence =
+    domainSet.has('backend') ||
+    domainSet.has('api') ||
+    affectedFiles.some((f) => /(?:^|\/)(?:server|api|routes?|controllers?|backend|middleware)/i.test(f));
+  const hasDatabaseEvidence =
+    domainSet.has('database') ||
+    affectedFiles.some((f) => /(schema|prisma|drizzle|migration|database|\.sql$)/i.test(f));
+  const hasApiContractEvidence =
+    /(contrato (?:de )?api|api p[uú]blica|openapi|swagger|graphql|endpoints? como entregable|integraci[oó]n (?:externa|con)|webhooks?)/i.test(
+      lowerInstruction
     );
-    if (wantsAllExplicit) {
-      selectedScored = scored;
-    } else {
-      const maxEnterprise = Math.min(20, Math.max(12, analysis.detectedDomains.length + 6));
-      const matched = scored.filter((s) => s.score >= 22);
-      selectedScored = (matched.length >= 10 ? matched : scored.slice(0, Math.min(maxEnterprise, scored.length))).slice(0, maxEnterprise);
+  const hasVisualSeparateEvidence =
+    analysis.requestKind === 'app_3d' ||
+    /(dise[nñ]o visual|sistema de dise[nñ]o|assets|branding|identidad visual|direcci[oó]n de arte|ilustraciones)/i.test(
+      lowerInstruction
+    );
+  const hasSecuritySurfaceEvidence =
+    domainSet.has('security') ||
+    domainSet.has('appsec') ||
+    domainSet.has('secrets') ||
+    domainSet.has('permissions') ||
+    domainSet.has('dependencies');
+  const hasTestingEvidence =
+    domainSet.has('testing') || domainSet.has('qa') || domainSet.has('e2e');
+  const hasBuildEvidence =
+    domainSet.has('build_fix') &&
+    /(no compila|tsc|typescript|syntax|sintaxis|import|build|compil|error de compilaci[oó]n|error de tipo)/i.test(lowerInstruction);
+  const hasExternalResearchEvidence =
+    /(investiga|fuentes externas|estado del arte|documentaci[oó]n oficial|benchmark)/i.test(lowerInstruction);
+  const contextTopicCentral = metaTopicIsCentral('context_manager', lowerInstruction, analysis.requestKind);
+
+  const capByKind: Record<RequestKind, number> = {
+    simple_question: 1,
+    specific_technical: 2,
+    focused_analysis: 3,
+    research_docs: 3,
+    web_page: 3,
+    software_tool: 3,
+    app_3d: 4,
+    security_audit: 4,
+    bugfix_build:
+      analysis.complexityLevel === 'simple'
+        ? 1
+        : options.incrementalMode && options.incrementalScope === 'single_file'
+          ? 1
+          : 3,
+    fullstack_app: 5,
+    enterprise_platform: 8,
+  };
+  let teamCap = capByKind[analysis.requestKind];
+  if (explicitCount.max !== undefined) teamCap = Math.min(teamCap, explicitCount.max);
+  if (explicitCount.exact !== undefined) teamCap = explicitCount.exact;
+  if (explicitCount.all && explicitCount.max === undefined) teamCap = scored.length;
+
+  const opsDomainBySpec: Record<string, string> = {
+    devops_engineer: 'devops',
+    mobile_developer: 'mobile',
+    data_engineer: 'data_engineering',
+    integration_specialist: 'integration',
+    observability_engineer: 'observability',
+    reliability_engineer: 'reliability',
+    release_manager: 'release',
+    e2e_automation_engineer: 'e2e',
+    accessibility_auditor: 'accessibility',
+    documentation_agent: 'documentation',
+  };
+
+  const candidateAllowed = (cand: ScoredCandidate): boolean => {
+    const spec = cand.entry.specializedRole;
+    const isCustom = !cand.entry.isCatalogBuiltIn;
+    if (isMetaAgentRole(spec)) {
+      return metaTopicIsCentral(spec, lowerInstruction, analysis.requestKind);
     }
+    if (isCustom) return true;
+    const opsDomain = opsDomainBySpec[spec];
+    if (opsDomain && !domainSet.has(opsDomain)) return false;
+    switch (spec) {
+      case 'build_fixer':
+        return (
+          hasBuildEvidence ||
+          analysis.requestKind === 'bugfix_build' ||
+          (contextTopicCentral && /(truncamiento|archivos incompletos)/i.test(lowerInstruction))
+        );
+      case 'refactoring_specialist':
+        return domainSet.has('refactoring');
+      case 'performance_analyst':
+      case 'performance_optimizer':
+        return domainSet.has('performance') || analysis.requestKind === 'app_3d';
+      case 'secrets_auditor':
+        return domainSet.has('secrets') || /(secretos|credenciales|api key)/i.test(lowerInstruction);
+      case 'dependency_auditor':
+        return domainSet.has('dependencies');
+      case 'permission_auditor':
+        return domainSet.has('permissions') || /(rbac|permisos|roles)/i.test(lowerInstruction);
+      case 'security_engineer':
+      case 'appsec_auditor':
+        return (
+          analysis.requestKind === 'security_audit' ||
+          hasSecuritySurfaceEvidence ||
+          (analysis.requestKind === 'fullstack_app' && /(login|autenticaci|\bauth\b)/i.test(lowerInstruction))
+        );
+      case 'research_agent':
+      case 'requirements_analyst':
+        return (
+          analysis.requestKind === 'focused_analysis' ||
+          analysis.requestKind === 'research_docs' ||
+          analysis.requestKind === 'enterprise_platform' ||
+          contextTopicCentral ||
+          hasExternalResearchEvidence
+        );
+      case 'principal_engineer':
+      case 'software_architect':
+      case 'system_architect':
+      case 'technical_planner':
+        return (
+          analysis.requestKind === 'enterprise_platform' ||
+          analysis.requestKind === 'fullstack_app' ||
+          analysis.requestKind === 'app_3d' ||
+          analysis.requestKind === 'web_page' ||
+          analysis.requestKind === 'software_tool' ||
+          analysis.requestKind === 'focused_analysis' ||
+          options.incrementalScope === 'architectural' ||
+          domainSet.has('architecture') ||
+          domainSet.has('planning')
+        );
+      case 'creative':
+        return hasVisualSeparateEvidence || domainSet.has('creative') || domainSet.has('ui_ux');
+      case 'database_engineer':
+        return hasDatabaseEvidence;
+      case 'backend_developer':
+      case 'api_developer':
+        return (
+          hasBackendEvidence ||
+          analysis.requestKind === 'fullstack_app' ||
+          analysis.requestKind === 'software_tool' ||
+          analysis.requestKind === 'security_audit'
+        );
+      case 'frontend_developer':
+        return (
+          hasFrontendEvidence ||
+          analysis.requestKind === 'fullstack_app' ||
+          analysis.requestKind === 'web_page' ||
+          analysis.requestKind === 'app_3d'
+        );
+      case 'fullstack_developer':
+        // O Programador para una tarea cruzada chica, o especialistas por
+        // capa. En fullstack/enterprise mandan los especialistas.
+        return (
+          analysis.requestKind !== 'fullstack_app' && analysis.requestKind !== 'enterprise_platform'
+        );
+      default:
+        return true;
+    }
+  };
+
+  const clusterLimit = (cluster: string): number => {
+    if (cluster === 'architecture') return hasExternalResearchEvidence ? 2 : 1;
+    if (cluster === 'frontend_design') return hasVisualSeparateEvidence ? 2 : 1;
+    if (cluster === 'backend_api') return hasApiContractEvidence ? 2 : 1;
+    if (cluster === 'security') return analysis.requestKind === 'security_audit' ? 3 : 1;
+    return 1;
+  };
+
+  const selectedScored: ScoredCandidate[] = [];
+  const selectedIdSet = new Set<string>();
+  const clusterCounts = new Map<string, number>();
+
+  const canPick = (
+    cand: ScoredCandidate,
+    opts: { allowClusterOverflow?: boolean; allowFullstackConflict?: boolean } = {}
+  ): boolean => {
+    if (selectedIdSet.has(cand.entry.agent.id)) return false;
+    const cluster = agentClusterKey(cand.entry.agent);
+    if (!opts.allowClusterOverflow && (clusterCounts.get(cluster) || 0) >= clusterLimit(cluster)) {
+      return false;
+    }
+    if (!opts.allowFullstackConflict) {
+      const hasFullstack = selectedScored.some(
+        (s) => agentClusterKey(s.entry.agent) === 'fullstack'
+      );
+      const hasLayerSpecialist = selectedScored.some((s) =>
+        ['backend_api', 'frontend_design', 'database'].includes(agentClusterKey(s.entry.agent))
+      );
+      if (cluster === 'fullstack' && hasLayerSpecialist) return false;
+      if (hasFullstack && ['backend_api', 'frontend_design', 'database'].includes(cluster)) {
+        return false;
+      }
+    }
+    return true;
+  };
+
+  const addCandidate = (cand: ScoredCandidate): void => {
+    selectedScored.push(cand);
+    selectedIdSet.add(cand.entry.agent.id);
+    const cluster = agentClusterKey(cand.entry.agent);
+    clusterCounts.set(cluster, (clusterCounts.get(cluster) || 0) + 1);
+  };
+
+  interface TeamSlot {
+    roles?: string[];
+    any?: boolean;
+    required?: boolean;
+    minScore?: number;
   }
 
-  // Ensure any truly custom user-created agent (#41+) with strong keyword match (>=2) is never dropped
-  const selectedIdSet = new Set(selectedScored.map((s) => s.entry.agent.id));
-  const skipBloatForSimpleOrIncremental =
-    analysis.requestKind === 'simple_question' ||
-    analysis.requestKind === 'specific_technical' ||
-    (analysis.requestKind === 'bugfix_build' && (analysis.complexityLevel === 'simple' || Boolean(options.incrementalMode)));
-  if (!skipBloatForSimpleOrIncremental) {
-    // Guarantee core frontend/backend/fullstack/architect specialists are never bumped out by adaptive caps
-    const mustHaveIds: string[] = [];
-    if (analysis.requestKind === 'fullstack_app' || analysis.requestKind === 'enterprise_platform') {
-      mustHaveIds.push('agent-architect', 'agent-backend-dev', 'agent-developer');
-      if (domainSet.has('frontend')) mustHaveIds.push('agent-frontend-dev');
-      if (domainSet.has('database')) mustHaveIds.push('agent-database-eng');
-      if (domainSet.has('testing') || domainSet.has('qa')) mustHaveIds.push('agent-testing-specialist');
+  const pickSlot = (slot: TeamSlot): boolean => {
+    if (selectedScored.length >= teamCap) return false;
+    const minScore = slot.required ? Number.NEGATIVE_INFINITY : slot.minScore ?? Math.max(32, topScore * 0.42);
+    // La ranura respeta el orden de roles pedido: Backend antes que API,
+    // constructor de capa antes que Programador generalista.
+    const orderedCandidates = slot.any || !slot.roles
+      ? scored
+      : slot.roles.flatMap((role) =>
+          scored.filter(
+            (cand) =>
+              cand.entry.specializedRole === role ||
+              (role === 'creative' && cand.entry.agent.id === 'agent-designer')
+          )
+        );
+    for (const cand of orderedCandidates) {
+      if (cand.score < minScore) continue;
+      if (!candidateAllowed(cand)) continue;
+      if (
+        options.allowWorkspaceWrite &&
+        analysis.requestKind === 'bugfix_build' &&
+        slot.required &&
+        !cand.entry.agent.canWriteFiles &&
+        cand.entry.specializedRole !== 'software_architect'
+      ) {
+        continue;
+      }
+      if (!canPick(cand)) continue;
+      addCandidate(cand);
+      return true;
     }
-    if (/\b(?:trunc\w*|incomplet[oa]s?|anti[\s-]?trunc)\b/i.test(options.instruction)) {
-      mustHaveIds.push('agent-context-manager', 'agent-build-fixer');
-    }
-    if (/\b(?:memoria|memory|continuidad\s+de\s+contexto)\b/i.test(options.instruction)) {
-      mustHaveIds.push('agent-researcher', 'agent-context-manager');
-    }
-    if (
-      /\b(?:todas\s+las\s+skills|las\s+(?:14|25)\s+skills|(?:14|25)\s+skills|cat[aá]logo\s+de\s+skills|all\s+skills|every\s+skill)\b/i.test(
-        options.instruction
-      )
-    ) {
-      mustHaveIds.push('agent-context-manager', 'agent-researcher');
-    }
-    for (const id of mustHaveIds) {
-      if (selectedIdSet.has(id)) continue;
-      const found = scored.find((s) => s.entry.agent.id === id);
-      if (found) {
-        if (
-          (analysis.requestKind === 'fullstack_app' || analysis.requestKind === 'enterprise_platform') &&
-          selectedScored.length >= (analysis.requestKind === 'fullstack_app' ? 14 : 20)
-        ) {
-          // Swap out the lowest-scoring non-mandatory candidate so we stay strictly within the adaptive cap
-          const swapIdx = [...selectedScored]
-            .map((s, idx) => ({ id: s.entry.agent.id, idx }))
-            .reverse()
-            .find((x) => !mustHaveIds.includes(x.id))?.idx;
-          if (swapIdx !== undefined) {
-            selectedIdSet.delete(selectedScored[swapIdx].entry.agent.id);
-            selectedScored[swapIdx] = found;
-            selectedIdSet.add(id);
-            continue;
+    return false;
+  };
+
+  const qualityRoles = ['testing_specialist', 'qa_engineer', 'code_reviewer', 'e2e_automation_engineer'];
+  const architectureRoles = [
+    'software_architect',
+    'system_architect',
+    'principal_engineer',
+    'technical_planner',
+  ];
+
+  const buildSlots = (): TeamSlot[] => {
+    switch (analysis.requestKind) {
+      case 'simple_question':
+        return [{ any: true, required: true }];
+      case 'specific_technical':
+        return [
+          { any: true, required: true },
+          { any: true, minScore: Math.max(38, topScore * 0.62) },
+        ];
+      case 'focused_analysis':
+      case 'research_docs': {
+        if (contextTopicCentral) {
+          const slots: TeamSlot[] = [{ roles: ['context_manager'], required: true }];
+          if (/(memoria|skills)/i.test(lowerInstruction)) {
+            slots.push({ roles: ['research_agent'], required: true });
           }
+          if (/(truncamiento|archivos incompletos)/i.test(lowerInstruction)) {
+            slots.push({ roles: ['build_fixer'], required: true });
+          }
+          slots.push({ any: true, minScore: Math.max(40, topScore * 0.6) });
+          return slots;
         }
-        selectedScored.push(found);
-        selectedIdSet.add(id);
+        return [
+          { any: true, required: true },
+          { any: true, minScore: Math.max(36, topScore * 0.55) },
+          { any: true, minScore: Math.max(44, topScore * 0.68) },
+        ];
+      }
+      case 'web_page':
+        return [
+          { roles: ['frontend_developer'], required: true },
+          { roles: qualityRoles },
+          hasVisualSeparateEvidence
+            ? { roles: ['creative'] }
+            : { roles: architectureRoles, minScore: Math.max(52, topScore * 0.72) },
+        ];
+      case 'software_tool':
+        return [
+          { roles: ['backend_developer', 'fullstack_developer', 'api_developer'], required: true },
+          { roles: qualityRoles },
+          { roles: architectureRoles, minScore: Math.max(52, topScore * 0.72) },
+        ];
+      case 'app_3d':
+        return [
+          { roles: ['frontend_developer'], required: true },
+          { roles: ['creative'], required: hasVisualSeparateEvidence },
+          { roles: ['performance_optimizer', 'performance_analyst', ...qualityRoles] },
+          /(completa|completo|producci[oó]n)/i.test(lowerInstruction)
+            ? { roles: architectureRoles, required: true }
+            : { roles: architectureRoles, minScore: Math.max(56, topScore * 0.75) },
+        ];
+      case 'security_audit': {
+        const slots: TeamSlot[] = [
+          { roles: ['appsec_auditor', 'security_engineer'], required: true },
+          { roles: ['code_reviewer', 'qa_engineer', 'testing_specialist'] },
+        ];
+        if (hasBackendEvidence) slots.push({ roles: ['backend_developer', 'api_developer'] });
+        if (domainSet.has('secrets')) slots.push({ roles: ['secrets_auditor'], required: true });
+        if (domainSet.has('dependencies')) slots.push({ roles: ['dependency_auditor'], required: true });
+        if (domainSet.has('permissions')) slots.push({ roles: ['permission_auditor'], required: true });
+        return slots;
+      }
+      case 'bugfix_build': {
+        if (options.incrementalScope === 'architectural') {
+          return [
+            { roles: architectureRoles, required: true },
+            { any: true, required: true },
+            { roles: qualityRoles },
+          ];
+        }
+        const constructorRoles: string[] = [];
+        if (hasBuildEvidence) constructorRoles.push('build_fixer');
+        if (hasBackendEvidence) constructorRoles.push('backend_developer', 'api_developer');
+        if (hasFrontendEvidence) constructorRoles.push('frontend_developer');
+        if (hasDatabaseEvidence) constructorRoles.push('database_engineer');
+        constructorRoles.push('fullstack_developer', 'backend_developer', 'frontend_developer');
+        const slots: TeamSlot[] = [{ roles: constructorRoles, required: true }];
+        const affectedLayers = [hasBackendEvidence, hasFrontendEvidence, hasDatabaseEvidence].filter(
+          Boolean
+        ).length;
+        if (affectedLayers >= 2 && analysis.complexityLevel !== 'simple') {
+          slots.push({
+            roles: ['backend_developer', 'api_developer', 'frontend_developer', 'database_engineer'],
+            required: true,
+          });
+        }
+        if (
+          analysis.complexityLevel !== 'simple' &&
+          (hasTestingEvidence || hasBuildEvidence || !options.incrementalMode)
+        ) {
+          slots.push({ roles: qualityRoles });
+        }
+        return slots;
+      }
+      case 'fullstack_app': {
+        const slots: TeamSlot[] = [
+          { roles: ['frontend_developer'], required: true },
+          { roles: ['backend_developer', 'api_developer'], required: true },
+        ];
+        if (hasDatabaseEvidence) slots.push({ roles: ['database_engineer'], required: true });
+        slots.push({ roles: qualityRoles, required: true });
+        slots.push(
+          hasSecuritySurfaceEvidence || /(login|autenticaci|auth)/i.test(lowerInstruction)
+            ? { roles: ['appsec_auditor', 'security_engineer'], required: true }
+            : { roles: architectureRoles, required: true }
+        );
+        return slots;
+      }
+      case 'enterprise_platform': {
+        const slots: TeamSlot[] = [{ roles: architectureRoles, required: true }];
+        if (hasFrontendEvidence) slots.push({ roles: ['frontend_developer'], required: true });
+        if (hasBackendEvidence) slots.push({ roles: ['backend_developer', 'api_developer'], required: true });
+        if (hasDatabaseEvidence) slots.push({ roles: ['database_engineer'], required: true });
+        slots.push({ roles: qualityRoles, required: true });
+        if (hasSecuritySurfaceEvidence) {
+          slots.push({ roles: ['appsec_auditor', 'security_engineer', 'permission_auditor'], required: true });
+        }
+        if (domainSet.has('devops')) slots.push({ roles: ['devops_engineer'], required: true });
+        if (domainSet.has('observability')) slots.push({ roles: ['observability_engineer'], required: true });
+        if (domainSet.has('data_engineering')) slots.push({ roles: ['data_engineer'] });
+        if (domainSet.has('integration')) slots.push({ roles: ['integration_specialist'] });
+        if (domainSet.has('mobile')) slots.push({ roles: ['mobile_developer'] });
+        if (domainSet.has('reliability')) slots.push({ roles: ['reliability_engineer'] });
+        if (domainSet.has('release')) slots.push({ roles: ['release_manager'] });
+        if (domainSet.has('documentation')) slots.push({ roles: ['documentation_agent'] });
+        if (hasExternalResearchEvidence) slots.push({ roles: ['research_agent'] });
+        return slots;
+      }
+      default:
+        return [{ any: true, required: true }];
+    }
+  };
+
+  if (explicitCount.all && explicitCount.max === undefined) {
+    // Petición explícita afirmativa: todo el pool habilitado, sin recorte.
+    for (const cand of scored) addCandidate(cand);
+  } else {
+    for (const slot of buildSlots()) {
+      if (selectedScored.length >= teamCap) break;
+      pickSlot(slot);
+    }
+    if (selectedScored.length === 0 && scored.length > 0) {
+      // Sin ranura con evidencia: el mejor candidato permitido, uno solo.
+      const fallback = scored.find((c) => candidateAllowed(c)) || scored[0];
+      addCandidate(fallback);
+    }
+
+    // Relleno solo cuando el usuario pidió un número exacto, o en tareas
+    // amplias donde otra capa con evidencia fuerte todavía cabe en el techo.
+    const wantsExactFill = explicitCount.exact !== undefined;
+    const wantsBroadFill =
+      analysis.requestKind === 'enterprise_platform' ||
+      analysis.requestKind === 'focused_analysis' ||
+      analysis.requestKind === 'research_docs';
+    if (wantsExactFill || wantsBroadFill) {
+      for (const cand of scored) {
+        if (selectedScored.length >= teamCap) break;
+        if (!candidateAllowed(cand)) continue;
+        if (!wantsExactFill && cand.score < Math.max(44, topScore * 0.6)) continue;
+        if (!canPick(cand)) continue;
+        addCandidate(cand);
+      }
+    }
+    if (wantsExactFill) {
+      // Número exacto pedido: primero clústeres distintos (arriba); si aún
+      // falta, secundarios por score, sin meta-agentes sin función.
+      for (const cand of scored) {
+        if (selectedScored.length >= teamCap) break;
+        if (isMetaAgentRole(cand.entry.specializedRole)) continue;
+        if (!canPick(cand, { allowClusterOverflow: true, allowFullstackConflict: true })) continue;
+        addCandidate(cand);
+      }
+      for (const cand of scored) {
+        if (selectedScored.length >= teamCap) break;
+        if (!canPick(cand, { allowClusterOverflow: true, allowFullstackConflict: true })) continue;
+        addCandidate(cand);
       }
     }
 
+    // Personalizados: nombrado explícito entra siempre; coincidencia fuerte
+    // compite por su ranura dentro del techo reemplazando a su equivalente.
+    const namedCustoms = scored.filter((cand) => {
+      if (cand.entry.isCatalogBuiltIn) return false;
+      const name = cand.entry.agent.name.toLowerCase();
+      return (
+        (name.length >= 3 && lowerInstruction.includes(name)) ||
+        lowerInstruction.includes(cand.entry.agent.id.toLowerCase())
+      );
+    });
+    for (const cand of namedCustoms) {
+      if (!selectedIdSet.has(cand.entry.agent.id)) addCandidate(cand);
+    }
     for (const cand of scored) {
-      if (!cand.entry.isCatalogBuiltIn && cand.matchedKeywords.length >= 2 && !selectedIdSet.has(cand.entry.agent.id)) {
-        selectedScored.push(cand);
+      if (cand.entry.isCatalogBuiltIn || cand.matchedKeywords.length < 2) continue;
+      if (selectedIdSet.has(cand.entry.agent.id)) continue;
+      if (selectedScored.length < teamCap && canPick(cand)) {
+        addCandidate(cand);
+        continue;
+      }
+      const cluster = agentClusterKey(cand.entry.agent);
+      const sameClusterIdx = selectedScored
+        .map((s, idx) => ({ s, idx }))
+        .filter(({ s }) => agentClusterKey(s.entry.agent) === cluster)
+        .sort((a, b) => a.s.score - b.s.score)[0]?.idx;
+      const replaceIdx =
+        sameClusterIdx ??
+        (selectedScored.length > 1
+          ? selectedScored
+              .map((s, idx) => ({ s, idx }))
+              .filter(({ s }) => s.entry.isCatalogBuiltIn)
+              .sort((a, b) => a.s.score - b.s.score)[0]?.idx
+          : undefined);
+      if (replaceIdx !== undefined && cand.score > selectedScored[replaceIdx].score) {
+        const removed = selectedScored[replaceIdx];
+        selectedIdSet.delete(removed.entry.agent.id);
+        const removedCluster = agentClusterKey(removed.entry.agent);
+        clusterCounts.set(removedCluster, Math.max(0, (clusterCounts.get(removedCluster) || 1) - 1));
+        selectedScored[replaceIdx] = cand;
         selectedIdSet.add(cand.entry.agent.id);
+        clusterCounts.set(cluster, (clusterCounts.get(cluster) || 0) + 1);
       }
     }
   }
@@ -1791,12 +2313,20 @@ export function evaluateMidRunAdaptation(options: {
   contradictions: string[];
   allowWorkspaceWrite: boolean;
   incrementalMode?: boolean;
+  /** Reclutamientos por adaptación ya hechos en esta corrida. */
+  alreadyRecruitedCount?: number;
+  /** Reclutamientos ya hechos por notas en vivo en esta corrida. */
+  liveNoteRecruitedCount?: number;
+  /** Techo de adaptación de la corrida: 2 normal, 3 enterprise/equipo grande, 0 sin adaptación. */
+  maxRecruitmentsThisRun?: number;
+  /** El usuario amplió explícitamente el alcance en una nota en vivo. */
+  explicitScopeExpansion?: boolean;
 }): {
-  recruit: Array<{ agent: AgentProfile; reason: string }>;
+  recruit: Array<{ agent: AgentProfile; reason: string; source: 'evidence' | 'live_note' }>;
   retireAgentIds: Array<{ agentId: string; reason: string }>;
   events: TeamAdaptationEvent[];
 } {
-  const recruit: Array<{ agent: AgentProfile; reason: string }> = [];
+  const recruit: Array<{ agent: AgentProfile; reason: string; source: 'evidence' | 'live_note' }> = [];
   const retireAgentIds: Array<{ agentId: string; reason: string }> = [];
   const events: TeamAdaptationEvent[] = [];
 
@@ -1814,128 +2344,132 @@ export function evaluateMidRunAdaptation(options: {
     return { recruit, retireAgentIds, events };
   }
 
-  const canRecruit = (id: string): AgentProfile | undefined => {
-    if (options.activeAgentIds.has(id)) return undefined;
-    return options.allAgents.find((a) => a.id === id && a.enabled);
-  };
-
   const combinedOutputs = options.completedExecutions.map((e) => e.output).join('\n');
-  const hasToolErrors =
-    options.hadAuditorErrors ||
-    options.completedExecutions.some(
-      (e) =>
-        e.status === 'error' ||
-        (e.toolLogs || []).some((tl) => tl.status === 'error' && !tl.nonBlocking && !tl.degraded)
-    );
+  const realToolErrors = options.completedExecutions.flatMap((e) =>
+    (e.toolLogs || []).filter((tl) => tl.status === 'error' && !tl.nonBlocking && !tl.degraded)
+  );
+  const hasToolErrors = realToolErrors.length > 0;
+  // Fase 11: Build Fixer solo por error real de herramienta/compilación/
+  // validación, no porque una salida mencione la palabra "error".
   const hasBuildOrSyntaxSignal =
-    hasToolErrors ||
+    realToolErrors.some((tl) =>
+      /(build|compil|tsc|typecheck|syntax|sintaxis|valid|lint|bundle|vite)/i.test(
+        `${tl.tool} ${tl.summary || ''} ${tl.target || ''}`
+      )
+    ) ||
     hasRealErrorEvidence(
       combinedOutputs,
-      /(syntax error|typescript error|no compila|fall[oó]\s+(?:el\s+)?build|error de sintaxis|referencia rota|tsc\s+error|error\s+ts\d{4})/i
+      /(syntax error|typescript error|no compila|fall[oó]\s+(?:el\s+)?build|error de sintaxis|referencia rota|tsc\s+error|error\s+ts\d{4}|failed to resolve import)/i
     );
+  const hasConcreteSecretSignal = hasRealErrorEvidence(
+    combinedOutputs,
+    /(secreto|api key|credencial|token)[^.\n]{0,60}(expuest|hardcode|en claro|filtr|compromet)|hardcode[^.\n]{0,40}(secreto|api key|credencial|token)/i
+  );
   const hasSecuritySignal =
+    hasConcreteSecretSignal ||
     hasRealErrorEvidence(
       combinedOutputs,
-      /(vulnerabilidad|xss|ssrf|sql injection|secret[oa]?|api key|credencial|hardcode|traversal|riesgo cr[ií]tico)/i
-    ) || options.contradictions.some((c) => /auditor|riesgo|seguridad/i.test(c));
+      /(vulnerabilidad (?:cr[ií]tica|alta|confirmada|detectada|encontrada)|xss|ssrf|sql injection|inyecci[oó]n sql|path traversal|riesgo cr[ií]tico|owasp[^.\n]{0,40}(?:hallazgo|vulnerabilidad|riesgo))/i
+    ) ||
+    options.contradictions.some((c) => /auditor|riesgo|seguridad/i.test(c));
   const hasTestFailureSignal =
     options.completedExecutions.some((e) =>
       (e.toolLogs || []).some((tl) => tl.tool === 'run_tests' && tl.status === 'error')
     ) ||
     hasRealErrorEvidence(
       combinedOutputs,
-      /(pruebas?\s+fall(?:aron|an|o)|test(?:s)?\s+failed|regresi[oó]n detectada)/i
+      /(pruebas?\s+fall(?:aron|an|o)|test(?:s)?\s+failed|regresi[oó]n detectada|hueco de cobertura demostrado|sin cobertura en)/i
     );
 
+  // Fase 11: máximo 1 reclutamiento por ola y techo por corrida; si ya hay
+  // un agente activo o pendiente del mismo clúster, no entra otro.
+  const maxThisRun = options.maxRecruitmentsThisRun ?? 2;
+  const alreadyRecruited = options.alreadyRecruitedCount ?? 0;
+  const occupiedClusters = new Set<string>();
+  for (const id of options.activeAgentIds) {
+    const active = options.allAgents.find((a) => a.id === id);
+    if (active) occupiedClusters.add(agentClusterKey(active));
+  }
+  for (const pending of options.pendingAgents) {
+    occupiedClusters.add(agentClusterKey(pending));
+  }
+
+  const tryRecruit = (
+    agent: AgentProfile | undefined,
+    reason: string,
+    source: 'evidence' | 'live_note'
+  ): boolean => {
+    if (!agent || recruit.length >= 1) return false;
+    if (alreadyRecruited + recruit.length >= maxThisRun) return false;
+    if (options.activeAgentIds.has(agent.id) || !agent.enabled) return false;
+    const cluster = agentClusterKey(agent);
+    if (occupiedClusters.has(cluster)) return false;
+    occupiedClusters.add(cluster);
+    recruit.push({ agent, reason, source });
+    events.push({
+      id: `adapt-${crypto.randomUUID().slice(0, 8)}`,
+      timestamp: new Date().toISOString(),
+      action: 'recruited',
+      agentId: agent.id,
+      agentName: agent.name,
+      role: agent.role,
+      specializedRole: agent.specializedRole,
+      reason,
+      waveIndex: options.currentWaveIndex + 1,
+      roundNumber: options.roundNumber,
+    });
+    return true;
+  };
+  const byId = (id: string) => options.allAgents.find((a) => a.id === id && a.enabled);
+
   if (hasBuildOrSyntaxSignal) {
-    const fixer = canRecruit('agent-build-fixer');
-    if (fixer) {
-      const reason = 'Se detectaron errores técnicos/build/sintaxis durante la ejecución; reclutado para reparación quirúrgica.';
-      recruit.push({ agent: fixer, reason });
-      events.push({
-        id: `adapt-${crypto.randomUUID().slice(0, 8)}`,
-        timestamp: new Date().toISOString(),
-        action: 'recruited',
-        agentId: fixer.id,
-        agentName: fixer.name,
-        role: fixer.role,
-        specializedRole: fixer.specializedRole,
-        reason,
-        waveIndex: options.currentWaveIndex + 1,
-        roundNumber: options.roundNumber,
-      });
+    tryRecruit(
+      byId('agent-build-fixer'),
+      'Error real de compilación/validación detectado durante la ejecución; reclutado para reparación quirúrgica.',
+      'evidence'
+    );
+  }
+  if (recruit.length === 0 && hasSecuritySignal) {
+    if (hasConcreteSecretSignal) {
+      tryRecruit(
+        byId('agent-secrets-auditor'),
+        'Exposición concreta de credenciales detectada; reclutado Secrets Auditor.',
+        'evidence'
+      );
+    }
+    if (recruit.length === 0) {
+      tryRecruit(
+        byId('agent-appsec-auditor'),
+        'Hallazgo concreto de seguridad detectado; reclutado para auditoría OWASP focalizada.',
+        'evidence'
+      );
     }
   }
-
-  if (hasSecuritySignal) {
-    const appsec = canRecruit('agent-appsec-auditor');
-    if (appsec) {
-      const reason = 'Hallazgos o señales de riesgo de seguridad detectados; reclutado para auditoría OWASP focalizada.';
-      recruit.push({ agent: appsec, reason });
-      events.push({
-        id: `adapt-${crypto.randomUUID().slice(0, 8)}`,
-        timestamp: new Date().toISOString(),
-        action: 'recruited',
-        agentId: appsec.id,
-        agentName: appsec.name,
-        role: appsec.role,
-        specializedRole: appsec.specializedRole,
-        reason,
-        waveIndex: options.currentWaveIndex + 1,
-        roundNumber: options.roundNumber,
-      });
-    }
-    if (/(secret|api key|token|credencial|\.env)/i.test(combinedOutputs)) {
-      const secretsAud = canRecruit('agent-secrets-auditor');
-      if (secretsAud) {
-        const reason = 'Posible exposición de credenciales/claves detectada; reclutado Secrets Auditor.';
-        recruit.push({ agent: secretsAud, reason });
-        events.push({
-          id: `adapt-${crypto.randomUUID().slice(0, 8)}`,
-          timestamp: new Date().toISOString(),
-          action: 'recruited',
-          agentId: secretsAud.id,
-          agentName: secretsAud.name,
-          role: secretsAud.role,
-          specializedRole: secretsAud.specializedRole,
-          reason,
-          waveIndex: options.currentWaveIndex + 1,
-          roundNumber: options.roundNumber,
-        });
-      }
-    }
+  if (recruit.length === 0 && hasTestFailureSignal) {
+    tryRecruit(
+      byId('agent-testing-specialist'),
+      'Pruebas fallidas o hueco demostrado detectados; reclutado Testing Specialist para validación de regresión.',
+      'evidence'
+    );
   }
 
-  if (hasTestFailureSignal) {
-    const tester = canRecruit('agent-testing-specialist');
-    if (tester) {
-      const reason = 'Fallos o huecos en pruebas detectados; reclutado Testing Specialist para validación de regresión.';
-      recruit.push({ agent: tester, reason });
-      events.push({
-        id: `adapt-${crypto.randomUUID().slice(0, 8)}`,
-        timestamp: new Date().toISOString(),
-        action: 'recruited',
-        agentId: tester.id,
-        agentName: tester.name,
-        role: tester.role,
-        specializedRole: tester.specializedRole,
-        reason,
-        waveIndex: options.currentWaveIndex + 1,
-        roundNumber: options.roundNumber,
-      });
-    }
-  }
-
-  // Emergent keyword matching from user live notes against any unrecruited agent (including custom #33+)
-  if (options.liveNotes.length > 0) {
+  // Nota en vivo: máximo 1 reclutamiento por corrida salvo ampliación
+  // explícita del alcance pedida por el usuario.
+  const liveNoteAlready = options.liveNoteRecruitedCount ?? 0;
+  if (
+    recruit.length === 0 &&
+    options.liveNotes.length > 0 &&
+    (liveNoteAlready < 1 || options.explicitScopeExpansion)
+  ) {
     const noteText = options.liveNotes.map((n) => n.content).join(' ');
     const noteTokens = new Set(tokenizeKeywords(noteText));
     const unrecruited = options.allAgents.filter(
-      (a) => a.enabled && !options.activeAgentIds.has(a.id) && !recruit.some((r) => r.agent.id === a.id)
+      (a) => a.enabled && !options.activeAgentIds.has(a.id)
     );
     const indexed = buildAgentCapabilityIndex(unrecruited);
     const rankedMatches: Array<{ cand: (typeof indexed)[number]; hits: number; matched: string[] }> = [];
     for (const cand of indexed) {
+      if (isMetaAgentRole(cand.specializedRole)) continue;
       let hits = 0;
       const matched: string[] = [];
       for (const tok of noteTokens) {
@@ -1944,26 +2478,16 @@ export function evaluateMidRunAdaptation(options: {
           matched.push(tok);
         }
       }
-      if (hits >= 2) {
-        rankedMatches.push({ cand, hits, matched });
-      }
+      if (hits >= 2) rankedMatches.push({ cand, hits, matched });
     }
     rankedMatches.sort((a, b) => b.hits - a.hits);
-    for (const { cand, matched } of rankedMatches.slice(0, 3)) {
-      const reason = `Nota en vivo del usuario introdujo nuevos requisitos (${matched.slice(0, 3).join(', ')}); especialista añadido dinámicamente.`;
-      recruit.push({ agent: cand.agent, reason });
-      events.push({
-        id: `adapt-${crypto.randomUUID().slice(0, 8)}`,
-        timestamp: new Date().toISOString(),
-        action: 'recruited',
-        agentId: cand.agent.id,
-        agentName: cand.agent.name,
-        role: cand.agent.role,
-        specializedRole: cand.specializedRole,
-        reason,
-        waveIndex: options.currentWaveIndex + 1,
-        roundNumber: options.roundNumber,
-      });
+    const best = rankedMatches[0];
+    if (best) {
+      tryRecruit(
+        best.cand.agent,
+        `Nota en vivo del usuario introdujo nuevos requisitos (${best.matched.slice(0, 3).join(', ')}); especialista añadido dinámicamente.`,
+        'live_note'
+      );
     }
   }
 

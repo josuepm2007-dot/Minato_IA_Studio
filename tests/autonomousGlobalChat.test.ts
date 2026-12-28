@@ -131,7 +131,7 @@ describe('Autonomous Multi-Agent Chat Global (32+ Agents, Multi-Wave DAG & Mid-R
     }
   }, 60_000);
 
-  it('Scenario B: modern 3D web page autonomously selects a focused multi-wave design/frontend/QA team (5–12 agents)', async () => {
+  it('Scenario B: modern 3D web page autonomously selects a focused multi-wave design/frontend/QA team (3–4 agents, Fase 11)', async () => {
     const h = createHarness();
     globalThis.fetch = vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => {
       const bodyStr = String(init?.body || '');
@@ -174,8 +174,8 @@ describe('Autonomous Multi-Agent Chat Global (32+ Agents, Multi-Wave DAG & Mid-R
       if (done?.event === 'run_done') {
         expect(done.run.status).toBe('completed');
         const count = done.run.rounds[0].executions.length;
-        expect(count).toBeGreaterThanOrEqual(5);
-        expect(count).toBeLessThanOrEqual(12);
+        expect(count).toBeGreaterThanOrEqual(3);
+        expect(count).toBeLessThanOrEqual(4);
         expect(done.run.structuredPlan?.waves.length).toBeGreaterThanOrEqual(2);
         expect(done.run.structuredPlan?.detectedDomains).toContain('frontend');
       }
@@ -184,7 +184,7 @@ describe('Autonomous Multi-Agent Chat Global (32+ Agents, Multi-Wave DAG & Mid-R
     }
   }, 60_000);
 
-  it('Scenario C: full-stack app recruits 10+ multi-domain specialists, writes files, and triggers real tools', async () => {
+  it('Scenario C: full-stack app recruits 4–5 layer specialists (Fase 11), writes files, and triggers real tools', async () => {
     const h = createHarness();
     fs.writeFileSync(
       path.join(h.wsDir, 'package.json'),
@@ -250,8 +250,9 @@ describe('Autonomous Multi-Agent Chat Global (32+ Agents, Multi-Wave DAG & Mid-R
       expect(done?.event).toBe('run_done');
       if (done?.event === 'run_done') {
         expect(done.run.status).toBe('completed');
-        expect(done.run.rounds[0].executions.length).toBeGreaterThanOrEqual(10);
-        expect(done.run.structuredPlan?.waves.length).toBeGreaterThanOrEqual(4);
+        expect(done.run.rounds[0].executions.length).toBeGreaterThanOrEqual(4);
+        expect(done.run.rounds[0].executions.length).toBeLessThanOrEqual(5);
+        expect(done.run.structuredPlan?.waves.length).toBeGreaterThanOrEqual(3);
         expect(done.run.touchedFiles).toContain('server/api.ts');
         expect(h.ws.readFile('server/api.ts', h.wsDir)).toContain('healthRoute');
         expect(events.some((e) => e.event === 'agent_tool')).toBe(true);
