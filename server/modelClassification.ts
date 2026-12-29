@@ -90,9 +90,11 @@ export function modelSpeedClassLabel(cls: ModelSpeedClass): string {
 
 export type ModelSpeedLabel = 'rapido' | 'regular' | 'lento' | 'sin_medir';
 
-/** Fase 19 · Etiqueta visible de velocidad desde latencia real (14.9):
- * rápido ≤15s, lento ≥30s, entre = regular, sin historial = sin medir.
- * El override manual de Josué manda sobre la medición. */
+/** Fase 19.1 · Umbrales visibles de Josué: 1-4s Rápido, >4-8s Regular,
+ * >8s Lento. Solo etiqueta: el router 14.9 conserva 15/30s
+ * (MODEL_FAST_MAX_AVG_MS / MODEL_SLOW_MIN_AVG_MS) sin romperse. */
+export const SPEED_LABEL_FAST_MAX_MS = 4_000;
+export const SPEED_LABEL_REGULAR_MAX_MS = 8_000;
 export function classifyModelSpeedLabel(input: {
   avgLatencyMs?: number;
   samples?: number;
@@ -102,7 +104,7 @@ export function classifyModelSpeedLabel(input: {
   const avg = Number(input.avgLatencyMs || 0);
   const samples = Number(input.samples || 0);
   if (!avg || samples <= 0) return 'sin_medir';
-  if (avg <= MODEL_FAST_MAX_AVG_MS) return 'rapido';
-  if (avg >= MODEL_SLOW_MIN_AVG_MS) return 'lento';
-  return 'regular';
+  if (avg <= SPEED_LABEL_FAST_MAX_MS) return 'rapido';
+  if (avg <= SPEED_LABEL_REGULAR_MAX_MS) return 'regular';
+  return 'lento';
 }

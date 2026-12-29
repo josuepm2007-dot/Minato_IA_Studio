@@ -1043,7 +1043,7 @@ export abstract class ProviderRegistryCoreLayer {
       key?: string;
       useStoredKey?: boolean;
       ownerUid?: string;
-    }): Promise<{ response: string; resolvedModel: string }>;
+    }): Promise<{ response: string; resolvedModel: string; latencyMs: number }>;
   protected abstract getKeyCandidates(name: string, cfg: ProviderConfig): Array<{ key: string; backupIndex: number }>;
   protected abstract resolveTargetProviders(preferred?: string, allowProviderFallback?: boolean, ownerUid?: string): string[];
   protected abstract pickBestFallbackModel(providerName: string, freeModeOnly: boolean, allowPaid: boolean, ownerUid?: string): string | undefined;

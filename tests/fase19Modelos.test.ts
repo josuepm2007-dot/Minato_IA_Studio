@@ -5,16 +5,17 @@ import { classifyPricing, classifySpeed, PRICING_META, SPEED_META } from '../src
 
 describe('Fase 19 · Modelos neón + velocidad', () => {
   it('velocidad desde latencia real: rápido/regular/lento/sin medir', () => {
-    expect(classifyModelSpeedLabel({ avgLatencyMs: 7_947, samples: 5 })).toBe('rapido');
-    expect(classifyModelSpeedLabel({ avgLatencyMs: 20_000, samples: 5 })).toBe('regular');
-    expect(classifyModelSpeedLabel({ avgLatencyMs: 45_000, samples: 5 })).toBe('lento');
+    // Fase 19.1: umbrales de Josué 1-4s rápido, >4-8s regular, >8s lento.
+    expect(classifyModelSpeedLabel({ avgLatencyMs: 3_000, samples: 5 })).toBe('rapido');
+    expect(classifyModelSpeedLabel({ avgLatencyMs: 6_000, samples: 5 })).toBe('regular');
+    expect(classifyModelSpeedLabel({ avgLatencyMs: 20_000, samples: 5 })).toBe('lento');
     expect(classifyModelSpeedLabel({})).toBe('sin_medir');
-    expect(classifySpeed({ avgLatencyMs: 7_947, samples: 5 })).toBe('rapido');
+    expect(classifySpeed({ avgLatencyMs: 3_000, samples: 5 })).toBe('rapido');
     expect(classifySpeed({})).toBe('sin_medir');
   });
 
   it('override manual de velocidad manda y persiste vía clave compartida', () => {
-    expect(classifyModelSpeedLabel({ avgLatencyMs: 45_000, samples: 5, manualOverride: 'rapido' })).toBe('rapido');
+    expect(classifyModelSpeedLabel({ avgLatencyMs: 20_000, samples: 5, manualOverride: 'rapido' })).toBe('rapido');
     const badges = readFileSync('src/utils/modelBadges.ts', 'utf8');
     expect(badges).toContain('minato-model-speed-overrides');
     expect(badges).toContain('minato-model-pricing-overrides');

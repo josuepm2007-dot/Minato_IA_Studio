@@ -24,7 +24,10 @@ export function classifyPricing(input: {
   return 'desconocido';
 }
 
-/** Rápido ≤15s promedio real; lento ≥30s (aislado 14.9); entre = regular. */
+/** Fase 19.1 · Umbrales de Josué: 1-4s Rápido, >4 hasta 8s Regular,
+ * >8s Lento. Solo etiqueta visible; el router 14.9 conserva 15/30s. */
+export const SPEED_FAST_MAX_MS = 4_000;
+export const SPEED_REGULAR_MAX_MS = 8_000;
 export function classifySpeed(input: {
   avgLatencyMs?: number;
   samples?: number;
@@ -34,9 +37,9 @@ export function classifySpeed(input: {
   const avg = Number(input.avgLatencyMs || 0);
   const samples = Number(input.samples || 0);
   if (!avg || samples <= 0) return 'sin_medir';
-  if (avg <= 15_000) return 'rapido';
-  if (avg >= 30_000) return 'lento';
-  return 'regular';
+  if (avg <= SPEED_FAST_MAX_MS) return 'rapido';
+  if (avg <= SPEED_REGULAR_MAX_MS) return 'regular';
+  return 'lento';
 }
 
 export const PRICING_META: Record<ModelPricingClass, { label: string; badge: string; dot: string; header: string }> = {

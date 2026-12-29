@@ -467,7 +467,7 @@ export class ProviderRegistry extends ProviderRegistryKeysLayer {
       useStoredKey?: boolean;
       ownerUid?: string;
     }
-  ): Promise<{ response: string; resolvedModel: string }> {
+  ): Promise<{ response: string; resolvedModel: string; latencyMs: number }> {
     const preliminaryUrl = validateEndpointUrl(migrateDeprecatedProviderUrl(config.url));
     assertProviderEndpointActive(preliminaryUrl);
     const stored = this.get(name, config.ownerUid);
@@ -562,7 +562,19 @@ export class ProviderRegistry extends ProviderRegistryKeysLayer {
         httpStatus: 200,
         latencyMs: Date.now() - startedAt,
       });
-      return { response, resolvedModel: modelRef.model };
+      // Fase 19.1: probar conexión mide y clasifica velocidad solo.
+      const latencyMs = Date.now() - startedAt;
+      this.usageTracker?.recordUsage({
+        ownerUid: config.ownerUid,
+        taskType: 'provider_test',
+        providerName: name || 'custom',
+        modelId: modelRef.model,
+        estimatedInputTokens: 8,
+        estimatedOutputTokens: 2,
+        latencyMs,
+        ok: true,
+      });
+      return { response, resolvedModel: modelRef.model, latencyMs };
     } catch (err: unknown) {
       const httpErr = err instanceof HttpProviderError ? err : null;
       const errMsg = err instanceof Error ? err.message : String(err);

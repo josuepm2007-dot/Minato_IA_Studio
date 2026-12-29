@@ -944,3 +944,7 @@ de menú: Modelos (7 de 17).
 ## Fase 19 · Modelos (7 de 17) (local, sin publicar, 2026-12-29)
 
 - Colores neón por clase (gratis verde, desconocido naranja, paga rojo) y velocidad Rápido/Regular/Lento/Sin medir desde latencia real, compartidos entre selector de Proveedores (panel visual con buscador/conteos) y módulo Modelos (insignias + filtros + aislamiento visible). Override manual de clase/velocidad persistente. Pruebas `tests/fase19Modelos.test.ts` (6).
+
+## Fase 19.1 · Velocidad automática (local, sin publicar, 2026-12-29)
+
+- Apartado único en Proveedores: clasificación manual Gratis/Paga/Inválido, separador, velocidad automática. Umbrales visibles 1-4s rápido, >4-8s regular, >8s lento; router 14.9 intacto (15/30s). Probar conexión mide, guarda y clasifica. Pruebas `tests/fase191Velocidad.test.ts` (4). Siguiente módulo: Multimedia (8 de 17).

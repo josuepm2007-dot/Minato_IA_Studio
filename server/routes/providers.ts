@@ -12,6 +12,7 @@ import {
 import type { ExecutionHistoryStore } from '../executionHistory.ts';
 import { createLocalBridgeUserRouter, type LocalLmBridgeManager } from '../localBridge.ts';
 import { LiveCatalogStore, liveCatalogFilePath } from '../liveCatalog.ts';
+import { classifyModelSpeedLabel } from '../modelClassification.ts';
 import { detectRuntimeEnvironment } from '../localProviderPolicy.ts';
 import { normalizeProviderOrigin } from '../netGuard.ts';
 import {
@@ -803,7 +804,7 @@ export function createProvidersRouter(
     try {
       const ownerUid = resolveOwnerUid(req);
       const parsed = parseWithSchema(providerTestSchema, req.body || {});
-      const { response, resolvedModel } = await providers.testConnection(
+      const { response, resolvedModel, latencyMs } = await providers.testConnection(
         parsed.name || 'custom',
         {
           type: parsed.type,
@@ -818,10 +819,13 @@ export function createProvidersRouter(
         resolvedModel && resolvedModel !== parsed.model
           ? ` (respaldo automático: "${parsed.model}" no estaba disponible y se usó "${resolvedModel}")`
           : '';
+      const speedLabel = classifyModelSpeedLabel({ avgLatencyMs: latencyMs, samples: 1 });
       res.json({
         ok: true,
         resolvedModel,
-        message: `Conexión correcta${fallbackNote}.\nRespuesta: ${response}`,
+        latencyMs,
+        speedLabel,
+        message: `Conexión correcta${fallbackNote}.\nRespuesta: ${response}\nVelocidad medida: ${(latencyMs / 1000).toFixed(1)}s · ${speedLabel === 'rapido' ? 'Rápido' : speedLabel === 'regular' ? 'Regular' : 'Lento'} (1-4s rápido, >4-8s regular, >8s lento).`,
       });
     } catch (err: unknown) {
       res.status(400).json({

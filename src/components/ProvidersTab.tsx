@@ -490,7 +490,19 @@ export function ProvidersTab({
       const data = await readJsonResponse<{
         message?: string;
         resolvedModel?: string;
+        latencyMs?: number;
+        speedLabel?: string;
       }>(res, 'Error de conexión.');
+      if (data.latencyMs) {
+        const measuredModel = data.resolvedModel || model.trim();
+        setModelLatency((prev) => {
+          const key = `${name.trim() || 'custom'}::${measuredModel}`;
+          const old = prev[key];
+          const samples = (old?.samples || 0) + 1;
+          const avgLatencyMs = Math.round(((old?.avgLatencyMs || data.latencyMs!) * (samples - 1) + data.latencyMs!) / samples);
+          return { ...prev, [key]: { avgLatencyMs, samples } };
+        });
+      }
       let nextModel =
         data.resolvedModel && data.resolvedModel !== model.trim()
           ? data.resolvedModel
@@ -1680,7 +1692,21 @@ export function ProvidersTab({
                             </div>
                           ))}
                         </div>
-                        {model && <div className="flex flex-wrap items-center gap-2 text-[11px]"><span>Reclasificar «{model}»:</span>{(['gratis', 'paga', 'invalido'] as const).map((g) => <button key={g} type="button" className={`rounded border px-2 py-0.5 font-semibold ${PRICING_META[g].badge}`} onClick={() => { writeOverride(PRICING_OVERRIDES_KEY, name, model, g); apiFetch('/api/studio/invalid-models', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ providerName: name, modelId: model, invalid: g === 'invalido' }) }).catch(() => {}); setModelSearch((v) => v); }}>{g === 'invalido' ? 'Inválido' : g}</button>)}{(['rapido', 'regular', 'lento'] as const).map((g) => <button key={g} type="button" className={`rounded border px-2 py-0.5 font-semibold ${SPEED_META[g].badge}`} onClick={() => { writeOverride(SPEED_OVERRIDES_KEY, name, model, g); setModelSearch((v) => v); }}>{SPEED_META[g].label}</button>)}</div>}
+                        {model && (
+                          <div className="space-y-2 rounded-lg border border-slate-700/70 bg-slate-950/60 p-2.5 text-[11px]" aria-label="Clasificación y velocidad del modelo">
+                            <div className="flex flex-wrap items-center gap-2">
+                              <span className="font-semibold text-slate-300">Clasificación manual «{model}»:</span>
+                              {(['gratis', 'paga', 'invalido'] as const).map((g) => <button key={g} type="button" className={`rounded border px-2 py-0.5 font-semibold ${PRICING_META[g].badge}`} onClick={() => { writeOverride(PRICING_OVERRIDES_KEY, name, model, g); apiFetch('/api/studio/invalid-models', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ providerName: name, modelId: model, invalid: g === 'invalido' }) }).catch(() => {}); setModelSearch((v) => v); }}>{g === 'invalido' ? 'Inválido' : g === 'gratis' ? 'Gratis' : 'Paga'}</button>)}
+                            </div>
+                            <hr className="border-slate-700/80" />
+                            <div className="flex flex-wrap items-center gap-2">
+                              <span className="font-semibold text-slate-300">Velocidad automática (1-4s rápido · &gt;4-8s regular · &gt;8s lento):</span>
+                              <span className={`rounded border px-2 py-0.5 font-semibold ${SPEED_META[spd(model)].badge}`}>{SPEED_META[spd(model)].label}{latency(model) ? ` · ${(latency(model)!.avgLatencyMs / 1000).toFixed(1)}s` : ''}</span>
+                              <span className="text-slate-400">se mide sola al probar conexión y con el uso real; o fíjala:</span>
+                              {(['rapido', 'regular', 'lento'] as const).map((g) => <button key={g} type="button" className={`rounded border px-2 py-0.5 font-semibold ${SPEED_META[g].badge}`} onClick={() => { writeOverride(SPEED_OVERRIDES_KEY, name, model, g); setModelSearch((v) => v); }}>{SPEED_META[g].label}</button>)}
+                            </div>
+                          </div>
+                        )}
                       </div>
                     );
                   })()}
