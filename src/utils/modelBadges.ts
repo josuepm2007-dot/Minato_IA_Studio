@@ -30,12 +30,16 @@ export const SPEED_FAST_MAX_MS = 4_000;
 export const SPEED_REGULAR_MAX_MS = 8_000;
 export function classifySpeed(input: {
   avgLatencyMs?: number;
+  /** Fase 19.4: última medición buena; manda sobre el promedio. */
+  lastLatencyMs?: number;
   samples?: number;
   manualOverride?: ModelSpeedLabel | null;
 }): ModelSpeedLabel {
-  // Fase 19.3: la medición real manda; el manual solo aplica sin medición.
-  const avg = Number(input.avgLatencyMs || 0);
-  const samples = Number(input.samples || 0);
+  // Fase 19.3/19.4: la medición real manda (la última, no el promedio);
+  // el manual solo aplica sin medición.
+  const last = Number(input.lastLatencyMs || 0);
+  const avg = last > 0 ? last : Number(input.avgLatencyMs || 0);
+  const samples = last > 0 ? Math.max(1, Number(input.samples || 0)) : Number(input.samples || 0);
   if (!avg || samples <= 0) {
     return input.manualOverride && input.manualOverride !== 'sin_medir' ? input.manualOverride : 'sin_medir';
   }
@@ -105,12 +109,14 @@ export function writeOverride(key: string, provider: string, model: string, valu
  * último intento «Falló · X.Xs»; sin nada «Sin medir». */
 export function speedBadge(input: {
   avgLatencyMs?: number;
+  lastLatencyMs?: number;
   samples?: number;
   manualOverride?: ModelSpeedLabel | null;
   lastTestFailedMs?: number | null;
 }): { label: string; badge: string } {
-  const avg = Number(input.avgLatencyMs || 0);
-  const samples = Number(input.samples || 0);
+  const last = Number(input.lastLatencyMs || 0);
+  const avg = last > 0 ? last : Number(input.avgLatencyMs || 0);
+  const samples = last > 0 ? Math.max(1, Number(input.samples || 0)) : Number(input.samples || 0);
   const measured = avg > 0 && samples > 0;
   if (input.lastTestFailedMs != null && input.lastTestFailedMs >= 0) {
     return {
@@ -124,6 +130,6 @@ export function speedBadge(input: {
     if (manual) return { label: `${SPEED_META[manual].label} (manual)`, badge: SPEED_META[manual].badge };
     return { label: 'Sin medir', badge: SPEED_META.sin_medir.badge };
   }
-  const label = classifySpeed({ avgLatencyMs: avg, samples });
+  const label = classifySpeed({ avgLatencyMs: input.avgLatencyMs, lastLatencyMs: input.lastLatencyMs, samples });
   return { label: `${SPEED_META[label].label} · ${(avg / 1000).toFixed(1)}s`, badge: SPEED_META[label].badge };
 }

@@ -97,12 +97,15 @@ export const SPEED_LABEL_FAST_MAX_MS = 4_000;
 export const SPEED_LABEL_REGULAR_MAX_MS = 8_000;
 export function classifyModelSpeedLabel(input: {
   avgLatencyMs?: number;
+  /** Fase 19.4: última medición buena; manda sobre el promedio. */
+  lastLatencyMs?: number;
   samples?: number;
   manualOverride?: ModelSpeedLabel | null;
 }): ModelSpeedLabel {
-  // Fase 19.3: la medición real manda; el manual solo sin medición.
-  const avg = Number(input.avgLatencyMs || 0);
-  const samples = Number(input.samples || 0);
+  // Fase 19.3/19.4: la medición real manda (la última); manual solo sin medición.
+  const last = Number(input.lastLatencyMs || 0);
+  const avg = last > 0 ? last : Number(input.avgLatencyMs || 0);
+  const samples = last > 0 ? Math.max(1, Number(input.samples || 0)) : Number(input.samples || 0);
   if (!avg || samples <= 0) {
     return input.manualOverride && input.manualOverride !== 'sin_medir' ? input.manualOverride : 'sin_medir';
   }

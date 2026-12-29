@@ -75,10 +75,10 @@ export function ModelsTab({
   const [discovering, setDiscovering] = useState(false);
   const [pricingFilter, setPricingFilter] = useState<ModelPricingClass | 'all'>('all');
   const [speedFilter, setSpeedFilter] = useState<ModelSpeedLabel | 'all'>('all');
-  const [modelLatency, setModelLatency] = useState<Record<string, { avgLatencyMs: number; samples: number }>>({});
-  useEffect(() => { apiFetch('/api/studio/usage').then((r) => r.json()).then((d) => { const map: Record<string, { avgLatencyMs: number; samples: number }> = {}; for (const m of d?.byModel || []) map[`${m.providerName}::${m.modelId}`] = { avgLatencyMs: m.avgLatencyMs || 0, samples: m.requests || 0 }; setModelLatency(map); }).catch(() => {}); }, []);
+  const [modelLatency, setModelLatency] = useState<Record<string, { avgLatencyMs: number; lastLatencyMs?: number; samples: number }>>({});
+  useEffect(() => { apiFetch('/api/studio/usage').then((r) => r.json()).then((d) => { const map: Record<string, { avgLatencyMs: number; lastLatencyMs?: number; samples: number }> = {}; for (const m of d?.byModel || []) map[modelKey(m.providerName, m.modelId)] = { avgLatencyMs: m.avgLatencyMs || 0, lastLatencyMs: m.lastLatencyMs || 0, samples: m.requests || 0 }; setModelLatency(map); }).catch(() => {}); }, []);
   const pricingOf = useCallback((e: ModelCatalogEntry) => classifyPricing({ modelId: e.id, tier: e.tier, freeModeAllowed: e.freeModeAllowed, manualOverride: readOverrides<'gratis' | 'paga' | 'invalido'>(PRICING_OVERRIDES_KEY)[`${e.providerName}::${e.id}`] || null }), []);
-  const speedOf = useCallback((e: ModelCatalogEntry) => classifySpeed({ avgLatencyMs: modelLatency[modelKey(e.providerName, e.id)]?.avgLatencyMs, samples: modelLatency[modelKey(e.providerName, e.id)]?.samples, manualOverride: readOverrides<ModelSpeedLabel>(SPEED_OVERRIDES_KEY)[modelKey(e.providerName, e.id)] || null }), [modelLatency]);
+  const speedOf = useCallback((e: ModelCatalogEntry) => classifySpeed({ avgLatencyMs: modelLatency[modelKey(e.providerName, e.id)]?.avgLatencyMs, lastLatencyMs: modelLatency[modelKey(e.providerName, e.id)]?.lastLatencyMs, samples: modelLatency[modelKey(e.providerName, e.id)]?.samples, manualOverride: readOverrides<ModelSpeedLabel>(SPEED_OVERRIDES_KEY)[modelKey(e.providerName, e.id)] || null }), [modelLatency]);
 
   const favoriteSet = useMemo(
     () => new Set(settings.favoriteModels || []),
@@ -397,7 +397,7 @@ export function ModelsTab({
                         </span>
                       ))}
                       <span className={`rounded border px-1.5 py-0.5 text-[10.5px] font-semibold ${PRICING_META[pricingOf(entry)].badge}`}>{pricingOf(entry) === 'gratis' ? 'Gratis' : pricingOf(entry) === 'paga' ? 'De paga' : pricingOf(entry) === 'invalido' ? 'Inválido' : 'Desconocido'}</span>
-                      {(() => { const lat = modelLatency[modelKey(entry.providerName, entry.id)]; const b = speedBadge({ avgLatencyMs: lat?.avgLatencyMs, samples: lat?.samples, manualOverride: readOverrides<ModelSpeedLabel>(SPEED_OVERRIDES_KEY)[modelKey(entry.providerName, entry.id)] || null }); return <span className={`rounded border px-1.5 py-0.5 text-[10.5px] font-semibold ${b.badge}`}>{b.label}</span>; })()}
+                      {(() => { const lat = modelLatency[modelKey(entry.providerName, entry.id)]; const b = speedBadge({ avgLatencyMs: lat?.avgLatencyMs, lastLatencyMs: lat?.lastLatencyMs, samples: lat?.samples, manualOverride: readOverrides<ModelSpeedLabel>(SPEED_OVERRIDES_KEY)[modelKey(entry.providerName, entry.id)] || null }); return <span className={`rounded border px-1.5 py-0.5 text-[10.5px] font-semibold ${b.badge}`}>{b.label}</span>; })()}
                       {configuredProvider?.isolatedKind && <span className="rounded border border-rose-500/70 bg-rose-500/15 px-1.5 py-0.5 text-[10.5px] font-semibold text-rose-300">⛔ Aislado ({configuredProvider.isolatedKind === 'clave_invalida' ? 'clave inválida' : configuredProvider.isolatedKind})</span>}
                       {entry.contextWindow && (
                         <span className="tabular-nums rounded border border-slate-800 bg-[var(--bg-input)] px-1.5 py-0.5 font-mono text-[10.5px] text-slate-400">

@@ -788,6 +788,8 @@ export class UsageTracker {
         requests: 0,
         errors: 0,
         avgLatencyMs: 0,
+        lastLatencyMs: 0,
+        lastLatencyAt: undefined,
         estimatedCostUsd: 0,
         costBasis: costEst.costBasis,
         providerReportedTokens: 0,
@@ -801,6 +803,13 @@ export class UsageTracker {
       if (!r.ok) mEntry.errors += 1;
       mEntry._latencySum += r.latencyMs;
       mEntry.avgLatencyMs = Math.round(mEntry._latencySum / mEntry.requests);
+      // Fase 19.4: última medición buena manda en velocidad visible;
+      // un fallo no pisa la última buena. Records van de nuevo a viejo,
+      // pero se compara timestamp para no depender del orden.
+      if (r.ok && r.latencyMs > 0 && (!mEntry.lastLatencyAt || r.timestamp >= mEntry.lastLatencyAt)) {
+        mEntry.lastLatencyMs = r.latencyMs;
+        mEntry.lastLatencyAt = r.timestamp;
+      }
       mEntry.estimatedCostUsd = Number(((mEntry.estimatedCostUsd || 0) + costEst.usd).toFixed(6));
       if (r.source === 'provider_reported') {
         mEntry.providerReportedTokens += r.totalTokens;

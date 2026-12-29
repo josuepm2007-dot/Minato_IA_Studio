@@ -935,6 +935,9 @@ export interface UsageSummarySnapshot {
     requests: number;
     errors: number;
     avgLatencyMs: number;
+    /** Fase 19.4: última medición buena (no el promedio); manda en velocidad visible. */
+    lastLatencyMs?: number;
+    lastLatencyAt?: string;
     estimatedCostUsd?: number;
     costBasis?: 'free_tier' | 'estimated_usd';
     providerReportedTokens: number;

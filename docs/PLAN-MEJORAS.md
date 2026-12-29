@@ -956,3 +956,7 @@ Fallo de probar conexión con segundos, insignia nunca sin segundos («Sin medir
 ## Fase 19.3 · La medición manda (local, sin publicar, 2026-12-29)
 
 Override manual de velocidad deja de mandar para siempre: con medición real gana la medición con segundos; probar conexión con éxito limpia el override; botón «Automática» lo borra sin probar; contador de segundos en vivo al probar; todo fallo (también validación temprana) lleva segundos; clave proveedor::modelo con trim. Pruebas `tests/fase193Medicion.test.ts` (4). Siguiente módulo: Multimedia (8 de 17).
+
+## Fase 19.4 · Última medición manda (local, sin publicar, 2026-12-29)
+
+Velocidad visible por última medición buena, no promedio acumulado (`lastLatencyMs` en `byModel`); fallo no pisa la última buena; aviso si el backend no trae `latencyMs` (versión anterior sin reiniciar). Pruebas `tests/fase194Ultima.test.ts` (3). Siguiente módulo: Multimedia (8 de 17).

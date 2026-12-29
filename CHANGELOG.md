@@ -5,6 +5,10 @@
 > en el README y en los informes del repositorio; no consta una fecha de
 > publicación verificable para cada una, por lo que no se les asigna fecha.
 
+## Fase 19.4 · Última medición manda (2026-12-29)
+
+- **Fase 19.4 (local, sin publicar; versión 5.2.0)**: la velocidad visible en Proveedores y Modelos manda por la **última medición buena** (prueba de conexión o uso real más reciente), no por el promedio acumulado: un modelo en «Lento · 24.9s» que prueba 0.5s pasa al instante a «Rápido · 0.5s». `byModel` expone `lastLatencyMs`/`lastLatencyAt` junto al promedio (que sigue disponible donde ya se mostraba); un fallo no pisa la última buena. Umbrales 1-4/4-8/>8 intactos; manual solo sin medición. Defensa: si la respuesta de probar conexión no trae `latencyMs` (backend de versión anterior sin reiniciar), la UI avisa «el servidor parece de una versión anterior; reinicia MINATO». Pruebas `tests/fase194Ultima.test.ts` (3).
+
 ## Fase 19.3 · La medición manda (2026-12-29)
 
 - **Fase 19.3 (local, sin publicar; versión 5.2.0)**: el override manual de velocidad ya no manda para siempre. Con medición real, la insignia muestra la medición con segundos y sin «(manual)» (`classifySpeed`/`speedBadge`); el manual solo aplica sin medición. Al probar conexión con éxito se limpia el override de ese modelo. Botón **«Automática»** junto a Rápido/Regular/Lento para borrar el manual sin probar. Contador de segundos en vivo en el botón mientras prueba. El reloj de `testConnection` arranca al inicio: todo fallo lleva segundos, también los de validación temprana. Clave `proveedor::modelo` unificada con trim (`modelKey`) en lista, override y latencia. Pruebas `tests/fase193Medicion.test.ts` (4); tests de 19.1/19.2 actualizados a la regla nueva.
