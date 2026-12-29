@@ -809,7 +809,11 @@ export class UsageTracker {
       // Fase 19.4: última medición buena manda en velocidad visible;
       // un fallo no pisa la última buena. Records van de nuevo a viejo,
       // pero se compara timestamp para no depender del orden.
-      if (r.ok && r.latencyMs > 0 && (!mEntry.lastLatencyAt || r.timestamp >= mEntry.lastLatencyAt)) {
+      // Fase 19.6: desempate estricto (>) — con >=, dos mediciones en el
+      // mismo milisegundo dejaban que la vieja pisara a la nueva al
+      // recorrer de nuevo a viejo (CI 52573754300). Con >, en empate
+      // gana la primera encontrada, que es la última registrada.
+      if (r.ok && r.latencyMs > 0 && (!mEntry.lastLatencyAt || r.timestamp > mEntry.lastLatencyAt)) {
         mEntry.lastLatencyMs = r.latencyMs;
         mEntry.lastLatencyAt = r.timestamp;
       }

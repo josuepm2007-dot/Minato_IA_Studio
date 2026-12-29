@@ -5,6 +5,10 @@
 > en el README y en los informes del repositorio; no consta una fecha de
 > publicación verificable para cada una, por lo que no se les asigna fecha.
 
+## Fase 19.6 · Desempate de última medición (2026-12-29)
+
+- **Fase 19.6 (local, sin publicar; versión 5.2.0)**: arreglo del CI en rojo de la Fase 19.5 (corrida 52573754300). Cuando dos mediciones buenas del mismo modelo caían en el **mismo milisegundo**, el `>=` de `getSummarySnapshot` (`server/usageTracker.ts`) dejaba que la medición vieja (p. ej. 24.9s) pisara a la nueva (0.5s) al recorrer los registros de nuevo a viejo; en local pasaba porque la escritura tardaba un poco más. Desempate estricto (`>`): en empate gana la primera encontrada, que es la última registrada; un fallo sigue sin pisar la última buena. Caso fijado con reloj fijo en `tests/fase196Desempate.test.ts` (3), que falla con el `>=` anterior. Sin otros `>=` análogos de última medición en servidor/cliente.
+
 ## Fase 19.5 · El sustituto dice por qué (2026-12-29)
 
 - **Fase 19.5 (local, sin publicar; versión 5.2.0)**: cuando el modelo pedido falla y un sustituto del mismo proveedor salva «Probar conexión», el aviso ya dice **qué modelo falló y por qué** en simple, para todos los proveedores (Gemini y OpenAI-compatibles): cuota agotada (429, temporal), ya no existe (404), retirado (410), modelo inválido, proveedor saturado (503, temporal) o timeout, con recomendación explícita —marcar **Inválido** solo en 404/410/modelo inválido; cuota/saturación/timeout es temporal, no marcar—. La causa se clasifica en `server/providers/substituteCause.ts` y viaja en la respuesta de la ruta de prueba (`substituteCause`). El fallo del pedido queda registrado en uso e historial (`ok:false` con causa) aunque el sustituto salve la prueba, así el auto-Inválido de la Fase 19 sí se alimenta de estas pruebas; la latencia medida es solo del modelo que respondió, nunca del pedido fallido. Pruebas `tests/fase195Sustituto.test.ts` (4).

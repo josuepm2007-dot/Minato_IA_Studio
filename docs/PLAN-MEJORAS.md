@@ -964,3 +964,7 @@ Velocidad visible por última medición buena, no promedio acumulado (`lastLaten
 ## Fase 19.5 · El sustituto dice por qué (local, sin publicar, 2026-12-29)
 
 Sustituto en probar conexión con nombre del pedido, causa clasificada en simple (cuota 429 / no existe 404 / retirado 410 / modelo inválido / saturación 503 / timeout) y recomendación de marcar Inválido solo en 404/410/inválido, en todos los proveedores. Fallo del pedido registrado en uso/historial (`ok:false`) alimentando el auto-Inválido; latencia solo del que respondió. Pruebas `tests/fase195Sustituto.test.ts` (4). Siguiente módulo: Multimedia (8 de 17).
+
+## Fase 19.6 · Desempate de última medición (local, sin publicar, 2026-12-29)
+
+Arreglo del CI en rojo (corrida 52573754300): dos mediciones en el mismo milisegundo dejaban que la vieja pisara a la nueva por el `>=` en `server/usageTracker.ts` al recorrer de nuevo a viejo. Desempate estricto (`>`): en empate gana la última registrada; fallo no pisa la última buena. Caso fijado con reloj fijo. Pruebas `tests/fase196Desempate.test.ts` (3). Siguiente módulo: Multimedia (8 de 17).
