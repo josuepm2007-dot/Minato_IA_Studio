@@ -804,7 +804,7 @@ export function createProvidersRouter(
     try {
       const ownerUid = resolveOwnerUid(req);
       const parsed = parseWithSchema(providerTestSchema, req.body || {});
-      const { response, resolvedModel, latencyMs } = await providers.testConnection(
+      const { response, resolvedModel, latencyMs, requestedModel, substituteCause } = await providers.testConnection(
         parsed.name || 'custom',
         {
           type: parsed.type,
@@ -815,14 +815,19 @@ export function createProvidersRouter(
           ownerUid,
         }
       );
+      // Fase 19.5: el sustituto dice por qué, en simple.
       const fallbackNote =
         resolvedModel && resolvedModel !== parsed.model
-          ? ` (respaldo automático: "${parsed.model}" no estaba disponible y se usó "${resolvedModel}")`
+          ? substituteCause
+            ? ` (respaldo automático: "${substituteCause.requestedModel}" falló por ${substituteCause.labelEs} y se usó "${resolvedModel}". ${substituteCause.recommendationEs})`
+            : ` (respaldo automático: "${parsed.model}" no estaba disponible y se usó "${resolvedModel}")`
           : '';
       const speedLabel = classifyModelSpeedLabel({ avgLatencyMs: latencyMs, samples: 1 });
       res.json({
         ok: true,
         resolvedModel,
+        requestedModel: requestedModel || parsed.model,
+        ...(substituteCause ? { substituteCause } : {}),
         latencyMs,
         speedLabel,
         message: `Conexión correcta${fallbackNote}.\nRespuesta: ${response}\nVelocidad medida: ${(latencyMs / 1000).toFixed(1)}s · ${speedLabel === 'rapido' ? 'Rápido' : speedLabel === 'regular' ? 'Regular' : 'Lento'} (1-4s rápido, >4-8s regular, >8s lento).`,

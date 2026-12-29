@@ -17,6 +17,7 @@ import { detectProviderConfigIssue, isRetiredGitHubModelsUrl, migrateDeprecatedP
 import { RecoveryAttemptTrace, maskApiKey } from './errors.ts';
 import { CURATED_CATALOG_MODELS, inferModelMetadata, isModelFreeModeAllowed } from './catalog.ts';
 import type { GeminiInteractionsOptions } from './gemini.ts';
+import type { SubstituteCause } from './substituteCause.ts';
 
 export abstract class ProviderRegistryCoreLayer {
   protected providers = new Map<string, ProviderConfig>();
@@ -1043,7 +1044,7 @@ export abstract class ProviderRegistryCoreLayer {
       key?: string;
       useStoredKey?: boolean;
       ownerUid?: string;
-    }): Promise<{ response: string; resolvedModel: string; latencyMs: number }>;
+    }): Promise<{ response: string; resolvedModel: string; latencyMs: number; requestedModel?: string; substituteCause?: SubstituteCause }>;
   protected abstract getKeyCandidates(name: string, cfg: ProviderConfig): Array<{ key: string; backupIndex: number }>;
   protected abstract resolveTargetProviders(preferred?: string, allowProviderFallback?: boolean, ownerUid?: string): string[];
   protected abstract pickBestFallbackModel(providerName: string, freeModeOnly: boolean, allowPaid: boolean, ownerUid?: string): string | undefined;

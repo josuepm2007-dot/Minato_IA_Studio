@@ -552,8 +552,11 @@ export class UsageTracker {
     // Fase 19: modelo que el proveedor lista pero no funciona — tras 2
     // fallos de modelo inexistente/inválido queda INVÁLIDO automático
     // (fuera del automático) hasta que Josué lo reclasifique.
-    if (!entry.ok && /model_not_found|model not found|does not exist|invalid_model|invalid model|no existe|no está disponible para chat/i.test(entry.errorMessage || '')) {
-      const prior = this.records.filter((r) => !r.ok && r.providerName === entry.providerName && r.modelId === entry.modelId && /model_not_found|model not found|does not exist|invalid_model|invalid model|no existe/i.test(r.errorMessage || '')).length;
+    // Fase 19.5: también cuentan los fallos registrados cuando un
+    // sustituto salvó la prueba (404/410/inválido con su detalle real).
+    const invalidModelRe = /model_not_found|model not found|does not exist|is not found|invalid_model|invalid model|no existe|no está disponible para chat|is not compatible with this api|decommissioned|modelo retirado|model retired|no longer available|\b410\b/i;
+    if (!entry.ok && invalidModelRe.test(entry.errorMessage || '')) {
+      const prior = this.records.filter((r) => !r.ok && r.providerName === entry.providerName && r.modelId === entry.modelId && invalidModelRe.test(r.errorMessage || '')).length;
       if (prior >= 1) this.markPermanentGone(entry.providerName, entry.modelId, `INVÁLIDO automático: ${entry.providerName}/${entry.modelId} falló repetidamente como modelo inexistente/no válido.`, 404, owner);
     }
     this.records.unshift(record);

@@ -10,6 +10,7 @@ import { assertSafeOutboundUrl, isLocalLoopbackUrl } from '../netGuard.ts';
 import { HttpProviderError, createLinkedController, fetchWithTimeout, formatAuthError, formatGenericProviderHttpError, formatOpenAICompatibleHttpError, isBillingOrBalanceDetail, isSharedUpstreamFreePoolError, isTransientHighDemandError, isUpstreamServiceOverloadedError, resolveOpenAICompatibleChatUrl, sleep, throwIfAborted } from './errors.ts';
 import { CallTelemetryCapture, GeminiInteractionsOptions, buildGeminiFallbackModels, callGeminiInteractionsChat, formatGeminiError, isGeminiModelUnavailableError, isInteractionsModelName, isInteractionsOnlyError, isZeroLimitFreeTierMessage, shouldUseGeminiInteractions, streamGeminiInteractions, toAnthropicMessages, toOllamaMessages, toOpenAIMessages } from './gemini.ts';
 import { isKeyOptionalRemoteUrl, resolveProviderType, sanitizeApiKey } from './presets.ts';
+import { noteSubstitute, type ResolvedModelRef } from './substituteCause.ts';
 import { assertProviderEndpointActive, assertUsableApiKey, buildGeminiSdkArgs, createGeminiClient, detectPollinationsBalanceError, iterateLines, migrateDeprecatedProviderUrl, readUpstreamJson, readWithIdleTimeout } from './transport.ts';
 
 export function getSameProviderFallbackModel(
@@ -140,7 +141,7 @@ export async function callProviderChat(
   config: ProviderConfig,
   messages: ChatMessageInput[],
   externalSignal?: AbortSignal,
-  resolvedModelRef?: { model: string },
+  resolvedModelRef?: ResolvedModelRef,
   freeModeOnly = false,
   telemetryRef?: CallTelemetryCapture,
   geminiOptions?: GeminiInteractionsOptions,
@@ -153,7 +154,11 @@ export async function callProviderChat(
     disableInternalRetry?: boolean;
   }
 ): Promise<string> {
-  if (resolvedModelRef) resolvedModelRef.model = config.model;
+  if (resolvedModelRef) {
+    resolvedModelRef.model = config.model;
+    resolvedModelRef.requestedModel = config.model;
+    resolvedModelRef.substituteCause = undefined;
+  }
   throwIfAborted(externalSignal);
   const ptype = resolveProviderType(name, config);
   const effectiveConfigUrl = migrateDeprecatedProviderUrl(config.url);
@@ -302,6 +307,8 @@ export async function callProviderChat(
             );
             const fallbackText = fallbackRes.text || '';
             if (fallbackText.trim()) {
+              // Fase 19.5: la causa del pedido no se pierde.
+              noteSubstitute(resolvedModelRef, config.model, errMsg);
               if (resolvedModelRef) resolvedModelRef.model = fbModel;
               if (telemetryRef && fallbackRes.usageMetadata) {
                 telemetryRef.usage = {
@@ -597,6 +604,7 @@ export async function callProviderChat(
           false
         );
         if (activeModel !== 'openai' && activeModel !== 'openai-fast') {
+          noteSubstitute(resolvedModelRef, activeModel, detail, res.status);
           activeModel = 'openai';
           triedModels.add(activeModel);
         }
@@ -615,6 +623,7 @@ export async function callProviderChat(
             false
           );
           if (activeModel !== 'openai-fast' && activeModel !== 'openai') {
+            noteSubstitute(resolvedModelRef, activeModel, detail, res.status);
             activeModel = 'openai-fast';
           }
           if (resolvedModelRef) resolvedModelRef.model = activeModel;
@@ -656,6 +665,7 @@ export async function callProviderChat(
           lowerDetail.includes('invalid model'));
 
       if (isMistralInvalidModel && attempt + 1 < maxAttempts) {
+        noteSubstitute(resolvedModelRef, activeModel, detail, res.status);
         activeModel = 'mistral-small-latest';
         triedModels.add(activeModel);
         continue;
@@ -670,6 +680,7 @@ export async function callProviderChat(
           lowerDetail.includes('model_not_found'));
 
       if (isCohereInvalidModel && attempt + 1 < maxAttempts) {
+        noteSubstitute(resolvedModelRef, activeModel, detail, res.status);
         activeModel = 'command-a-03-2025';
         triedModels.add(activeModel);
         continue;
@@ -687,6 +698,7 @@ export async function callProviderChat(
         !triedModels.has('openai') &&
         attempt + 1 < maxAttempts
       ) {
+        noteSubstitute(resolvedModelRef, activeModel, detail, res.status);
         activeModel = 'openai';
         triedModels.add(activeModel);
         if (resolvedModelRef) resolvedModelRef.model = activeModel;
@@ -710,6 +722,7 @@ export async function callProviderChat(
           freeModeOnly
         );
         if (nextGroqModel) {
+          noteSubstitute(resolvedModelRef, activeModel, detail, res.status);
           activeModel = nextGroqModel;
           triedModels.add(activeModel);
           if (resolvedModelRef) resolvedModelRef.model = activeModel;
@@ -738,6 +751,7 @@ export async function callProviderChat(
           freeModeOnly
         );
         if (nextActiveModel) {
+          noteSubstitute(resolvedModelRef, activeModel, detail, res.status);
           activeModel = nextActiveModel;
           triedModels.add(activeModel);
           if (resolvedModelRef) resolvedModelRef.model = activeModel;
@@ -758,9 +772,11 @@ export async function callProviderChat(
           freeModeOnly
         );
         if (isSharedFree429 && activeModel !== 'openrouter/free') {
+          noteSubstitute(resolvedModelRef, activeModel, detail, res.status);
           activeModel = 'openrouter/free';
           triedModels.add(activeModel);
         } else if (nextModel) {
+          noteSubstitute(resolvedModelRef, activeModel, detail, res.status);
           activeModel = nextModel;
           triedModels.add(activeModel);
         } else if (!isTransientStatus && !isSharedFree429) {
@@ -806,6 +822,7 @@ export async function callProviderChat(
         isOpenRouter && isSharedUpstreamFreePoolError(errDetail);
       if (attempt + 1 < maxAttempts && (errStatus >= 500 || isSharedFree429)) {
         if (isSharedFree429 && activeModel !== 'openrouter/free') {
+          noteSubstitute(resolvedModelRef, activeModel, errDetail, errStatus);
           activeModel = 'openrouter/free';
         }
         await sleep(attempt === 0 ? 750 : 1300, externalSignal);

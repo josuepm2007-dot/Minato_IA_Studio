@@ -960,3 +960,7 @@ Override manual de velocidad deja de mandar para siempre: con medición real gan
 ## Fase 19.4 · Última medición manda (local, sin publicar, 2026-12-29)
 
 Velocidad visible por última medición buena, no promedio acumulado (`lastLatencyMs` en `byModel`); fallo no pisa la última buena; aviso si el backend no trae `latencyMs` (versión anterior sin reiniciar). Pruebas `tests/fase194Ultima.test.ts` (3). Siguiente módulo: Multimedia (8 de 17).
+
+## Fase 19.5 · El sustituto dice por qué (local, sin publicar, 2026-12-29)
+
+Sustituto en probar conexión con nombre del pedido, causa clasificada en simple (cuota 429 / no existe 404 / retirado 410 / modelo inválido / saturación 503 / timeout) y recomendación de marcar Inválido solo en 404/410/inválido, en todos los proveedores. Fallo del pedido registrado en uso/historial (`ok:false`) alimentando el auto-Inválido; latencia solo del que respondió. Pruebas `tests/fase195Sustituto.test.ts` (4). Siguiente módulo: Multimedia (8 de 17).

@@ -499,13 +499,16 @@ export function ProvidersTab({
       const data = await readJsonResponse<{
         message?: string;
         resolvedModel?: string;
+        requestedModel?: string;
+        substituteCause?: { requestedModel: string; kind: string; labelEs: string; recommendationEs: string; markInvalid: boolean };
         latencyMs?: number;
         speedLabel?: string;
       }>(res, 'Error de conexión.');
       if (data.latencyMs) {
-        // Fase 19.2: segundos en modelo elegido y en el resuelto.
+        // Fase 19.5: la latencia es solo del modelo que respondió;
+        // nunca del pedido que falló y cayó a sustituto.
         const providerKey = name.trim() || 'custom';
-        const measured = [model.trim(), data.resolvedModel].filter(Boolean) as string[];
+        const measured = [data.resolvedModel || model.trim()].filter(Boolean) as string[];
         setModelLatency((prev) => {
           const next = { ...prev };
           for (const measuredModel of new Set(measured)) {
@@ -527,7 +530,11 @@ export function ProvidersTab({
           : undefined;
       if (nextModel) {
         // Fase 18: modelo sustituto nunca se guarda en silencio.
-        const ok = await onConfirm('MINATO Beta', `El modelo pedido no respondió y se usó el sustituto "${nextModel}". ¿Guardarlo como modelo del proveedor?`);
+        // Fase 19.5: con nombre, causa en simple y recomendación.
+        const cause = data.substituteCause;
+        const ok = await onConfirm('MINATO Beta', cause
+          ? `"${cause.requestedModel}" falló por ${cause.labelEs} y se usó el sustituto "${nextModel}". ${cause.recommendationEs} ¿Guardarlo como modelo del proveedor?`
+          : `El modelo pedido no respondió y se usó el sustituto "${nextModel}". ¿Guardarlo como modelo del proveedor?`);
         if (ok) setModel(nextModel); else nextModel = undefined;
       }
       let extraMsg = '';

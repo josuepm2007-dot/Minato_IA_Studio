@@ -14,6 +14,7 @@ import { assertProviderEndpointActive, createGeminiClient, isRetiredGitHubModels
 import { PROVIDER_PRESETS, isKeyOptionalRemoteUrl, resolveProviderType, sanitizeApiKey } from './presets.ts';
 import { HttpProviderError, RecoveryAttemptTrace, computeRateLimitWaitMs, fetchWithTimeout, formatAuthError, formatGenericProviderHttpError, maskApiKey, probeLocalProviderReachable, resolveOpenAICompatibleModelsUrl, sleep, sortFallbackTargetsForOverflow, throwIfAborted } from './errors.ts';
 import { callProviderChat, callProviderStream } from './providerChat.ts';
+import type { ResolvedModelRef, SubstituteCause } from './substituteCause.ts';
 import { CURATED_CATALOG_MODELS } from './catalog.ts';
 import type { CallTelemetryCapture, GeminiInteractionsOptions } from './gemini.ts';
 
@@ -467,7 +468,7 @@ export class ProviderRegistry extends ProviderRegistryKeysLayer {
       useStoredKey?: boolean;
       ownerUid?: string;
     }
-  ): Promise<{ response: string; resolvedModel: string; latencyMs: number }> {
+  ): Promise<{ response: string; resolvedModel: string; latencyMs: number; requestedModel?: string; substituteCause?: SubstituteCause }> {
     // Fase 19.3: el reloj arranca al inicio; todo fallo lleva segundos,
     // también los de validación temprana.
     const testStartedAt = Date.now();
@@ -523,7 +524,7 @@ export class ProviderRegistry extends ProviderRegistryKeysLayer {
     ) {
       throw new Error('Completa la API Key para proveedores remotos.');
     }
-    const modelRef = { model: config.model.trim() };
+    const modelRef: ResolvedModelRef = { model: config.model.trim(), requestedModel: config.model.trim() };
     const startedAt = Date.now();
     try {
       const response = await callProviderChat(
@@ -566,6 +567,45 @@ export class ProviderRegistry extends ProviderRegistryKeysLayer {
         httpStatus: 200,
         latencyMs: Date.now() - startedAt,
       });
+      // Fase 19.5: si un sustituto salvó la prueba, el fallo del pedido
+      // queda registrado (uso + historial) con su causa; cuenta hacia el
+      // auto-Inválido de la Fase 19 y la latencia no se le atribuye.
+      const substituteCause =
+        modelRef.substituteCause && modelRef.model !== modelRef.requestedModel
+          ? modelRef.substituteCause
+          : undefined;
+      if (substituteCause) {
+        const classified = classifyDetailedAiError(substituteCause.detail, substituteCause.httpStatus);
+        this.recordCredentialTelemetry({
+          ownerUid: config.ownerUid,
+          operation: 'test_connection',
+          providerName: name || 'custom',
+          modelId: substituteCause.requestedModel,
+          status: 'failed',
+          authStage: 'test_connection',
+          credentialFormat: resolvedKey ? 'plaintext' : 'empty',
+          decryptOutcome: 'ok',
+          authOutcome: 'failed',
+          httpStatus: substituteCause.httpStatus,
+          rootCause: substituteCause.labelEs,
+          originalError: substituteCause.detail,
+          finalError: substituteCause.detail,
+          category: classified.category,
+          latencyMs: 0,
+        });
+        this.usageTracker?.recordUsage({
+          ownerUid: config.ownerUid,
+          taskType: 'provider_test',
+          providerName: name || 'custom',
+          modelId: substituteCause.requestedModel,
+          estimatedInputTokens: 8,
+          estimatedOutputTokens: 0,
+          latencyMs: 0,
+          ok: false,
+          errorCategory: classified.category,
+          errorMessage: substituteCause.detail,
+        });
+      }
       // Fase 19.1: probar conexión mide y clasifica velocidad solo.
       const latencyMs = Date.now() - startedAt;
       this.usageTracker?.recordUsage({
@@ -578,7 +618,7 @@ export class ProviderRegistry extends ProviderRegistryKeysLayer {
         latencyMs,
         ok: true,
       });
-      return { response, resolvedModel: modelRef.model, latencyMs };
+      return { response, resolvedModel: modelRef.model, latencyMs, requestedModel: modelRef.requestedModel, substituteCause };
     } catch (err: unknown) {
       const httpErr = err instanceof HttpProviderError ? err : null;
       const errMsg = err instanceof Error ? err.message : String(err);
