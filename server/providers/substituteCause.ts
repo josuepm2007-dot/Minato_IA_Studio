@@ -11,6 +11,7 @@ export type SubstituteCauseKind =
   | 'modelo_invalido'
   | 'saturacion'
   | 'timeout'
+  | 'pago'
   | 'otro';
 
 export interface SubstituteCause {
@@ -61,6 +62,16 @@ export function classifySubstituteCause(
 
   let kind: SubstituteCauseKind = 'otro';
   if (
+    httpStatus === 402 ||
+    lower.includes('more credits') ||
+    lower.includes('payment required') ||
+    lower.includes('insufficient balance') ||
+    lower.includes('insufficient credits') ||
+    lower.includes('sin créditos') ||
+    lower.includes('sin creditos')
+  ) {
+    kind = 'pago';
+  } else if (
     httpStatus === 410 ||
     lower.includes('decommissioned') ||
     lower.includes('model retired') ||
@@ -122,7 +133,9 @@ export function classifySubstituteCause(
   const statusTxt = httpStatus ? ` (${httpStatus})` : '';
   const markInvalid = kind === 'no_existe' || kind === 'retirado' || kind === 'modelo_invalido';
   const labelEs =
-    kind === 'cuota'
+    kind === 'pago'
+      ? `de paga, sin saldo${statusTxt}`
+      : kind === 'cuota'
       ? `cuota agotada${statusTxt}, temporal`
       : kind === 'no_existe'
         ? `ya no existe${statusTxt}`
@@ -137,7 +150,9 @@ export function classifySubstituteCause(
                 : `error${statusTxt}`;
   const recommendationEs = markInvalid
     ? 'Márcalo Inválido: ya no vale.'
-    : kind === 'otro'
+    : kind === 'pago'
+      ? 'Es de paga: márcalo De paga, no Inválido.'
+      : kind === 'otro'
       ? 'No lo marques Inválido todavía; prueba otra vez.'
       : 'Es temporal: no lo marques Inválido.';
 

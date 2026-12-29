@@ -5,6 +5,10 @@
 > en el README y en los informes del repositorio; no consta una fecha de
 > publicación verificable para cada una, por lo que no se les asigna fecha.
 
+## Fase 19.7 · Clasificar todos solo (2026-12-29)
+
+- **Fase 19.7 (local, sin publicar; versión 5.2.0)**: botón **«Clasificar todos»** en el selector de modelos de Proveedores, para proveedores con cientos de modelos (442). Prueba uno por uno los **Desconocido** con pausa de 1.5s entre pruebas (los ya clasificados se saltan) y clasifica solo según el resultado real, guardando al instante igual que la clasificación manual: responde él mismo = **Gratis** + velocidad/segundos; saldo/pago (402) = **De paga**; ya no existe/retirado/modelo inválido (404/410) = **Inválido** aislado; cuota (429), saturado (503), timeout o clave = **sin tocar**, queda pendiente para otra corrida. Si cae a sustituto manda la causa del pedido (Fase 19.5, que ahora también clasifica 402 como «de paga»), nunca Gratis por el sustituto. Confirmación previa avisando que cada prueba consume cuota, progreso en vivo «N/total · X gratis · Y paga · Z inválido · W pendientes» con el modelo actual, botón **Detener** y resumen al terminar. Reanudable: lo clasificado queda guardado aunque se detenga o se recargue; volver a pulsar sigue con los que faltan. Lógica en `src/utils/classifyAll.ts`; pruebas `tests/fase197Clasificar.test.ts` (5).
+
 ## Fase 19.6 · Desempate de última medición (2026-12-29)
 
 - **Fase 19.6 (local, sin publicar; versión 5.2.0)**: arreglo del CI en rojo de la Fase 19.5 (corrida 52573754300). Cuando dos mediciones buenas del mismo modelo caían en el **mismo milisegundo**, el `>=` de `getSummarySnapshot` (`server/usageTracker.ts`) dejaba que la medición vieja (p. ej. 24.9s) pisara a la nueva (0.5s) al recorrer los registros de nuevo a viejo; en local pasaba porque la escritura tardaba un poco más. Desempate estricto (`>`): en empate gana la primera encontrada, que es la última registrada; un fallo sigue sin pisar la última buena. Caso fijado con reloj fijo en `tests/fase196Desempate.test.ts` (3), que falla con el `>=` anterior. Sin otros `>=` análogos de última medición en servidor/cliente.

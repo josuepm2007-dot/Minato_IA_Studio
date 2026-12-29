@@ -33,6 +33,7 @@ import type {
   ResilienceOverviewSnapshot,
 } from '../types';
 import { apiFetch, readJsonResponse } from '../utils/http';
+import { runClassifyAll, classifyProgressLabel, type ClassifyProgress } from '../utils/classifyAll';
 import { PRICING_META, PRICING_OVERRIDES_KEY, SPEED_META, SPEED_OVERRIDES_KEY, classifyPricing, speedBadge, readOverrides, writeOverride, modelKey, type ModelSpeedLabel } from '../utils/modelBadges';
 import {
   detectKeyMismatch,
@@ -215,6 +216,8 @@ export function ProvidersTab({
   const [loadingModels, setLoadingModels] = useState(false);
   const [availableModels, setAvailableModels] = useState<string[]>([]);
   const [modelSearch, setModelSearch] = useState('');
+  const [classifyProgress, setClassifyProgress] = useState<ClassifyProgress | null>(null);
+  const classifyStopRef = useRef(false);
   const [modelLatency, setModelLatency] = useState<Record<string, { avgLatencyMs: number; lastLatencyMs?: number; samples: number }>>({});
   const [lastTestFailed, setLastTestFailed] = useState<Record<string, number>>({});
   const loadModelLatency = useCallback(async () => { try { const r = await apiFetch('/api/studio/usage'); const d = await r.json(); const map: Record<string, { avgLatencyMs: number; lastLatencyMs?: number; samples: number }> = {}; for (const m of d?.byModel || []) map[modelKey(m.providerName, m.modelId)] = { avgLatencyMs: m.avgLatencyMs || 0, lastLatencyMs: m.lastLatencyMs || 0, samples: m.requests || 0 }; setModelLatency((prev) => ({ ...prev, ...map })); } catch { /* sin medición visible */ } }, []);
@@ -573,6 +576,45 @@ export function ProvidersTab({
     } finally {
       setTesting(false);
     }
+  };
+
+  // Fase 19.7: clasificar todos solo. Prueba los Desconocido uno por
+  // uno con pausa; lo clasificado se guarda al instante (reanudable).
+  const handleClassifyAll = async () => {
+    const overrides = readOverrides<'gratis' | 'paga' | 'invalido'>(PRICING_OVERRIDES_KEY);
+    const pending = availableModels.filter((m) => classifyPricing({ modelId: m, manualOverride: overrides[modelKey(name, m)] || null }) === 'desconocido');
+    if (pending.length === 0) { await onAlert('MINATO Beta', 'No quedan modelos sin clasificar en este proveedor.'); return; }
+    const ok = await onConfirm('MINATO Beta', `Se probarán ${pending.length} modelo(s) sin clasificar, uno por uno con pausa. Cada prueba consume cuota del proveedor. OK = Gratis, saldo/pago (402) = De paga, ya no existe = Inválido; cuota/saturado/timeout quedan pendientes sin tocar. Puedes detener cuando quieras y lo hecho queda guardado. ¿Empezar?`);
+    if (!ok) return;
+    classifyStopRef.current = false;
+    const providerKey = name.trim() || 'custom';
+    const cleanKey = sanitizeClientApiKey(keyInput);
+    const result = await runClassifyAll({
+      models: pending,
+      pauseMs: 1500,
+      shouldStop: () => classifyStopRef.current,
+      onProgress: (prog) => { setClassifyProgress(prog); setModelSearch((v) => v); },
+      testOne: async (m) => {
+        try {
+          const res = await apiFetch('/api/providers/test', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: providerKey, type: ptype, url: url.trim(), model: m, key: cleanKey, useStoredKey: effectiveHasStoredKey && !cleanKey }) });
+          const data = await readJsonResponse<{ resolvedModel?: string; substituteCause?: { kind: string }; latencyMs?: number }>(res, 'Error de conexión.');
+          return { ok: true, resolvedModel: data.resolvedModel || m, substituteKind: data.substituteCause?.kind, latencyMs: data.latencyMs };
+        } catch (err) {
+          return { ok: false, errorMessage: err instanceof Error ? err.message : String(err) };
+        }
+      },
+      apply: (m, cls, outcome) => {
+        writeOverride(PRICING_OVERRIDES_KEY, providerKey, m, cls);
+        void apiFetch('/api/studio/invalid-models', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ providerName: providerKey, modelId: m, invalid: cls === 'invalido' }) }).catch(() => {});
+        if (cls === 'gratis' && outcome.latencyMs) {
+          setModelLatency((prev) => ({ ...prev, [modelKey(providerKey, m)]: { avgLatencyMs: outcome.latencyMs!, lastLatencyMs: outcome.latencyMs!, samples: (prev[modelKey(providerKey, m)]?.samples || 0) + 1 } }));
+          writeOverride(SPEED_OVERRIDES_KEY, providerKey, m, null);
+        }
+      },
+    });
+    void loadModelLatency();
+    await onAlert('MINATO Beta', `${result.stopped ? 'Clasificación detenida.' : 'Clasificación terminada.'}\n${classifyProgressLabel(result)}${result.pendientes > 0 ? '\nLos pendientes fueron temporales (cuota/saturado/timeout): pulsa «Clasificar todos» otra vez para reintentarlos.' : ''}`);
+    setClassifyProgress(null);
   };
 
   const handleFetchModels = async () => {
@@ -1708,7 +1750,19 @@ export function ProvidersTab({
                     const counts = groups.map(({ g }) => `${g}: ${availableModels.filter((m) => cls(m) === g).length}`).join(' · ');
                     return (
                       <div className="space-y-1.5">
-                        <input value={modelSearch} onChange={(e) => setModelSearch(e.target.value)} placeholder={`Buscar entre ${availableModels.length} modelos (${counts})`} className="field-input w-full text-[12px]" />
+                        <div className="flex flex-wrap items-center gap-2">
+                          <input value={modelSearch} onChange={(e) => setModelSearch(e.target.value)} placeholder={`Buscar entre ${availableModels.length} modelos (${counts})`} className="field-input min-w-0 flex-1 text-[12px]" />
+                          {!classifyProgress ? (
+                            <button type="button" className="btn-base py-1.5 text-[12px]" onClick={() => void handleClassifyAll()} title="Prueba los modelos sin clasificar uno por uno y los clasifica solo: Gratis, De paga o Inválido">Clasificar todos</button>
+                          ) : (
+                            <button type="button" className="btn-base py-1.5 text-[12px]" onClick={() => { classifyStopRef.current = true; }}>Detener</button>
+                          )}
+                        </div>
+                        {classifyProgress && (
+                          <p className="rounded-md border border-sky-400/40 bg-sky-400/10 px-3 py-1.5 text-[12px] text-sky-100" aria-live="polite">
+                            Clasificando solo: {classifyProgressLabel(classifyProgress)}{classifyProgress.current ? ` · probando «${classifyProgress.current}»` : ''}
+                          </p>
+                        )}
                         <div className="max-h-72 space-y-2 overflow-y-auto rounded-lg border border-slate-700/70 bg-slate-950/60 p-2" role="listbox" aria-label="Seleccionar modelo">
                           {groups.map(({ g, items }) => items.length > 0 && (
                             <div key={g}>

@@ -968,3 +968,7 @@ Sustituto en probar conexión con nombre del pedido, causa clasificada en simple
 ## Fase 19.6 · Desempate de última medición (local, sin publicar, 2026-12-29)
 
 Arreglo del CI en rojo (corrida 52573754300): dos mediciones en el mismo milisegundo dejaban que la vieja pisara a la nueva por el `>=` en `server/usageTracker.ts` al recorrer de nuevo a viejo. Desempate estricto (`>`): en empate gana la última registrada; fallo no pisa la última buena. Caso fijado con reloj fijo. Pruebas `tests/fase196Desempate.test.ts` (3). Siguiente módulo: Multimedia (8 de 17).
+
+## Fase 19.7 · Clasificar todos solo (local, sin publicar, 2026-12-29)
+
+- Botón «Clasificar todos» en Proveedores: prueba los Desconocido uno por uno con pausa 1.5s, salta clasificados, guarda al instante (reanudable). OK=Gratis+velocidad, 402=De paga, 404/410=Inválido, 429/503/timeout/clave=pendiente sin tocar. Sustituto: manda la causa del pedido, nunca Gratis. Confirmación de cuota, progreso en vivo, Detener y resumen. Pruebas `tests/fase197Clasificar.test.ts` (5).
