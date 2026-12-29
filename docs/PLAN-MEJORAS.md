@@ -893,3 +893,21 @@ del router muestra el modo real (`budgetLabel`, «Sin límite ∞» en
 UNLIMITED). Pruebas en `tests/fase14Unlimited.test.ts`. Sin rutas
 nuevas (inventario sigue en 384). Siguiente módulo en orden de menú:
 Agentes IA (5 de 17).
+
+## Fase 16 · Catálogo vivo de proveedores gratuitos (local, sin publicar, 2026-12-28)
+
+Fuentes públicas mnfst/awesome-free-llm-apis (CC0, permanentes) y
+surendranb/free-inference (MIT, solo APIs con clave), snapshot local con
+fecha/atribución y fallback sin red. En Proveedores, «Nuevos en el
+catálogo» propone lo no configurado (permanente primero, trial/promo
+marcados, trampas visibles: tarjeta, identidad, entrena con prompts,
+solo prototipos, facturación automática). Nada se activa solo: aprobar
+crea el proveedor deshabilitado sin clave, la clave entra por la bóveda,
+la prueba mínima es la de Proveedores y el modelo entra a la
+clasificación viva 14.9 como probatorio. Aprobado que desaparece del
+catálogo queda fuera de automático sin borrar clave ni historial.
+Rutas nuevas: `GET /api/providers/live-catalog`,
+`POST /api/providers/live-catalog/approve`,
+`POST /api/providers/live-catalog/dismiss` (inventario 387). Pruebas en
+`tests/fase16CatalogoVivo.test.ts` (7). Siguiente en cola: coordinación
+física; luego Agentes IA (5 de 17).

@@ -40,6 +40,7 @@ import {
   sanitizeClientApiKey,
 } from '../utils/providerStorage';
 import { BackupKeysSection } from './providers/BackupKeysSection';
+import { LiveCatalogSection } from './providers/LiveCatalogSection';
 import { LocalLmBridgePanel } from './providers/LocalLmBridgePanel';
 import { ProviderIntelligenceDashboard } from './providers/ProviderIntelligenceDashboard';
 import { ZkVaultSection } from './ZkVaultSection';
@@ -1064,6 +1065,8 @@ export function ProvidersTab({
         </div>
         );
       })()}
+
+      {viewMode === 'config' ? <LiveCatalogSection /> : null}
 
       {viewMode === 'intelligence' ? (
         <ProviderIntelligenceDashboard

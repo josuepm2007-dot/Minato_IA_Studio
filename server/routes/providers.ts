@@ -11,6 +11,7 @@ import {
 } from '../credentialService.ts';
 import type { ExecutionHistoryStore } from '../executionHistory.ts';
 import { createLocalBridgeUserRouter, type LocalLmBridgeManager } from '../localBridge.ts';
+import { LiveCatalogStore, liveCatalogFilePath } from '../liveCatalog.ts';
 import { detectRuntimeEnvironment } from '../localProviderPolicy.ts';
 import { normalizeProviderOrigin } from '../netGuard.ts';
 import {
@@ -479,6 +480,79 @@ export function createProvidersRouter(
       models: providers.listModelCatalog(freeModeOnly, ownerUid),
       freeModeOnly,
     });
+  });
+
+  // Fase 16 · Catálogo vivo: propone proveedores gratuitos, nunca activa.
+  const liveCatalog = new LiveCatalogStore(liveCatalogFilePath());
+  const configuredNames = (ownerUid: string) => [
+    ...Object.keys(PROVIDER_PRESETS),
+    ...providers.listPublic(ownerUid).map((p) => p.name),
+  ];
+
+  router.get('/live-catalog', async (req, res) => {
+    try {
+      const ownerUid = resolveOwnerUid(req);
+      const view = await liveCatalog.view(
+        configuredNames(ownerUid),
+        req.query.refresh === '1'
+      );
+      res.json(view);
+    } catch (err: unknown) {
+      res.status(400).json({
+        error: redactSecrets(err instanceof Error ? err.message : String(err)),
+      });
+    }
+  });
+
+  router.post('/live-catalog/approve', async (req, res) => {
+    try {
+      const ownerUid = resolveOwnerUid(req);
+      const id = String(req.body?.id || '').trim();
+      const proposal = liveCatalog.approve(id);
+      if (!proposal) {
+        res.status(404).json({ error: 'Propuesta no encontrada en el catálogo vivo.' });
+        return;
+      }
+      // Aprobado ≠ activo: nace deshabilitado y sin clave. La clave entra
+      // por la bóveda existente y la prueba mínima es la de Proveedores;
+      // al responder entra a la clasificación viva como probatorio.
+      if (!providers.get(proposal.name, ownerUid)) {
+        providers.upsert(
+          proposal.name,
+          {
+            type: 'openai_compatible',
+            url: proposal.baseUrl.replace(/\/$/, '') + '/chat/completions',
+            model: proposal.models[0] || '',
+            enabled: false,
+            priority: 100,
+          },
+          ownerUid
+        );
+      }
+      res.json({
+        ok: true,
+        provider: proposal.name,
+        nextStep:
+          'Pega tu clave en la bóveda de este proveedor, actívalo y pulsa Probar conexión.',
+        view: await liveCatalog.view(configuredNames(ownerUid)),
+      });
+    } catch (err: unknown) {
+      res.status(400).json({
+        error: redactSecrets(err instanceof Error ? err.message : String(err)),
+      });
+    }
+  });
+
+  router.post('/live-catalog/dismiss', async (req, res) => {
+    try {
+      const ownerUid = resolveOwnerUid(req);
+      liveCatalog.dismiss(String(req.body?.id || '').trim());
+      res.json({ ok: true, view: await liveCatalog.view(configuredNames(ownerUid)) });
+    } catch (err: unknown) {
+      res.status(400).json({
+        error: redactSecrets(err instanceof Error ? err.message : String(err)),
+      });
+    }
   });
 
   router.post('/discover', async (req, res) => {
