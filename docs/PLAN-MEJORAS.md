@@ -931,3 +931,12 @@ orden de menú: Proveedores (6 de 17).
 ## Fase 18 · Proveedores (6 de 17) (local, sin publicar, 2026-12-29)
 
 Verdad sobre dónde viven las claves + confirmación al borrar respaldo Firestore, clave inválida aislada del automático, rotación de respaldo en NVIDIA NIM, límite diario que se recupera solo tras el reset, probar conexión honesto (cuota + sustituto con confirmación) y ventana de uso explícita. Pruebas: `tests/fase18Proveedores.test.ts` (9).
+
+## Fase 18.1 · Corrección de propiedad (local, sin publicar, 2026-12-29)
+
+Pase al dueño con la propuesta conservada, reemplazo si el dueño cayó,
+ronda final única con un solo dueño de lo pendiente, botón «Terminar lo
+pendiente» en síntesis bloqueada y proxy de preview con CORS por headers
+pedidos + 502 transitorio reintentable / «Backend activo» solo escuchando.
+Pruebas: `tests/fase181Propiedad.test.ts` (7). Siguiente módulo en orden
+de menú: Modelos (7 de 17).

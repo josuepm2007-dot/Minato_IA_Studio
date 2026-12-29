@@ -2301,6 +2301,17 @@ export function GlobalChatTab({
             liveTouchedFiles={liveTouchedFiles}
             displayedHistoryRun={displayedHistoryRun}
             liveRecoveryLog={liveRecoveryLog}
+            onFinishPending={(pendingPaths) => {
+              // Fase 18.1: relanza solo lo pendiente, sin repetir la tarea.
+              void handleRunGlobalChat({
+                instructionOverride: [
+                  'Termina SOLO lo pendiente de la corrida anterior (Fase 18.1). No repitas la tarea entera ni toques archivos ya entregados.',
+                  'Archivos faltantes/bloqueados exactos:',
+                  ...pendingPaths.map((p) => `- ${p}`),
+                  'Eres dueño de todos ellos en esta corrida. Verifica el contrato real en disco (props, tipos, exports, rutas, campos) antes de escribir, aplica el arreglo mínimo en cada archivo y reporta evidencia por archivo.',
+                ].join('\n'),
+              });
+            }}
           />
 
           {/* D. CONSUMO Y RECURSOS DE IA */}

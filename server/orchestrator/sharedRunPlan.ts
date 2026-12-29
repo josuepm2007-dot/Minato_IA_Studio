@@ -176,6 +176,25 @@ export function formatSharedRunPlanForAgent(plan: SharedRunPlan, selfAgentId: st
     lines.push('', 'CONTRATOS ENTRE AGENTES:');
     for (const c of plan.contracts) lines.push(`- ${c.summary}`);
   }
+  // Fase 18.1 · pase al dueño: las propuestas bloqueadas sobre TUS
+  // archivos llegan a ti con su contenido; aplícalas o corrígelas.
+  const proposalsForMe = (plan.ownershipBlocks || []).filter(
+    (b) => b.ownerAgentId === selfAgentId && (b.proposedContent || b.proposedEdits?.length)
+  );
+  if (proposalsForMe.length > 0) {
+    lines.push('', 'PROPUESTAS PARA TI (Fase 18.1, de agentes bloqueados por propiedad sobre tus archivos):');
+    for (const b of proposalsForMe.slice(-6)) {
+      lines.push(`- ${b.path} (propuesto por ${b.agentName}):`);
+      if (b.proposedContent) {
+        lines.push('```', b.proposedContent.slice(0, 12_000), '```');
+      } else if (b.proposedEdits?.length) {
+        for (const e of b.proposedEdits.slice(0, 10)) {
+          lines.push(`  · buscar ${JSON.stringify(e.search.slice(0, 300))} → reemplazar ${JSON.stringify(e.replace.slice(0, 300))}`);
+        }
+      }
+    }
+    lines.push('Verifica cada propuesta contra el contrato real en disco antes de aplicarla; eres el dueño y decides.');
+  }
   lines.push(
     '',
     'REGLA DE PROPIEDAD: escribe SOLO en tus rutas en propiedad. Escribir en el archivo de otro agente se bloquea y queda registrado; si necesitas un cambio ajeno, propónselo a su dueño en tu respuesta.',
@@ -268,15 +287,33 @@ export function checkFileOwnership(
 
 export function recordOwnershipBlock(
   plan: SharedRunPlan,
-  input: { agentId: string; agentName: string; path: string; ownerName?: string; reason: string }
+  input: {
+    agentId: string;
+    agentName: string;
+    path: string;
+    ownerName?: string;
+    ownerAgentId?: string;
+    reason: string;
+    /** Fase 18.1: la propuesta del bloqueado se conserva para el dueño. */
+    proposedContent?: string;
+    proposedEdits?: Array<{ search: string; replace: string }>;
+    action?: string;
+  }
 ): void {
   plan.ownershipBlocks.push({
     agentId: input.agentId,
     agentName: input.agentName,
     path: normPath(input.path),
     ownerName: input.ownerName,
+    ownerAgentId: input.ownerAgentId,
     reason: input.reason,
     at: new Date().toISOString(),
+    // Acotado: la propuesta sirve para retomar, no para inflar la corrida.
+    proposedContent: input.proposedContent
+      ? input.proposedContent.slice(0, 24_000)
+      : undefined,
+    proposedEdits: input.proposedEdits?.slice(0, 20),
+    action: input.action,
   });
   updateSharedPlanTask(plan, input.agentId, {
     evidence: `Intento de escritura bloqueado por propiedad: ${normPath(input.path)} (dueño: ${input.ownerName || 'otro agente'})`,

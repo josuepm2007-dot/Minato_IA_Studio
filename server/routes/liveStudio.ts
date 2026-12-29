@@ -2909,7 +2909,21 @@ export function createLivePreviewMiddleware(
       const reqOrigin = String(req.headers.origin || '');
       res.setHeader('Access-Control-Allow-Origin', reqOrigin === 'null' ? 'null' : '*');
       res.setHeader('Access-Control-Allow-Methods', 'GET,POST,PUT,PATCH,DELETE,OPTIONS');
-      res.setHeader('Access-Control-Allow-Headers', 'Content-Type,Authorization,Accept');
+      // Fase 18.1: permitir los headers que pide el preflight (p. ej.
+      // x-api-key/x-approval-token de un proyecto como DEVFORGE); antes
+      // solo Content-Type/Authorization/Accept y el navegador bloqueaba
+      // la llamada sin que llegara al backend. Sin credenciales: nunca
+      // Allow-Credentials y Cookie queda fuera siempre.
+      const requested = String(req.headers['access-control-request-headers'] || '')
+        .split(',')
+        .map((h) => h.trim())
+        .filter((h) => /^[!#$%&'*+\-.^_`|~0-9A-Za-z]+$/.test(h) && h.toLowerCase() !== 'cookie')
+        .slice(0, 32);
+      const allowed = Array.from(
+        new Set(['Content-Type', 'Authorization', 'Accept', ...requested])
+      );
+      res.setHeader('Access-Control-Allow-Headers', allowed.join(','));
+      res.setHeader('Vary', 'Origin, Access-Control-Request-Headers');
       res.status(204).end();
       return;
     }
@@ -3006,10 +3020,19 @@ export function createLivePreviewMiddleware(
       }
       const targetPort = previewBackendRunner.getRunningPort(previewOwnerUid, activeRoot);
       if (!targetPort) {
+        // Fase 18.1: arrancando ≠ detenido; mensaje reintentable.
+        const starting =
+          previewBackendRunner.getStatus(previewOwnerUid, activeRoot).state === 'starting';
+        if (starting) res.setHeader('Retry-After', '2');
         res.status(503).json({
-          error: 'Backend detenido en vista previa.',
-          category: 'backend_connection_error',
-          suggestion: 'Inicia el backend aislado del proyecto desde Live Studio.',
+          error: starting
+            ? 'El backend aislado todavía está arrancando; reintenta en unos segundos o refresca la preview.'
+            : 'Backend detenido en vista previa.',
+          category: starting ? 'backend_starting' : 'backend_connection_error',
+          retryable: starting,
+          suggestion: starting
+            ? 'Espera a que diga «Backend activo» y refresca la preview.'
+            : 'Inicia el backend aislado del proyecto desde Live Studio.',
         });
         return;
       }
@@ -3051,6 +3074,26 @@ export function createLivePreviewMiddleware(
       );
       proxyReq.on('error', (err) => {
         if (!res.headersSent) {
+          // Fase 18.1: 502 transitorio mientras el backend arranca o se
+          // reinicia no es una caída: 503 reintentable con mensaje claro.
+          const backendState = previewBackendRunner.getStatus(
+            previewOwnerUid,
+            activeRoot
+          ).state;
+          const code = (err as NodeJS.ErrnoException).code || '';
+          if (
+            (code === 'ECONNREFUSED' || code === 'ECONNRESET') &&
+            (backendState === 'starting' || backendState === 'running')
+          ) {
+            res.setHeader('Retry-After', '2');
+            res.status(503).json({
+              error:
+                'El backend aislado todavía está arrancando; reintenta en unos segundos o refresca la preview.',
+              category: 'backend_starting',
+              retryable: true,
+            });
+            return;
+          }
           // Fase 14.8: causa real de la caída si los logs la traen
           // (p. ej. falta DATABASE_URL), no solo «socket hang up».
           const cause = previewBackendRunner.getLastErrorCause(

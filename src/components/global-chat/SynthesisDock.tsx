@@ -28,9 +28,29 @@ export interface SynthesisDockProps {
   liveTouchedFiles: string[];
   displayedHistoryRun: GlobalChatRun | null;
   liveRecoveryLog: RecoveryEvent[];
+  /** Fase 18.1: relanza solo los archivos pendientes de la entrega bloqueada. */
+  onFinishPending?: (pendingPaths: string[]) => void;
 }
 
-export function SynthesisDock({ displayedSynthesis, liveContradictions, onStatusMessage, handleSaveSynthesisToMemory, onSendSynthesisToCodingAgent, running, displayedRunId, hasExtractableCode, applyingToLiveStudio, handleApplyRunToLiveStudio, effectiveEngineering, effectiveTouchedFiles, inlinePreviewLoading, inlinePreviewOpen, inlinePreviewUrl, setInlinePreviewOpen, loadInlineLivePreview, onOpenLiveStudio, resolvedRunProjectPath, inlinePreviewError, inlinePreviewRuntimeErrors, liveTouchedFiles, displayedHistoryRun, liveRecoveryLog }: SynthesisDockProps) {
+export function SynthesisDock({ displayedSynthesis, liveContradictions, onStatusMessage, handleSaveSynthesisToMemory, onSendSynthesisToCodingAgent, running, displayedRunId, hasExtractableCode, applyingToLiveStudio, handleApplyRunToLiveStudio, effectiveEngineering, effectiveTouchedFiles, inlinePreviewLoading, inlinePreviewOpen, inlinePreviewUrl, setInlinePreviewOpen, loadInlineLivePreview, onOpenLiveStudio, resolvedRunProjectPath, inlinePreviewError, inlinePreviewRuntimeErrors, liveTouchedFiles, displayedHistoryRun, liveRecoveryLog, onFinishPending }: SynthesisDockProps) {
+  // Fase 18.1: pendientes reales del plan; respaldo: parsear la síntesis
+  // de corridas anteriores a esta fase.
+  const pendingPaths: string[] = (() => {
+    const fromPlan =
+      displayedHistoryRun?.structuredPlan?.sharedPlan?.pendingOwnershipPaths || [];
+    if (fromPlan.length > 0) return fromPlan;
+    const match = displayedSynthesis.match(/Escrituras bloqueadas:\s*([^\n]+)/i);
+    if (!match) return [];
+    return Array.from(
+      new Set(
+        match[1]
+          .split(',')
+          .map((s) => s.trim().replace(/\.$/, ''))
+          .filter((s) => /\.[a-z0-9]+$/i.test(s) && !s.includes(' '))
+      )
+    );
+  })();
+  const deliveryBlocked = displayedSynthesis.includes('ENTREGA BLOQUEADA');
   return (
     <>
       {/* C. Consolidated Synthesis Dock */}
@@ -50,6 +70,17 @@ export function SynthesisDock({ displayedSynthesis, liveContradictions, onStatus
             </div>
 
             <div className="flex flex-wrap items-center gap-2">
+              {!running && deliveryBlocked && pendingPaths.length > 0 && onFinishPending && (
+                <button
+                  type="button"
+                  onClick={() => onFinishPending(pendingPaths)}
+                  className="btn-base btn-primary py-1.5 text-[12px]"
+                  title={`Relanza solo: ${pendingPaths.join(', ')}`}
+                >
+                  <Wrench size={13} />
+                  Terminar lo pendiente ({pendingPaths.length})
+                </button>
+              )}
               <button
                 type="button"
                 onClick={() => {

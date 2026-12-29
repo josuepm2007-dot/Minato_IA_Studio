@@ -1344,6 +1344,12 @@ export interface SharedPlanOwnershipBlock {
   ownerName?: string;
   reason: string;
   at: string;
+  /** Fase 18.1: dueño del archivo, para pase/reemplazo sin adivinar. */
+  ownerAgentId?: string;
+  /** Fase 18.1: contenido propuesto por el bloqueado; no se pierde. */
+  proposedContent?: string;
+  proposedEdits?: Array<{ search: string; replace: string }>;
+  action?: string;
 }
 
 /** Fase 14: plan compartido creado antes de escribir, igual para todo el equipo. */
@@ -1363,6 +1369,8 @@ export interface SharedRunPlan {
   planReviewIssues?: Array<{ kind: string; detail: string; agentIds: string[]; path?: string }>;
   /** Fase 17: checklist determinista de entrega al cerrar la corrida. */
   deliveryChecklist?: Array<{ id: string; label: string; ok: boolean; detail: string }>;
+  /** Fase 18.1: archivos pendientes tras la ronda final (botón terminar). */
+  pendingOwnershipPaths?: string[];
 }
 
 export interface StructuredExecutionPlan {

@@ -2764,8 +2764,14 @@ export function evaluateMidRunAdaptation(options: {
   maxRecruitmentsThisRun?: number;
   /** El usuario amplió explícitamente el alcance en una nota en vivo. */
   explicitScopeExpansion?: boolean;
-  /** Fase 14.9: bloqueos por propiedad registrados en la corrida. */
-  ownershipBlocks?: Array<{ path: string; agentId?: string }>;
+  /** Fase 14.9/18.1: bloqueos por propiedad registrados en la corrida. */
+  ownershipBlocks?: Array<{
+    path: string;
+    agentId?: string;
+    /** Fase 18.1: dueño conocido y si ya cayó (error/bloqueado/desconectado). */
+    ownerAgentId?: string;
+    ownerDown?: boolean;
+  }>;
   /** Fase 14.9: rutas concretas nombradas en la instrucción original. */
   instructionNamedPaths?: string[];
   /** Fase 14.9: pases al dueño ya hechos en esta corrida (máximo 1). */
@@ -2789,14 +2795,21 @@ export function evaluateMidRunAdaptation(options: {
   const retireAgentIds: Array<{ agentId: string; reason: string }> = [];
   const events: TeamAdaptationEvent[] = [];
 
-  // Fase 14.9: un bloqueo por propiedad sobre un archivo nombrado en la
-  // tarea no es «sin novedad»: el pase al dueño debe evaluarse igual.
+  // Fase 14.9/18.1: un bloqueo por propiedad no es «sin novedad». Hay
+  // pase si el archivo fue nombrado en la tarea O si su dueño cayó
+  // (error/bloqueado/desconectado) o no está en el equipo: en el caso
+  // Ajustes los archivos no venían nombrados y el trabajo quedó huérfano.
+  const isNamedBlock = (b: { path: string }) =>
+    (options.instructionNamedPaths || []).some(
+      (p) => p.toLowerCase() === b.path.replace(/\\/g, '/').replace(/^\.\//, '').toLowerCase()
+    );
   const ownershipHandoffPending =
     (options.alreadyOwnershipHandoffs ?? 0) < 1 &&
-    (options.ownershipBlocks || []).some((b) =>
-      (options.instructionNamedPaths || []).some(
-        (p) => p.toLowerCase() === b.path.replace(/\\/g, '/').replace(/^\.\//, '').toLowerCase()
-      )
+    (options.ownershipBlocks || []).some(
+      (b) =>
+        isNamedBlock(b) ||
+        b.ownerDown === true ||
+        (b.ownerAgentId !== undefined && !options.activeAgentIds.has(b.ownerAgentId))
     );
   if (
     options.incrementalMode &&
@@ -2892,30 +2905,69 @@ export function evaluateMidRunAdaptation(options: {
   };
   const byId = (id: string) => options.allAgents.find((a) => a.id === id && a.enabled !== false);
 
-  // Fase 14.9: pase al dueño. Si un agente quedó bloqueado por propiedad
-  // de un archivo que la tarea nombra y el dueño no está en el equipo, el
-  // dueño entra en la misma corrida (una vez) en vez de morir bloqueada.
+  // Fase 14.9/18.1: pase al dueño y reemplazo. Si un agente quedó
+  // bloqueado por propiedad y el dueño no está en el equipo, entra el
+  // dueño; si el dueño cayó por proveedor, entra un reemplazo del mismo
+  // rol que hereda la propiedad. Una vez por corrida en esta vía; el
+  // resto lo recoge la ronda final de reparación (Fase 18.1).
   if (ownershipHandoffPending) {
     for (const block of options.ownershipBlocks || []) {
-      const named = (options.instructionNamedPaths || []).find(
-        (p) => p.toLowerCase() === block.path.replace(/\\/g, '/').replace(/^\.\//, '').toLowerCase()
-      );
-      if (!named) continue;
-      for (const role of ownerRolesForPath(named)) {
-        const owner = options.allAgents.find(
-          (a) => a.enabled && String(a.specializedRole || '').toLowerCase() === role
+      const path = block.path.replace(/\\/g, '/').replace(/^\.\//, '');
+      const eligible =
+        isNamedBlock(block) ||
+        block.ownerDown === true ||
+        (block.ownerAgentId !== undefined && !options.activeAgentIds.has(block.ownerAgentId));
+      if (!eligible) continue;
+      // Reemplazo: mismo rol dueño, pero otro agente si el dueño cayó.
+      const ownerAgent = block.ownerAgentId
+        ? options.allAgents.find((a) => a.id === block.ownerAgentId)
+        : undefined;
+      const candidateRoles = ownerAgent?.specializedRole
+        ? [String(ownerAgent.specializedRole).toLowerCase()]
+        : ownerRolesForPath(path);
+      for (const role of candidateRoles) {
+        const candidates = options.allAgents.filter(
+          (a) =>
+            a.enabled &&
+            String(a.specializedRole || '').toLowerCase() === role &&
+            (!block.ownerDown || a.id !== block.ownerAgentId)
         );
-        if (
-          owner &&
-          tryRecruit(
-            owner,
-            `Pase al dueño (Fase 14.9): un agente quedó bloqueado por propiedad de ${named}, archivo nombrado en la tarea; entra su dueño (${owner.name}) en la misma corrida.`,
-            'ownership_handoff',
-            { bypassClusterAndCap: true, handoffPath: named }
-          )
-        ) {
-          break;
+        // Si el dueño cayó y no hay otro del rol, el Build Fixer hereda.
+        if (candidates.length === 0 && block.ownerDown) {
+          const fixer = byId('agent-build-fixer');
+          if (fixer) candidates.push(fixer);
         }
+        let recruited = false;
+        for (const owner of candidates) {
+          if (
+            tryRecruit(
+              owner,
+              block.ownerDown
+                ? `Reemplazo de dueño (Fase 18.1): el dueño de ${path} cayó y el trabajo quedó huérfano; ${owner.name} hereda su propiedad y su lista de pendientes en la misma corrida.`
+                : `Pase al dueño (Fase 14.9/18.1): un agente quedó bloqueado por propiedad de ${path}; entra su dueño (${owner.name}) en la misma corrida con la propuesta ya escrita.`,
+              'ownership_handoff',
+              { bypassClusterAndCap: true, handoffPath: path }
+            )
+          ) {
+            recruited = true;
+            break;
+          }
+        }
+        if (!recruited && block.ownerDown) {
+          const fixer = byId('agent-build-fixer');
+          if (
+            fixer &&
+            tryRecruit(
+              fixer,
+              `Reemplazo de dueño (Fase 18.1): el dueño de ${path} cayó y no hay otro agente de su rol disponible; ${fixer.name} hereda su propiedad y su lista de pendientes.`,
+              'ownership_handoff',
+              { bypassClusterAndCap: true, handoffPath: path }
+            )
+          ) {
+            recruited = true;
+          }
+        }
+        if (recruited) break;
       }
       if (recruit.length > 0) break;
     }

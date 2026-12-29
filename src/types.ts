@@ -1476,7 +1476,14 @@ export interface SharedRunPlan {
     ownerName?: string;
     reason: string;
     at: string;
+    /** Fase 18.1: dueño y propuesta del bloqueado (pase/reemplazo). */
+    ownerAgentId?: string;
+    proposedContent?: string;
+    proposedEdits?: Array<{ search: string; replace: string }>;
+    action?: string;
   }>;
+  /** Fase 18.1: archivos pendientes tras la ronda final (botón terminar). */
+  pendingOwnershipPaths?: string[];
 }
 
 export interface StructuredExecutionPlan {

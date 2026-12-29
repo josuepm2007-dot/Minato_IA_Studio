@@ -52,6 +52,12 @@ import {
 } from './sharedRunPlan.ts';
 import { buildDeliveryChecklist, decideHeartbeat, hashContent, REPAIR_PLAYBOOK } from './coordinationPhysical.ts';
 import {
+  buildFinalRepairInstruction,
+  collectPendingOwnershipWork,
+  decideOwnerReplacement,
+  OWNER_DOWN_STATUSES,
+} from './ownershipRecovery.ts';
+import {
   decidePatchFormatRetry,
   decidePlaceholderRetry,
   decideRequestedCheckRetry,
@@ -1836,12 +1842,141 @@ export abstract class GlobalOrchestratorRunStreamLayer extends GlobalOrchestrato
           ? 3
           : 2;
 
-      for (let roundNum = 1; roundNum <= effectiveRounds; roundNum++) {
+      // Fase 18.1: una ronda final extra, acotada, solo si quedan
+      // archivos pendientes por propiedad tras las rondas normales.
+      let finalRepairDone = false;
+      let finalRepairAgentId = '';
+      for (let roundNum = 1; roundNum <= effectiveRounds + 1; roundNum++) {
         await this.waitIfPaused(ctrl);
         if (masterAbort.signal.aborted) break;
+        const isFinalRepairRound = roundNum > effectiveRounds;
+        if (isFinalRepairRound) {
+          const pendingWork = collectPendingOwnershipWork({
+            plan: sharedPlan,
+            touchedFiles: run.touchedFiles || [],
+          });
+          if (
+            !allowWorkspaceWrite ||
+            finalRepairDone ||
+            pendingWork.length === 0 ||
+            ctrl.userCancelledRun
+          ) {
+            break;
+          }
+          finalRepairDone = true;
+          const statusByAgentId: Record<string, string | undefined> = {};
+          for (const e of previousRoundExecutions) statusByAgentId[e.agentId] = e.status;
+          const replacement = decideOwnerReplacement({
+            pending: pendingWork,
+            statusByAgentId,
+            teamAgentIds: selectedAgents.map((a) => a.id),
+          });
+          // Un solo agente dueño de todo lo pendiente: preferir un
+          // escritor que ya completó en esta corrida; si no, Build Fixer
+          // o Fullstack del catálogo (clasificación/paga los manda el
+          // router al asignar modelo, como en la adaptación).
+          const completedWriter = previousRoundExecutions.find(
+            (e) => e.status === 'completed' && (e.touchedFiles?.length || 0) > 0
+          );
+          const repairAgent =
+            selectedAgents.find((a) => a.id === completedWriter?.agentId) ||
+            allCatalogAgents.find(
+              (a) => a.enabled && a.id === 'agent-build-fixer'
+            ) ||
+            allCatalogAgents.find(
+              (a) =>
+                a.enabled &&
+                String(a.specializedRole || '').toLowerCase() === 'fullstack_developer'
+            ) ||
+            selectedAgents[0];
+          if (!repairAgent) break;
+          if (!selectedAgents.some((a) => a.id === repairAgent.id)) {
+            selectedAgents.push(repairAgent);
+            const [assignment] = this.smartRouter.assignModelsForRun({
+              agents: [repairAgent],
+              coordinationMode,
+              instruction: input.instruction,
+              estimatedContextChars: input.instruction.length + 4000,
+              hasImages: inlineImages.length > 0,
+              freeModeOnly,
+              allowPaid,
+              fallbackProvider: orchestratorTarget.provider,
+              manualOverrides: input.manualOverrides,
+              routingProfile,
+              ownerUid,
+            });
+            if (assignment) {
+              assignmentByAgent.set(repairAgent.id, assignment);
+              routingAssignments.push(assignment);
+            }
+            ctrl.maxCalls += 2;
+          }
+          finalRepairAgentId = repairAgent.id;
+          const pendingPaths = pendingWork.map((w) => w.path);
+          taskAssignments[repairAgent.id] = buildFinalRepairInstruction({
+            objective: input.instruction,
+            pending: pendingWork,
+          });
+          dependencyMap[repairAgent.id] = [];
+          const existingMember = memberPlanById.get(repairAgent.id);
+          memberPlanById.set(repairAgent.id, {
+            agentId: repairAgent.id,
+            agentName: repairAgent.name,
+            role: repairAgent.role,
+            specializedRole: repairAgent.specializedRole,
+            domain: repairAgent.domain,
+            specialty: repairAgent.specialty,
+            score: existingMember?.score ?? 95,
+            matchedCapabilities: existingMember?.matchedCapabilities || [],
+            reason: `Ronda final de reparación Fase 18.1: ${replacement.reason}`,
+            waveIndex: 0,
+            dependsOnAgentIds: [],
+            responsibility: taskAssignments[repairAgent.id],
+            dynamicallyAdded: existingMember?.dynamicallyAdded ?? true,
+            ownedPathPatterns: pendingPaths,
+            authorizedPaths: pendingPaths,
+          });
+          // Transferencia real de propiedad en el plan compartido.
+          for (const p of pendingPaths) sharedPlan.sharedFileOwners[p] = repairAgent.id;
+          let repairTask = sharedPlan.tasks.find((t) => t.agentId === repairAgent.id);
+          if (!repairTask) {
+            repairTask = {
+              agentId: repairAgent.id,
+              agentName: repairAgent.name,
+              specializedRole: repairAgent.specializedRole,
+              waveIndex: 0,
+              responsibility: taskAssignments[repairAgent.id],
+              ownedPaths: [],
+              proposalOnlyPaths: [],
+              dependsOnAgentIds: [],
+              produces: 'Ronda final Fase 18.1: archivos pendientes por propiedad.',
+              expects: 'Sin dependencias: entra al final con las propuestas ya escritas.',
+              status: 'pendiente',
+              evidence: [],
+            };
+            sharedPlan.tasks.push(repairTask);
+          }
+          repairTask.ownedPaths = Array.from(
+            new Set([...repairTask.ownedPaths, ...pendingPaths])
+          );
+          repairTask.proposalOnlyPaths = repairTask.proposalOnlyPaths.filter(
+            (p) => !pendingPaths.includes(p)
+          );
+          repairTask.status = 'pendiente';
+          updateSharedPlanTask(sharedPlan, repairAgent.id, {
+            evidence: `Ronda final Fase 18.1: hereda ${pendingPaths.join(', ')}. ${replacement.reason}`,
+          });
+          yield {
+            event: 'stage_change',
+            runId,
+            stageId: 'fixing',
+            label: `Ronda final de reparación: ${pendingPaths.length} archivo(s) pendiente(s) con un solo dueño`,
+          };
+        }
 
         // Smart early-convergence in multi-round mode: skip redundant Round 2+ when Round 1 converged with 0 errors/contradictions
         if (
+          !isFinalRepairRound &&
           roundNum > 1 &&
           input.mode === 'rounds' &&
           previousRoundExecutions.length > 0 &&
@@ -1915,12 +2050,20 @@ export abstract class GlobalOrchestratorRunStreamLayer extends GlobalOrchestrato
                 .join('\n')
             : '';
 
-        const waveQueue = finalDag.waves.map((w) => ({
-          waveIndex: w.waveIndex,
-          focus: w.focus,
-          agentIds: [...w.agentIds],
-        }));
-        if (roundNum > 1 && coordinationMode === 'auto') {
+        const waveQueue = isFinalRepairRound
+          ? [
+              {
+                waveIndex: 0,
+                focus: 'Ronda final de reparación (Fase 18.1): un solo dueño de lo pendiente',
+                agentIds: [finalRepairAgentId],
+              },
+            ]
+          : finalDag.waves.map((w) => ({
+              waveIndex: w.waveIndex,
+              focus: w.focus,
+              agentIds: [...w.agentIds],
+            }));
+        if (!isFinalRepairRound && roundNum > 1 && coordinationMode === 'auto') {
           // Fase 11: la segunda ronda no repite todo el equipo. Solo los
           // responsables de errores/contradicciones/criterios pendientes y
           // un verificador si hace falta.
@@ -2002,8 +2145,10 @@ export abstract class GlobalOrchestratorRunStreamLayer extends GlobalOrchestrato
           const assignedModel = assignment?.modelId || orchestratorTarget.model;
 
           const assignedTask =
-            roundNum === 1
+            isFinalRepairRound && agent.id === finalRepairAgentId
               ? taskAssignments[agent.id]
+              : roundNum === 1
+                ? taskAssignments[agent.id]
               : input.mode === 'review'
                 ? `Revisa críticamente las propuestas y cambios de tus compañeros (ronda ${roundNum - 1}), detecta errores/omisiones/contradicciones y entrega tu versión verificada.`
                 : `Ronda de colaboración ${roundNum}: integra los aportes útiles del equipo, corrige fallos señalados por Auditor/Diseñador y refina la solución.`;
@@ -4862,12 +5007,18 @@ REGLA DE HONESTIDAD: NUNCA afirmes que "los archivos fueron creados" o "guardado
                       n.content
                     )
                   ),
-                  // Fase 14.9: pase al dueño si un bloqueo por propiedad
-                  // cae sobre un archivo nombrado en la tarea.
+                  // Fase 14.9/18.1: pase al dueño / reemplazo si el
+                  // dueño cayó o no está en el equipo.
                   ownershipBlocks: [
                     ...(structuredPlan?.sharedPlan?.ownershipBlocks || []).map((b) => ({
                       path: b.path,
                       agentId: b.agentId,
+                      ownerAgentId: b.ownerAgentId,
+                      ownerDown: Boolean(
+                        b.ownerAgentId &&
+                          executions.get(b.ownerAgentId) &&
+                          OWNER_DOWN_STATUSES.has(executions.get(b.ownerAgentId)!.status)
+                      ),
                     })),
                     ...completedNow.flatMap((e) =>
                       (e.toolLogs || [])
@@ -5514,7 +5665,13 @@ REGLA DE HONESTIDAD: NUNCA afirmes que "los archivos fueron creados" o "guardado
           .map((a) => executions.get(a.id))
           .filter((e): e is GlobalAgentExecution => Boolean(e));
 
-        previousRoundExecutions = roundExecutions;
+        // Fase 18.1: la ronda final no borra la evidencia del equipo.
+        previousRoundExecutions = isFinalRepairRound
+          ? [
+              ...previousRoundExecutions.filter((e) => e.agentId !== finalRepairAgentId),
+              ...roundExecutions.filter((e) => e.agentId === finalRepairAgentId),
+            ]
+          : roundExecutions;
         const contradictions = this.detectRoundContradictions(
           roundExecutions,
           roundAuditorErrors
@@ -8003,6 +8160,18 @@ REGLA DE HONESTIDAD: NUNCA afirmes que "los archivos fueron creados" o "guardado
 
       // Fase 14: síntesis honesta arriba y nada CERTIFIED con escrituras
       // bloqueadas o validación fallida/pendiente.
+      // Fase 18.1: un archivo bloqueado que la ronda final (o el dueño)
+      // terminó escribiendo ya no es pendiente ni bloquea la entrega.
+      const pendingOwnershipWork = collectPendingOwnershipWork({
+        plan: sharedPlan,
+        touchedFiles: run.touchedFiles || [],
+      });
+      sharedPlan.pendingOwnershipPaths = pendingOwnershipWork.map((w) => w.path);
+      const resolvedOwnershipPaths = new Set(
+        sharedPlan.ownershipBlocks
+          .map((b) => b.path)
+          .filter((p) => !sharedPlan.pendingOwnershipPaths!.includes(p))
+      );
       const fase14BlockedWrites = Array.from(
         new Set([
           ...previousRoundExecutions.flatMap((e) =>
@@ -8010,10 +8179,10 @@ REGLA DE HONESTIDAD: NUNCA afirmes que "los archivos fueron creados" o "guardado
               .filter((l) => l.status === 'blocked' && l.target)
               .map((l) => l.target as string)
           ),
-          ...sharedPlan.ownershipBlocks.map((b) => b.path),
+          ...pendingOwnershipWork.map((w) => w.path),
           ...fase141MissingRestored,
         ])
-      );
+      ).filter((p) => !resolvedOwnershipPaths.has(p));
       const fase14Validation = {
         ran: Boolean(validationSummary),
         ok: validationSummary ? validationSummary.ok : null,
@@ -8077,7 +8246,9 @@ REGLA DE HONESTIDAD: NUNCA afirmes que "los archivos fueron creados" o "guardado
           status: t.status,
           evidence: t.evidence,
         })),
-        ownershipBlocks: sharedPlan.ownershipBlocks.length,
+        // Fase 18.1: cuentan los bloqueos que siguen pendientes, no los
+        // que el dueño o la ronda final ya resolvieron escribiendo.
+        ownershipBlocks: pendingOwnershipWork.length,
         planIssues: (sharedPlan.planReviewIssues || []).map((i) => ({
           kind: i.kind as never,
           detail: i.detail,

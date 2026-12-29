@@ -345,7 +345,12 @@ export abstract class GlobalOrchestratorWorkspaceActionsLayer extends GlobalOrch
               agentName: agent.name,
               path: normItemPath,
               ownerName: ownership.ownerName,
+              ownerAgentId: ownership.ownerAgentId,
               reason: ownership.reason || 'Archivo de otro dueño.',
+              // Fase 18.1: la propuesta no se pierde; va al dueño.
+              proposedContent: fileItem.content || undefined,
+              proposedEdits: fileItem.edits?.length ? fileItem.edits : undefined,
+              action: fileItem.action,
             });
             logs.push({
               id: `tool-${crypto.randomUUID().slice(0, 8)}`,

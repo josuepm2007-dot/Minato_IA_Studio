@@ -50,6 +50,8 @@ interface ManagedBackendInstance {
   proc: ChildProcess | null;
   sandboxHome: string;
   state: PreviewBackendState;
+  /** Fase 18.1: true solo tras verificar TCP escuchando; «activo» sin esto no. */
+  listening: boolean;
   startedAt: number;
   lastAccessAt: number;
   exitCode: number | null;
@@ -208,11 +210,12 @@ class PreviewBackendRunner {
       };
     }
     return {
-      state: inst.state,
+      // Fase 18.1: «Backend activo» solo cuando el puerto ya escucha.
+      state: inst.state === 'running' && !inst.listening ? 'starting' : inst.state,
       projectPath: inst.projectPath,
       entryFile: inst.entryFile,
       runtime: inst.runtime,
-      port: inst.state === 'running' ? inst.port : undefined,
+      port: inst.state === 'running' && inst.listening ? inst.port : undefined,
       pid: inst.proc?.pid,
       startedAt: new Date(inst.startedAt).toISOString(),
       uptimeMs: inst.state === 'running' ? Math.max(0, Date.now() - inst.startedAt) : undefined,
@@ -236,7 +239,7 @@ class PreviewBackendRunner {
   getRunningPort(ownerUid: string, projectPath: string): number | null {
     const key = makeInstanceKey(ownerUid, projectPath);
     const inst = this.instances.get(key);
-    if (!inst || inst.state !== 'running') return null;
+    if (!inst || inst.state !== 'running' || !inst.listening) return null;
     inst.lastAccessAt = Date.now();
     return inst.port;
   }
@@ -272,6 +275,7 @@ class PreviewBackendRunner {
     if (!inst) return;
     const proc = inst.proc;
     inst.state = 'stopped';
+    inst.listening = false;
     if (proc && proc.exitCode === null) {
       await new Promise<void>((resolve) => {
         const timer = setTimeout(() => {
@@ -446,6 +450,7 @@ class PreviewBackendRunner {
       proc: null,
       sandboxHome,
       state: 'starting',
+      listening: false,
       startedAt: Date.now(),
       lastAccessAt: Date.now(),
       exitCode: null,
@@ -477,6 +482,7 @@ class PreviewBackendRunner {
     let earlyExit = false;
     proc.once('exit', (code) => {
       earlyExit = true;
+      inst.listening = false;
       inst.exitCode = code;
       if (inst.state === 'starting' || inst.state === 'running') {
         inst.state = code === 0 ? 'stopped' : 'error';
@@ -495,6 +501,7 @@ class PreviewBackendRunner {
     });
     proc.once('error', (err) => {
       earlyExit = true;
+      inst.listening = false;
       inst.state = 'error';
       inst.error = sanitizeLogLine(err.message);
       inst.proc = null;
@@ -505,6 +512,7 @@ class PreviewBackendRunner {
     while (Date.now() < deadline && !earlyExit) {
       if (await checkTcpPortOpen(port, 250)) {
         inst.state = 'running';
+        inst.listening = true;
         this.pushLog(inst, 'system', `Backend listo y escuchando en 127.0.0.1:${port}`);
         return this.toStatus(inst, resolvedRoot);
       }
