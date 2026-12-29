@@ -27,6 +27,14 @@ import type {
 } from '../types';
 import { apiFetch, readJsonResponse } from '../utils/http';
 import {
+  DOCUMENTS_MAX,
+  DOCUMENTS_WARN_AT,
+  DOCUMENT_TEXT_MAX_CHARS,
+  KNOWLEDGE_MAX_CHUNKS,
+  documentTextStatus,
+  documentTextStatusLabel,
+} from '../utils/documentLimits';
+import {
   FileDetailsModal,
   FormatCatalogModal,
   formatBytes,
@@ -148,10 +156,22 @@ export function DocumentsTab({
   const handleUpload = async (fileList: FileList | File[]) => {
     const files = Array.from(fileList);
     if (files.length === 0) return;
+    // Fase 21: tope visible; al pasarlo, el más viejo sale con aviso.
+    if (documents.length + files.length > DOCUMENTS_MAX) {
+      const ok = await onConfirm(
+        'Tope de documentos',
+        `La biblioteca guarda máximo ${DOCUMENTS_MAX} documentos y ya hay ${documents.length}. Al subir, el/los más viejo(s) saldrán de la biblioteca y de RAG. ¿Continuar?`,
+        'warning'
+      );
+      if (!ok) return;
+    }
     setUploading(true);
     onStatusMessage(`Analizando e indexando ${files.length} documento(s)...`);
     try {
       const formData = new FormData();
+      // Fase 21: subir desde Documentos guarda en la biblioteca con su
+      // archivo original (antes no enviaba el consentimiento y no guardaba).
+      formData.append('saveToDocuments', 'true');
       for (const f of files.slice(0, 10)) {
         formData.append('files', f);
       }
@@ -159,9 +179,15 @@ export function DocumentsTab({
         method: 'POST',
         body: formData,
       });
-      await readJsonResponse(res, 'Error analizando documentos.');
+      const data = await readJsonResponse<{ notice?: string }>(
+        res,
+        'Error analizando documentos.'
+      );
       await onRefreshDocuments();
-      onStatusMessage(`${files.length} documento(s) agregados a la biblioteca`);
+      await loadKnowledgeSources();
+      onStatusMessage(
+        data.notice || `${files.length} documento(s) agregados a la biblioteca`
+      );
     } catch (err: unknown) {
       await onAlert('Documentos', err instanceof Error ? err.message : String(err));
     } finally {
@@ -242,8 +268,11 @@ export function DocumentsTab({
             summary: docSummary.trim() || 'Creación inicial',
           }),
         });
-        await readJsonResponse(res, 'No se pudo crear el documento.');
-        onStatusMessage(`Documento creado: ${trimmedName}`);
+        const data = await readJsonResponse<{ notice?: string }>(
+          res,
+          'No se pudo crear el documento.'
+        );
+        onStatusMessage(data.notice || `Documento creado: ${trimmedName}`);
       } else if (editorMode === 'edit' && editingDoc) {
         const res = await apiFetch(`/api/documents/${encodeURIComponent(editingDoc.id)}`, {
           method: 'PATCH',
@@ -255,8 +284,11 @@ export function DocumentsTab({
             summary: docSummary.trim() || 'Actualización manual',
           }),
         });
-        await readJsonResponse(res, 'No se pudo actualizar el documento.');
-        onStatusMessage(`Nueva versión guardada: ${trimmedName}`);
+        const data = await readJsonResponse<{ notice?: string }>(
+          res,
+          'No se pudo actualizar el documento.'
+        );
+        onStatusMessage(data.notice || `Nueva versión guardada: ${trimmedName}`);
       }
       await onRefreshDocuments();
       setEditorMode(null);
@@ -304,10 +336,10 @@ export function DocumentsTab({
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ version: ver.version, author: 'Usuario' }),
       });
-      const data = await readJsonResponse<{ document?: StoredDocumentItem }>(
-        res,
-        'No se pudo restaurar la versión.'
-      );
+      const data = await readJsonResponse<{
+        document?: StoredDocumentItem;
+        notice?: string;
+      }>(res, 'No se pudo restaurar la versión.');
       await onRefreshDocuments();
       if (data.document) {
         setVersionsDoc(data.document);
@@ -315,11 +347,42 @@ export function DocumentsTab({
         setVersionsList(list);
         setSelectedVersion(list[0] || null);
       }
-      onStatusMessage(`Restaurada versión v${ver.version} en ${versionsDoc.filename}`);
+      onStatusMessage(
+        data.notice || `Restaurada versión v${ver.version} en ${versionsDoc.filename}`
+      );
     } catch (err: unknown) {
       await onAlert('Versiones', err instanceof Error ? err.message : String(err));
     } finally {
       setRestoringVersion(null);
+    }
+  };
+
+  const handleDownloadOriginal = async (doc: StoredDocumentItem) => {
+    try {
+      const res = await apiFetch(
+        `/api/documents/${encodeURIComponent(doc.id)}/download?format=original`
+      );
+      if (!res.ok) {
+        const data = await readJsonResponse<{ error?: string }>(res).catch(
+          () => ({}) as { error?: string }
+        );
+        throw new Error(
+          data.error ||
+            'Este documento no tiene original guardado; descarga el texto extraído.'
+        );
+      }
+      const blob = await res.blob();
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = doc.original?.filename || doc.filename;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+      onStatusMessage(`Descargado el original: ${doc.original?.filename || doc.filename}`);
+    } catch (err: unknown) {
+      await onAlert('Descargar original', err instanceof Error ? err.message : String(err));
     }
   };
 
@@ -356,7 +419,7 @@ export function DocumentsTab({
     if (!doc.extractedText?.trim()) {
       await onAlert(
         'Índice RAG',
-        'Este documento no tiene texto extraído suficiente para indexar en fragmentos.'
+        'Sin texto extraíble (¿PDF escaneado?): este documento no se puede buscar en RAG.'
       );
       return;
     }
@@ -376,10 +439,13 @@ export function DocumentsTab({
       const data = await readJsonResponse<{
         sources?: KnowledgeSourceSummary[];
         indexedChunks?: number;
+        chunksTruncated?: boolean;
       }>(res, 'No se pudo indexar el documento.');
       if (data.sources) setRagSources(data.sources);
       onStatusMessage(
-        `Indexado en RAG: ${doc.filename} (${data.indexedChunks || 0} fragmentos)`
+        data.chunksTruncated
+          ? `Indexado en RAG: ${doc.filename} (${data.indexedChunks || 0} fragmentos, tope ${KNOWLEDGE_MAX_CHUNKS}: el resto quedó fuera del índice)`
+          : `Indexado en RAG: ${doc.filename} (${data.indexedChunks || 0} fragmentos)`
       );
     } catch (err: unknown) {
       await onAlert('Índice RAG', err instanceof Error ? err.message : String(err));
@@ -439,7 +505,13 @@ export function DocumentsTab({
               Centro de Documentos y Versionado
             </h2>
             <p className="text-[12px] text-slate-400">
-              {documents.length} documento(s) · CRUD nativo MD/TXT/JSON con versiones inmutables · PDF/DOCX solo importación y extracción
+              {documents.length}/{DOCUMENTS_MAX} documento(s) · texto hasta{' '}
+              {DOCUMENT_TEXT_MAX_CHARS.toLocaleString('es')} caracteres · RAG máx{' '}
+              {KNOWLEDGE_MAX_CHUNKS} fragmentos por documento · el original subido
+              se guarda y se descarga tal cual
+              {documents.length >= DOCUMENTS_WARN_AT
+                ? ` · ⚠️ cerca del tope: al pasar de ${DOCUMENTS_MAX}, el más viejo sale con aviso`
+                : ''}
             </p>
           </div>
         </div>
@@ -616,8 +688,38 @@ export function DocumentsTab({
                     </div>
 
                     <p className="line-clamp-3 rounded-md border border-[var(--border-hairline)] bg-[var(--bg-input)] p-2.5 font-mono text-[11.5px] leading-relaxed text-slate-300">
-                      {doc.extractedPreview || doc.extractedText || 'Sin vista previa textual.'}
+                      {doc.extractedPreview ||
+                        doc.extractedText ||
+                        'Sin texto extraíble (¿PDF escaneado?): no se puede buscar en RAG.'}
                     </p>
+                    <div className="flex flex-wrap gap-1.5 text-[10.5px]">
+                      {documentTextStatus(doc) !== 'ok' && (
+                        <span className="rounded border border-amber-500/40 bg-amber-500/10 px-1.5 py-0.5 text-amber-200">
+                          {documentTextStatusLabel(documentTextStatus(doc))}
+                        </span>
+                      )}
+                      {doc.original ? (
+                        <span className="rounded border border-teal-500/40 bg-teal-500/10 px-1.5 py-0.5 text-teal-200">
+                          Original guardado{doc.originalStale ? ' (versión subida; el texto se editó después)' : ''}
+                        </span>
+                      ) : (
+                        <span className="rounded border border-slate-700 bg-slate-800/60 px-1.5 py-0.5 text-slate-400">
+                          Sin original guardado (solo texto)
+                        </span>
+                      )}
+                      {(() => {
+                        const source = ragSources.find(
+                          (src) => src.sourceId === `doc:${doc.id}`
+                        );
+                        return (
+                          <span className="rounded border border-cyan-500/30 bg-cyan-500/10 px-1.5 py-0.5 text-cyan-200">
+                            {source
+                              ? `RAG: ${source.chunkCount}/${KNOWLEDGE_MAX_CHUNKS} fragmentos`
+                              : 'Sin indexar en RAG'}
+                          </span>
+                        );
+                      })()}
+                    </div>
                   </div>
 
                   <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[var(--border-hairline)] pt-2.5">
@@ -649,15 +751,27 @@ export function DocumentsTab({
                         <History size={11} />
                         Versiones
                       </button>
-                      <button
-                        type="button"
-                        onClick={() => void handleDownloadDocument(doc, defaultFormatFor(doc))}
-                        className="btn-base py-1 text-[11px] text-slate-200"
-                        title="Descargar documento"
-                      >
-                        <Download size={11} />
-                        .{defaultFormatFor(doc)}
-                      </button>
+                      {doc.original ? (
+                        <button
+                          type="button"
+                          onClick={() => void handleDownloadOriginal(doc)}
+                          className="btn-base py-1 text-[11px] text-teal-200"
+                          title="Descargar el archivo original tal cual se subió"
+                        >
+                          <Download size={11} />
+                          Original
+                        </button>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => void handleDownloadDocument(doc, defaultFormatFor(doc))}
+                          className="btn-base py-1 text-[11px] text-slate-200"
+                          title="Sin original guardado: descarga el texto extraído"
+                        >
+                          <Download size={11} />
+                          .{defaultFormatFor(doc)} (texto)
+                        </button>
+                      )}
                       <button
                         type="button"
                         disabled={indexingDocId === doc.id}
@@ -944,6 +1058,16 @@ export function DocumentsTab({
 
             <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-800 px-5 py-3">
               <div className="flex items-center gap-1.5">
+                {versionsDoc.original && (
+                  <button
+                    type="button"
+                    onClick={() => void handleDownloadOriginal(versionsDoc)}
+                    className="btn-base py-1 text-[11.5px] text-teal-200"
+                  >
+                    <Download size={11} />
+                    Descargar original
+                  </button>
+                )}
                 <button
                   type="button"
                   onClick={() => void handleDownloadDocument(versionsDoc, 'md')}

@@ -278,6 +278,11 @@ export function App() {
   const [workspaceFiles, setWorkspaceFiles] = useState<WorkspaceFile[]>([]);
   const [operations, setOperations] = useState<OperationLog[]>([]);
   const [backups, setBackups] = useState<BackupEntry[]>([]);
+  const [pendingGlobalChatDoc, setPendingGlobalChatDoc] = useState<{
+    id: string;
+    docId: string;
+    filename: string;
+  } | null>(null);
   const [pendingLiveStudioRepairDraft, setPendingLiveStudioRepairDraft] =
     useState<PendingLiveStudioRepairDraft | null>(null);
 
@@ -1064,6 +1069,8 @@ export function App() {
                 onBusyChange={setBusy}
                 externalRepairDraft={pendingLiveStudioRepairDraft}
                 onConsumeExternalRepairDraft={() => setPendingLiveStudioRepairDraft(null)}
+                pendingDocumentAttach={pendingGlobalChatDoc}
+                onConsumePendingDocumentAttach={() => setPendingGlobalChatDoc(null)}
               />
             </div>
           )}
@@ -1354,10 +1361,14 @@ export function App() {
                 setStatusMessage(`Documento adjunto a Chat IA: ${doc.filename}`);
               }}
               onSendToGlobalChat={(doc) => {
+                // Fase 21: adjunta de verdad, no solo cambia de pestaña.
+                setPendingGlobalChatDoc({
+                  id: `${doc.id}-${Date.now()}`,
+                  docId: doc.id,
+                  filename: doc.filename,
+                });
                 setActiveTab('global-chat');
-                setStatusMessage(
-                  `Selecciona "${doc.filename}" en Biblioteca dentro de Chat Global`
-                );
+                setStatusMessage(`Documento adjunto a Chat Global: ${doc.filename}`);
               }}
               onAlert={showAlert}
               onConfirm={showConfirm}

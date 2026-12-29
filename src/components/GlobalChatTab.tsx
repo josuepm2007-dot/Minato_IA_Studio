@@ -125,6 +125,8 @@ export function GlobalChatTab({
   onBusyChange,
   externalRepairDraft,
   onConsumeExternalRepairDraft,
+  pendingDocumentAttach,
+  onConsumePendingDocumentAttach,
 }: GlobalChatTabProps) {
   const [activeSessionId, setActiveSessionId] = useState<string>('');
   const [selectedAgentIds, setSelectedAgentIds] = useState<string[]>([]);
@@ -844,6 +846,26 @@ export function GlobalChatTab({
     void refreshLiveStudioSyncContext();
     void refreshProjectContinuity();
   }, [refreshLiveStudioSyncContext, refreshProjectContinuity, running]);
+
+  const consumedDocumentAttachIdRef = useRef<string>('');
+  useEffect(() => {
+    if (
+      !pendingDocumentAttach?.id ||
+      consumedDocumentAttachIdRef.current === pendingDocumentAttach.id
+    ) {
+      return;
+    }
+    consumedDocumentAttachIdRef.current = pendingDocumentAttach.id;
+    setSelectedDocumentIds((prev) =>
+      prev.includes(pendingDocumentAttach.docId)
+        ? prev
+        : [...prev, pendingDocumentAttach.docId]
+    );
+    onStatusMessage(
+      `Documento adjunto a Chat Global: ${pendingDocumentAttach.filename}`
+    );
+    onConsumePendingDocumentAttach?.();
+  }, [pendingDocumentAttach, onConsumePendingDocumentAttach, onStatusMessage]);
 
   const consumedRepairDraftIdRef = useRef<string>('');
   useEffect(() => {

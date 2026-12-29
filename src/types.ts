@@ -241,6 +241,18 @@ export interface StoredDocumentItem extends UploadedAttachment {
   authorType?: 'user' | 'agent' | 'system';
   version?: number;
   versions?: DocumentVersionRecord[];
+  /** Fase 21: archivo original subido, guardado en disco del servidor. */
+  original?: {
+    filename: string;
+    mimeType: string;
+    size: number;
+    sha256: string;
+    storedName: string;
+  };
+  /** Fase 21: el texto se editó después de subir el original. */
+  originalStale?: boolean;
+  /** Fase 21: estado del texto extraído para búsqueda/RAG. */
+  textStatus?: 'ok' | 'sin-texto' | 'truncado';
 }
 
 export interface FormatCategoryInfo {

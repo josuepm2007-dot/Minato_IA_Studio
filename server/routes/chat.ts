@@ -40,7 +40,7 @@ import {
 } from '../providers.ts';
 import type { ExecutionHistoryStore } from '../executionHistory.ts';
 import { resolveOwnerUid } from '../security.ts';
-import type { StudioStore } from '../studioStore.ts';
+import { DOCUMENTS_MAX, type StudioStore } from '../studioStore.ts';
 import type { MinatoAutonomousSupervisor } from '../supervisor.ts';
 import type {
   AiErrorCategory,
@@ -291,21 +291,32 @@ export function createChatAndFilesRouter(
             req.body?.saveToDocuments === 'true' || req.body?.saveToDocuments === true
           );
           const savedDocumentNames: string[] = [];
+          const noTextNames: string[] = [];
+          const truncatedNames: string[] = [];
+          let evictedNames: string[] = [];
           if (studioStore && saveToDocuments) {
             const activeProject = workspace.getActivePath(ownerUid) || undefined;
-            for (const rec of analyzed) {
-              const saved = studioStore.saveDocument({
-                ...uploadStore.toPublicSummary(rec),
-                ownerUid,
-                createdAt: new Date(rec.createdAt).toISOString(),
-                projectPath: activeProject,
-                extractedText: rec.extractedText,
-                truncated: rec.truncated,
-              });
+            for (let i = 0; i < analyzed.length; i += 1) {
+              const rec = analyzed[i];
+              // Fase 21: el binario original se guarda junto al documento.
+              const saved = studioStore.saveDocument(
+                {
+                  ...uploadStore.toPublicSummary(rec),
+                  ownerUid,
+                  createdAt: new Date(rec.createdAt).toISOString(),
+                  projectPath: activeProject,
+                  extractedText: rec.extractedText,
+                  truncated: rec.truncated,
+                },
+                files[i]?.buffer
+              );
               savedDocumentNames.push(saved.filename);
-              if (services?.knowledgeIndex && rec.extractedText.trim()) {
-                services.knowledgeIndex
-                  .indexSource({
+              if (!rec.extractedText.trim()) {
+                noTextNames.push(saved.filename);
+                services?.knowledgeIndex?.removeSource(`doc:${saved.id}`, ownerUid);
+              } else if (services?.knowledgeIndex) {
+                try {
+                  const stats = await services.knowledgeIndex.indexSource({
                     ownerUid,
                     sourceId: `doc:${saved.id}`,
                     sourceType: 'document',
@@ -314,17 +325,55 @@ export function createChatAndFilesRouter(
                     text: rec.extractedText,
                     fetchedAt: saved.createdAt,
                     providers,
-                  })
-                  .catch(() => {});
+                  });
+                  if (stats.chunksTruncated) truncatedNames.push(saved.filename);
+                } catch {
+                  // El documento quedó guardado; el RAG se puede reintentar.
+                }
               }
+              if (rec.truncated) truncatedNames.push(saved.filename);
             }
+            // Fase 21: expulsados por el tope salen también del RAG.
+            const evicted = studioStore.drainEvictedDocuments();
+            evictedNames = evicted.map((d) => d.filename);
+            for (const old of evicted) {
+              services?.knowledgeIndex?.removeSource(
+                `doc:${old.id}`,
+                old.ownerUid || ownerUid
+              );
+            }
+          }
+          const noticeParts: string[] = [];
+          if (savedDocumentNames.length > 0) {
+            noticeParts.push(
+              `Guardado en Documentos con su archivo original e indexado en RAG: ${savedDocumentNames.join(', ')}`
+            );
+          } else {
+            noticeParts.push(
+              'Adjunto listo solo para esta conversación: no se guardó en Documentos ni se indexó en RAG.'
+            );
+          }
+          if (noTextNames.length > 0) {
+            noticeParts.push(
+              `Sin texto extraíble (¿PDF escaneado?): ${noTextNames.join(', ')} no se puede buscar en RAG.`
+            );
+          }
+          if (truncatedNames.length > 0) {
+            noticeParts.push(
+              `Texto truncado al tope visible en: ${[...new Set(truncatedNames)].join(', ')}.`
+            );
+          }
+          if (evictedNames.length > 0) {
+            noticeParts.push(
+              `Tope de ${DOCUMENTS_MAX} documentos: salió de la biblioteca ${evictedNames.join(', ')} (también de RAG).`
+            );
           }
           res.json({
             files: analyzed.map((rec) => uploadStore.toPublicSummary(rec)),
             savedToDocuments: savedDocumentNames,
-            notice: savedDocumentNames.length > 0
-              ? `Guardado en Documentos e indexado en RAG: ${savedDocumentNames.join(', ')}`
-              : 'Adjunto listo solo para esta conversación: no se guardó en Documentos ni se indexó en RAG.',
+            evictedDocuments: evictedNames,
+            noTextDocuments: noTextNames,
+            notice: noticeParts.join(' '),
           });
         } catch (err: unknown) {
           res.status(400).json({

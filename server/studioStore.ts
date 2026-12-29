@@ -50,6 +50,19 @@ export const STUDIO_DATA_ROOT = resolveStudioDataRoot();
 export const MEDIA_ASSETS_DIR = path.join(STUDIO_DATA_ROOT, 'media-assets');
 // Fase 20: tope visible de la galería de imágenes (global, todos los dueños).
 export const MEDIA_GALLERY_MAX = 150;
+// Fase 21: topes visibles de la biblioteca de documentos (global, todos
+// los dueños, como la galería de imágenes). Antes eran silenciosos.
+export const DOCUMENTS_MAX = 180;
+export const DOCUMENT_VERSIONS_MAX = 40;
+
+export function documentTextStatus(doc: {
+  extractedText?: string;
+  truncated?: boolean;
+}): 'ok' | 'sin-texto' | 'truncado' {
+  if (!doc.extractedText?.trim()) return 'sin-texto';
+  if (doc.truncated) return 'truncado';
+  return 'ok';
+}
 
 function atomicWriteJson(targetPath: string, data: unknown): void {
   const dir = path.dirname(targetPath);
@@ -98,6 +111,8 @@ const DEFAULT_SETTINGS: StudioSettings = {
 export class StudioStore {
   private dataRoot: string;
   private mediaAssetsDir: string;
+  private documentOriginalsDir: string;
+  private pendingEvictedDocuments: StoredDocumentItem[] = [];
   private agentsPath: string;
   private userAgentsPath: string;
   private deletedAgentsPath: string;
@@ -128,6 +143,7 @@ export class StudioStore {
   constructor(customBaseDir?: string) {
     this.dataRoot = resolveStudioDataRoot(customBaseDir);
     this.mediaAssetsDir = path.join(this.dataRoot, 'media-assets');
+    this.documentOriginalsDir = path.join(this.dataRoot, 'document-originals');
     this.agentsPath = path.join(this.dataRoot, 'agents.json');
     this.userAgentsPath = path.join(this.dataRoot, 'user-agents.json');
     this.deletedAgentsPath = path.join(this.dataRoot, 'deleted-agents.json');
@@ -142,6 +158,7 @@ export class StudioStore {
     this.userSettingsPath = path.join(this.dataRoot, 'user-settings.json');
     this.projectResearchPath = path.join(this.dataRoot, 'project-research.json');
     fs.mkdirSync(this.mediaAssetsDir, { recursive: true });
+    fs.mkdirSync(this.documentOriginalsDir, { recursive: true });
     const loadedAgents = readJsonFile<AgentProfile[]>(this.agentsPath, []);
     if (loadedAgents.length > 0) {
       const existingIds = new Set(loadedAgents.map((a) => a.id));
@@ -1109,6 +1126,46 @@ export class StudioStore {
   }
 
   // --- Documents Library ---
+  /** Fase 21: documentos expulsados por el tope, para avisar y limpiar RAG. */
+  drainEvictedDocuments(): StoredDocumentItem[] {
+    const out = this.pendingEvictedDocuments;
+    this.pendingEvictedDocuments = [];
+    return out;
+  }
+
+  private deleteOriginalFile(doc: StoredDocumentItem): void {
+    if (!doc.original?.storedName) return;
+    try {
+      const target = path.join(
+        this.documentOriginalsDir,
+        path.basename(doc.original.storedName)
+      );
+      if (fs.existsSync(target)) fs.unlinkSync(target);
+    } catch {
+      // Si el borrado falla, el registro ya salió; no bloquear.
+    }
+  }
+
+  private applyDocumentsCap(): void {
+    if (this.documents.length <= DOCUMENTS_MAX) return;
+    const evicted = this.documents.slice(DOCUMENTS_MAX);
+    this.documents = this.documents.slice(0, DOCUMENTS_MAX);
+    for (const old of evicted) {
+      this.deleteOriginalFile(old);
+      this.pendingEvictedDocuments.push(old);
+    }
+  }
+
+  /** Fase 21: ruta del original en disco, si existe. */
+  getDocumentOriginalPath(doc: StoredDocumentItem): string | null {
+    if (!doc.original?.storedName) return null;
+    const target = path.join(
+      this.documentOriginalsDir,
+      path.basename(doc.original.storedName)
+    );
+    return fs.existsSync(target) ? target : null;
+  }
+
   listDocuments(q = '', ownerUid?: string): StoredDocumentItem[] {
     const clean = q.trim().toLowerCase();
     const list = this.documents
@@ -1142,11 +1199,29 @@ export class StudioStore {
     return ids.map((id) => map.get(id)).filter((d): d is StoredDocumentItem => Boolean(d));
   }
 
-  saveDocument(docItem: StoredDocumentItem): StoredDocumentItem {
+  saveDocument(
+    docItem: StoredDocumentItem,
+    originalBuffer?: Buffer
+  ): StoredDocumentItem {
     const normalized: StoredDocumentItem = {
       ...docItem,
       ownerUid: normalizeUid(docItem.ownerUid),
+      textStatus: documentTextStatus(docItem),
     };
+    if (originalBuffer && originalBuffer.length > 0) {
+      // Fase 21: guardar el binario original (PDF devuelve PDF al descargar).
+      const extMatch = /\.[a-z0-9]{1,10}$/i.exec(normalized.filename || '');
+      const storedName = `${normalized.id}-${(normalized.sha256 || '').slice(0, 16)}${extMatch ? extMatch[0].toLowerCase() : ''}`;
+      fs.writeFileSync(path.join(this.documentOriginalsDir, storedName), originalBuffer);
+      normalized.original = {
+        filename: normalized.filename,
+        mimeType: normalized.mimeType || 'application/octet-stream',
+        size: originalBuffer.length,
+        sha256: crypto.createHash('sha256').update(originalBuffer).digest('hex'),
+        storedName,
+      };
+      normalized.originalStale = false;
+    }
     const idx = this.documents.findIndex(
       (d) =>
         matchesOwner(d.ownerUid, normalized.ownerUid) &&
@@ -1155,16 +1230,22 @@ export class StudioStore {
     );
     if (idx >= 0) {
       const prev = this.documents[idx];
+      if (normalized.original && prev.original?.storedName !== normalized.original.storedName) {
+        this.deleteOriginalFile(prev);
+      }
       this.documents[idx] = {
         ...normalized,
         id: prev.id,
+        original: normalized.original || prev.original,
+        originalStale: normalized.original ? false : prev.originalStale,
         versions: normalized.versions || prev.versions,
         version: normalized.version || prev.version || 1,
       };
-    } else {
-      this.documents.unshift(normalized);
-      this.documents = this.documents.slice(0, 180);
+      atomicWriteJson(this.docsPath, this.documents);
+      return this.documents[idx];
     }
+    this.documents.unshift(normalized);
+    this.applyDocumentsCap();
     atomicWriteJson(this.docsPath, this.documents);
     return normalized;
   }
@@ -1222,6 +1303,7 @@ export class StudioStore {
       hasInlineImage: false,
       extractedText: text,
       truncated: false,
+      textStatus: documentTextStatus({ extractedText: text, truncated: false }),
       editableFormat: ext,
       author,
       authorType,
@@ -1242,7 +1324,7 @@ export class StudioStore {
       ...(input.projectPath ? { projectPath: input.projectPath } : {}),
     };
     this.documents.unshift(docItem);
-    this.documents = this.documents.slice(0, 180);
+    this.applyDocumentsCap();
     atomicWriteJson(this.docsPath, this.documents);
     return docItem;
   }
@@ -1293,7 +1375,7 @@ export class StudioStore {
         text: nextText,
       },
       ...prevVersions,
-    ].slice(0, 40);
+    ].slice(0, DOCUMENT_VERSIONS_MAX);
 
     const updated: StoredDocumentItem = {
       ...prev,
@@ -1305,6 +1387,8 @@ export class StudioStore {
       extractedText: nextText,
       extractedPreview: nextText.slice(0, 320),
       truncated: false,
+      textStatus: documentTextStatus({ extractedText: nextText, truncated: false }),
+      originalStale: prev.original ? true : prev.originalStale,
       author,
       authorType,
       version: nextVersion,
@@ -1337,11 +1421,13 @@ export class StudioStore {
   }
 
   deleteDocument(id: string, ownerUid?: string): boolean {
+    const existing = this.getDocument(id, ownerUid);
     const before = this.documents.length;
     this.documents = this.documents.filter(
       (d) => !(d.id === id && (ownerUid === undefined || matchesOwner(d.ownerUid, ownerUid)))
     );
     if (this.documents.length !== before) {
+      if (existing) this.deleteOriginalFile(existing);
       atomicWriteJson(this.docsPath, this.documents);
       return true;
     }

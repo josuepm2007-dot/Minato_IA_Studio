@@ -51,6 +51,9 @@ export function createSelectionHandlers(deps: SelectionHandlersDeps) {
     setUploading(true);
     try {
       const formData = new FormData();
+      // Fase 21: adjuntar en Chat Global no guarda en Documentos ni indexa
+      // en RAG hasta que Josué lo pida; el aviso lo dice claro.
+      formData.append('saveToDocuments', 'false');
       for (const file of files.slice(0, 10)) {
         formData.append('files', file);
       }
@@ -58,13 +61,14 @@ export function createSelectionHandlers(deps: SelectionHandlersDeps) {
         method: 'POST',
         body: formData,
       });
-      const data = await readJsonResponse<{ files?: UploadedAttachment[] }>(
-        res,
-        'Error analizando archivos.'
-      );
+      const data = await readJsonResponse<{
+        files?: UploadedAttachment[];
+        notice?: string;
+      }>(res, 'Error analizando archivos.');
       setUploadedAttachments((prev) => [...prev, ...(data.files || [])]);
       onStatusMessage(
-        `${data.files?.length || 0} archivo(s) listos para Chat Global`
+        data.notice ||
+          `${data.files?.length || 0} archivo(s) listos para Chat Global (sin guardar en Documentos)`
       );
     } catch (err: unknown) {
       await onAlert('Archivos', err instanceof Error ? err.message : String(err));

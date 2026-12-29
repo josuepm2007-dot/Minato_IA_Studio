@@ -42,6 +42,9 @@ export interface GlobalChatTabProps {
     projectId?: string;
   } | null;
   onConsumeExternalRepairDraft?: () => void;
+  /** Fase 21: documento adjuntado desde Documentos, de verdad. */
+  pendingDocumentAttach?: { id: string; docId: string; filename: string } | null;
+  onConsumePendingDocumentAttach?: () => void;
 }
 
 export interface LiveStudioChatSyncContextView {

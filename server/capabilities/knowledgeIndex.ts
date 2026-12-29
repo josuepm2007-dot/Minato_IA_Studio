@@ -6,6 +6,11 @@ import { tokenizeResearchQuery } from './webResearch.ts';
 
 export type KnowledgeSourceType = 'document' | 'web' | 'repo';
 
+// Fase 21: topes visibles del índice RAG por documento.
+export const KNOWLEDGE_MAX_CHUNKS = 30;
+export const KNOWLEDGE_CHUNK_CHARS = 900;
+export const KNOWLEDGE_MAX_EMBEDDED_CHUNKS = 20;
+
 export interface KnowledgeChunkRecord {
   id: string;
   ownerUid: string;
@@ -56,9 +61,9 @@ export function chunkTextForKnowledge(
 ): string[] {
   const clean = String(text || '').replace(/\r\n/g, '\n').trim();
   if (!clean) return [];
-  const chunkChars = Math.max(250, Math.min(2400, options?.chunkChars ?? 900));
+  const chunkChars = Math.max(250, Math.min(2400, options?.chunkChars ?? KNOWLEDGE_CHUNK_CHARS));
   const overlapChars = Math.max(0, Math.min(400, options?.overlapChars ?? 160));
-  const maxChunks = Math.max(1, Math.min(60, options?.maxChunks ?? 30));
+  const maxChunks = Math.max(1, Math.min(60, options?.maxChunks ?? KNOWLEDGE_MAX_CHUNKS));
 
   if (clean.length <= chunkChars) return [clean];
 
@@ -81,6 +86,35 @@ export function chunkTextForKnowledge(
     cursor = Math.max(cursor + 1, end - overlapChars);
   }
   return chunks;
+}
+
+/** Fase 21: ¿el tope de fragmentos dejó texto fuera del índice? */
+export function knowledgeChunkStats(text: string): {
+  chunks: number;
+  truncated: boolean;
+  indexedChars: number;
+  totalChars: number;
+} {
+  const clean = String(text || '').replace(/\r\n/g, '\n').trim();
+  const pieces = chunkTextForKnowledge(clean);
+  // Cobertura aproximada: último fragmento termina cerca del final si no
+  // hubo truncado; con tope alcanzado y texto largo, queda fuera el resto.
+  const approxCovered =
+    pieces.length === 0
+      ? 0
+      : Math.min(
+          clean.length,
+          pieces.reduce((acc, piece) => acc + piece.length, 0)
+        );
+  const truncated =
+    pieces.length >= KNOWLEDGE_MAX_CHUNKS &&
+    clean.length > KNOWLEDGE_MAX_CHUNKS * (KNOWLEDGE_CHUNK_CHARS - 160);
+  return {
+    chunks: pieces.length,
+    truncated,
+    indexedChars: truncated ? approxCovered : clean.length,
+    totalChars: clean.length,
+  };
 }
 
 function buildCharTrigramVector(text: string): Map<string, number> {
@@ -186,15 +220,28 @@ export class KnowledgeIndex {
     publishedAt?: string;
     staleAfter?: string;
     providers?: ProviderRegistry;
-  }): Promise<{ indexedChunks: number; usedGeminiEmbeddings: boolean }> {
+  }): Promise<{
+    indexedChunks: number;
+    usedGeminiEmbeddings: boolean;
+    chunksTruncated: boolean;
+    indexedChars: number;
+    totalChars: number;
+  }> {
     const ownerUid = params.ownerUid?.trim() || 'local';
     // Remove previous chunks for the same (ownerUid, sourceId) for clean incremental upsert
     this.removeSource(params.sourceId, ownerUid, false);
 
     const pieces = chunkTextForKnowledge(params.text);
+    const stats = knowledgeChunkStats(params.text);
     if (pieces.length === 0) {
       this.saveToDisk();
-      return { indexedChunks: 0, usedGeminiEmbeddings: false };
+      return {
+        indexedChunks: 0,
+        usedGeminiEmbeddings: false,
+        chunksTruncated: false,
+        indexedChars: 0,
+        totalChars: stats.totalChars,
+      };
     }
 
     const fetchedAt = params.fetchedAt || new Date().toISOString();
@@ -203,7 +250,9 @@ export class KnowledgeIndex {
 
     let embeddings: number[][] | null = null;
     if (params.providers) {
-      embeddings = await params.providers.embedTexts(pieces.slice(0, 20));
+      embeddings = await params.providers.embedTexts(
+        pieces.slice(0, KNOWLEDGE_MAX_EMBEDDED_CHUNKS)
+      );
     }
 
     for (let i = 0; i < pieces.length; i += 1) {
@@ -230,6 +279,9 @@ export class KnowledgeIndex {
     return {
       indexedChunks: pieces.length,
       usedGeminiEmbeddings: Boolean(embeddings),
+      chunksTruncated: stats.truncated,
+      indexedChars: stats.indexedChars,
+      totalChars: stats.totalChars,
     };
   }
 

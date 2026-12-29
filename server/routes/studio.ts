@@ -11,7 +11,18 @@ import {
   type ProviderScorecardSummary,
 } from '../providers/adapters.ts';
 import { resolveOwnerUid } from '../security.ts';
-import type { StudioStore } from '../studioStore.ts';
+import fs from 'node:fs';
+import {
+  DOCUMENTS_MAX,
+  DOCUMENT_VERSIONS_MAX,
+  type StudioStore,
+} from '../studioStore.ts';
+import {
+  KNOWLEDGE_MAX_CHUNKS,
+  KNOWLEDGE_MAX_EMBEDDED_CHUNKS,
+} from '../capabilities/knowledgeIndex.ts';
+import { DEFAULT_VALIDATION_RULES } from '../defaultFileFormats.ts';
+import type { StoredDocumentItem } from '../types.ts';
 import type { MemoryScope, MemoryTier } from '../types.ts';
 import {
   memoryCreateSchema,
@@ -57,6 +68,69 @@ export function createStudioRouter(
 ): Router {
   const router = Router();
 
+  // Fase 21: reindexar RAG al crear/editar/restaurar; nunca responder con
+  // la versión vieja. Sin texto, se retira del índice y se avisa.
+  const reindexDocument = async (
+    doc: StoredDocumentItem,
+    ownerUid: string
+  ): Promise<{
+    indexedChunks: number;
+    chunksTruncated: boolean;
+    notice: string;
+  } | null> => {
+    if (!knowledgeIndex) return null;
+    try {
+      if (!doc.extractedText?.trim()) {
+        knowledgeIndex.removeSource(`doc:${doc.id}`, ownerUid);
+        return {
+          indexedChunks: 0,
+          chunksTruncated: false,
+          notice: `«${doc.filename}» sin texto extraíble: no se puede buscar en RAG.`,
+        };
+      }
+      const stats = await knowledgeIndex.indexSource({
+        ownerUid,
+        sourceId: `doc:${doc.id}`,
+        sourceType: 'document',
+        title: doc.filename,
+        urlOrPath: doc.filename,
+        text: doc.extractedText,
+        providers,
+      });
+      return {
+        indexedChunks: stats.indexedChunks,
+        chunksTruncated: stats.chunksTruncated,
+        notice: stats.chunksTruncated
+          ? `Indexado en RAG: ${doc.filename} (${stats.indexedChunks} fragmentos, tope ${KNOWLEDGE_MAX_CHUNKS}: el resto del texto quedó fuera del índice).`
+          : `Indexado en RAG: ${doc.filename} (${stats.indexedChunks} fragmentos).`,
+      };
+    } catch {
+      return {
+        indexedChunks: 0,
+        chunksTruncated: false,
+        notice: `No se pudo reindexar «${doc.filename}» en RAG; pulsa RAG para reintentar.`,
+      };
+    }
+  };
+
+  // Fase 21: expulsados por el tope de 180 salen también del RAG y se avisan.
+  const collectEvicted = (ownerUid: string): string[] => {
+    const evicted = studioStore.drainEvictedDocuments();
+    for (const old of evicted) {
+      knowledgeIndex?.removeSource(`doc:${old.id}`, old.ownerUid || ownerUid);
+    }
+    return evicted.map((d) => d.filename);
+  };
+
+  const documentLimits = (ownerUid: string) => ({
+    maxDocuments: DOCUMENTS_MAX,
+    totalDocuments: studioStore.listDocuments('', ownerUid).length,
+    maxVersions: DOCUMENT_VERSIONS_MAX,
+    maxTextChars: DEFAULT_VALIDATION_RULES.maxTextExtractChars,
+    maxChunksPerDocument: KNOWLEDGE_MAX_CHUNKS,
+    maxEmbeddedChunks: KNOWLEDGE_MAX_EMBEDDED_CHUNKS,
+  });
+
   // --- Studio Settings ---
   router.get('/settings', (req, res) => {
     const ownerUid = resolveOwnerUid(req);
@@ -80,10 +154,13 @@ export function createStudioRouter(
   router.get('/documents', (req, res) => {
     const ownerUid = resolveOwnerUid(req);
     const q = typeof req.query.q === 'string' ? req.query.q : '';
-    res.json({ documents: studioStore.listDocuments(q, ownerUid) });
+    res.json({
+      documents: studioStore.listDocuments(q, ownerUid),
+      limits: documentLimits(ownerUid),
+    });
   });
 
-  router.post('/documents', (req, res) => {
+  router.post('/documents', async (req, res) => {
     try {
       const ownerUid = resolveOwnerUid(req);
       const parsed = parseWithSchema(documentCreateSchema, req.body || {});
@@ -106,10 +183,23 @@ export function createStudioRouter(
         status: 'completed',
         severity: 'info',
       });
+      const evictedDocuments = collectEvicted(ownerUid);
+      const rag = await reindexDocument(docItem, ownerUid);
       res.status(201).json({
         ok: true,
         document: docItem,
         documents: studioStore.listDocuments('', ownerUid),
+        limits: documentLimits(ownerUid),
+        evictedDocuments,
+        rag,
+        notice: [
+          rag?.notice,
+          evictedDocuments.length > 0
+            ? `Tope de ${DOCUMENTS_MAX} documentos: salió de la biblioteca ${evictedDocuments.join(', ')} (también de RAG).`
+            : '',
+        ]
+          .filter(Boolean)
+          .join(' '),
       });
     } catch (err: unknown) {
       res.status(400).json({
@@ -118,7 +208,7 @@ export function createStudioRouter(
     }
   });
 
-  router.patch('/documents/:id', (req, res) => {
+  router.patch('/documents/:id', async (req, res) => {
     try {
       const ownerUid = resolveOwnerUid(req);
       const parsed = parseWithSchema(documentUpdateSchema, req.body || {});
@@ -151,10 +241,14 @@ export function createStudioRouter(
         status: 'completed',
         severity: 'info',
       });
+      const rag = await reindexDocument(updated, ownerUid);
       res.json({
         ok: true,
         document: updated,
         documents: studioStore.listDocuments('', ownerUid),
+        limits: documentLimits(ownerUid),
+        rag,
+        notice: rag?.notice || '',
       });
     } catch (err: unknown) {
       res.status(400).json({
@@ -179,7 +273,7 @@ export function createStudioRouter(
     });
   });
 
-  router.post('/documents/:id/restore', (req, res) => {
+  router.post('/documents/:id/restore', async (req, res) => {
     try {
       const ownerUid = resolveOwnerUid(req);
       const parsed = parseWithSchema(documentRestoreSchema, req.body || {});
@@ -206,10 +300,14 @@ export function createStudioRouter(
         recovered: true,
         severity: 'info',
       });
+      const rag = await reindexDocument(updated, ownerUid);
       res.json({
         ok: true,
         document: updated,
         documents: studioStore.listDocuments('', ownerUid),
+        limits: documentLimits(ownerUid),
+        rag,
+        notice: rag?.notice || '',
       });
     } catch (err: unknown) {
       res.status(400).json({
@@ -225,7 +323,31 @@ export function createStudioRouter(
       res.status(404).json({ error: 'Documento no encontrado.' });
       return;
     }
-    const rawFormat = String(req.query.format || docItem.editableFormat || 'txt').toLowerCase();
+    const rawFormat = String(
+      req.query.format || (docItem.original ? 'original' : docItem.editableFormat || 'txt')
+    ).toLowerCase();
+    // Fase 21: descargar el archivo original tal cual se subió.
+    if (rawFormat === 'original') {
+      const originalPath = studioStore.getDocumentOriginalPath(docItem);
+      if (!docItem.original || !originalPath) {
+        res.status(404).json({
+          error:
+            'Este documento no tiene original guardado (es anterior a la Fase 21 o se creó en el editor). Descarga el texto extraído en .txt/.md/.json.',
+        });
+        return;
+      }
+      const safeOriginal = docItem.original.filename.replace(/["\r\n]/g, '') || 'documento';
+      res.setHeader(
+        'Content-Type',
+        docItem.original.mimeType || 'application/octet-stream'
+      );
+      res.setHeader(
+        'Content-Disposition',
+        `attachment; filename="${safeOriginal}"`
+      );
+      res.send(fs.readFileSync(originalPath));
+      return;
+    }
     const safeBase = docItem.filename.replace(/\.(md|txt|json)$/i, '').replace(/["\r\n]/g, '') || 'documento';
     if (rawFormat === 'json') {
       res.setHeader('Content-Type', 'application/json; charset=utf-8');
