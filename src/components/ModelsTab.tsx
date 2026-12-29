@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   CheckCircle2,
   Cpu,
@@ -18,6 +18,7 @@ import type {
   StudioSettings,
 } from '../types';
 import { apiFetch, readJsonResponse } from '../utils/http';
+import { PRICING_META, PRICING_OVERRIDES_KEY, SPEED_META, SPEED_OVERRIDES_KEY, classifyPricing, classifySpeed, readOverrides, writeOverride, type ModelPricingClass, type ModelSpeedLabel } from '../utils/modelBadges';
 
 interface ModelsTabProps {
   catalog: ModelCatalogEntry[];
@@ -72,6 +73,12 @@ export function ModelsTab({
     providers[0]?.name || 'Groq'
   );
   const [discovering, setDiscovering] = useState(false);
+  const [pricingFilter, setPricingFilter] = useState<ModelPricingClass | 'all'>('all');
+  const [speedFilter, setSpeedFilter] = useState<ModelSpeedLabel | 'all'>('all');
+  const [modelLatency, setModelLatency] = useState<Record<string, { avgLatencyMs: number; samples: number }>>({});
+  useEffect(() => { apiFetch('/api/studio/usage').then((r) => r.json()).then((d) => { const map: Record<string, { avgLatencyMs: number; samples: number }> = {}; for (const m of d?.byModel || []) map[`${m.providerName}::${m.modelId}`] = { avgLatencyMs: m.avgLatencyMs || 0, samples: m.requests || 0 }; setModelLatency(map); }).catch(() => {}); }, []);
+  const pricingOf = useCallback((e: ModelCatalogEntry) => classifyPricing({ modelId: e.id, tier: e.tier, freeModeAllowed: e.freeModeAllowed, manualOverride: readOverrides<'gratis' | 'paga' | 'invalido'>(PRICING_OVERRIDES_KEY)[`${e.providerName}::${e.id}`] || null }), []);
+  const speedOf = useCallback((e: ModelCatalogEntry) => classifySpeed({ avgLatencyMs: modelLatency[`${e.providerName}::${e.id}`]?.avgLatencyMs, samples: modelLatency[`${e.providerName}::${e.id}`]?.samples, manualOverride: readOverrides<ModelSpeedLabel>(SPEED_OVERRIDES_KEY)[`${e.providerName}::${e.id}`] || null }), [modelLatency]);
 
   const favoriteSet = useMemo(
     () => new Set(settings.favoriteModels || []),
@@ -97,6 +104,8 @@ export function ModelsTab({
       if (capFilter !== 'all' && !entry.capabilities.includes(capFilter)) {
         return false;
       }
+      if (pricingFilter !== 'all' && pricingOf(entry) !== pricingFilter) return false;
+      if (speedFilter !== 'all' && speedOf(entry) !== speedFilter) return false;
       if (tierFilter !== 'all' && entry.tier !== tierFilter) {
         return false;
       }
@@ -114,6 +123,10 @@ export function ModelsTab({
     providerFilter,
     capFilter,
     tierFilter,
+    pricingFilter,
+    speedFilter,
+    pricingOf,
+    speedOf,
     search,
   ]);
 
@@ -156,7 +169,7 @@ export function ModelsTab({
               Catálogo Unificado de Modelos
             </h2>
             <p className="text-[12px] text-slate-400">
-              {filtered.length} modelo(s) visibles · Capacidades, niveles gratuitos y activación rápida
+              {filtered.length} modelo(s) visibles · 🟢 {catalog.filter((e) => pricingOf(e) === 'gratis').length} gratis · 🟠 {catalog.filter((e) => pricingOf(e) === 'desconocido').length} desconocido · 🔴 {catalog.filter((e) => pricingOf(e) === 'paga').length} de paga
             </p>
           </div>
         </div>
@@ -250,6 +263,20 @@ export function ModelsTab({
           <option value="paid">De pago</option>
         </select>
 
+        <select value={pricingFilter} onChange={(e) => setPricingFilter(e.target.value as ModelPricingClass | 'all')} aria-label="Filtrar por clase" className="field-input py-1.5 text-[12px]">
+          <option value="all">Gratis / Desconocido / De paga</option>
+          <option value="gratis">🟢 Gratis</option>
+          <option value="desconocido">🟠 Desconocido</option>
+          <option value="paga">🔴 De paga</option>
+          <option value="invalido">🟣 Inválido</option>
+        </select>
+        <select value={speedFilter} onChange={(e) => setSpeedFilter(e.target.value as ModelSpeedLabel | 'all')} aria-label="Filtrar por velocidad" className="field-input py-1.5 text-[12px]">
+          <option value="all">Toda velocidad</option>
+          <option value="rapido">Rápido</option>
+          <option value="regular">Regular</option>
+          <option value="lento">Lento</option>
+          <option value="sin_medir">Sin medir</option>
+        </select>
         <label className="flex cursor-pointer items-center gap-1.5 rounded-md border border-[var(--border-hairline)] bg-[var(--bg-input)] px-2.5 py-1.5 text-[12px] text-slate-300">
           <input
             type="checkbox"
@@ -369,6 +396,9 @@ export function ModelsTab({
                           {CAP_LABELS[cap]}
                         </span>
                       ))}
+                      <span className={`rounded border px-1.5 py-0.5 text-[10.5px] font-semibold ${PRICING_META[pricingOf(entry)].badge}`}>{pricingOf(entry) === 'gratis' ? 'Gratis' : pricingOf(entry) === 'paga' ? 'De paga' : pricingOf(entry) === 'invalido' ? 'Inválido' : 'Desconocido'}</span>
+                      <span className={`rounded border px-1.5 py-0.5 text-[10.5px] font-semibold ${SPEED_META[speedOf(entry)].badge}`}>{SPEED_META[speedOf(entry)].label}{modelLatency[`${entry.providerName}::${entry.id}`] ? ` · ${(modelLatency[`${entry.providerName}::${entry.id}`].avgLatencyMs / 1000).toFixed(1)}s` : ''}</span>
+                      {configuredProvider?.isolatedKind && <span className="rounded border border-rose-500/70 bg-rose-500/15 px-1.5 py-0.5 text-[10.5px] font-semibold text-rose-300">⛔ Aislado ({configuredProvider.isolatedKind === 'clave_invalida' ? 'clave inválida' : configuredProvider.isolatedKind})</span>}
                       {entry.contextWindow && (
                         <span className="tabular-nums rounded border border-slate-800 bg-[var(--bg-input)] px-1.5 py-0.5 font-mono text-[10.5px] text-slate-400">
                           {Math.round(entry.contextWindow / 1000)}k ctx
@@ -390,6 +420,7 @@ export function ModelsTab({
                       {isActiveModel ? 'Seleccionado' : 'Activar modelo'}
                     </button>
 
+                    <button type="button" className={`rounded border px-2 py-1 text-[11px] font-semibold ${PRICING_META.invalido.badge}`} onClick={() => { const nowInvalid = pricingOf(entry) !== 'invalido'; writeOverride(PRICING_OVERRIDES_KEY, entry.providerName, entry.id, nowInvalid ? 'invalido' : null); apiFetch('/api/studio/invalid-models', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ providerName: entry.providerName, modelId: entry.id, invalid: nowInvalid }) }).catch(() => {}); onStatusMessage(nowInvalid ? `${entry.id} marcado INVÁLIDO: fuera del automático` : `${entry.id} ya no está inválido`); }}>{pricingOf(entry) === 'invalido' ? 'Quitar inválido' : 'Marcar inválido'}</button>
                     <button
                       type="button"
                       disabled={blockedByFreeMode || isImageOnly}

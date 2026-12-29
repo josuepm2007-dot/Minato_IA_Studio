@@ -940,3 +940,7 @@ pendiente» en síntesis bloqueada y proxy de preview con CORS por headers
 pedidos + 502 transitorio reintentable / «Backend activo» solo escuchando.
 Pruebas: `tests/fase181Propiedad.test.ts` (7). Siguiente módulo en orden
 de menú: Modelos (7 de 17).
+
+## Fase 19 · Modelos (7 de 17) (local, sin publicar, 2026-12-29)
+
+- Colores neón por clase (gratis verde, desconocido naranja, paga rojo) y velocidad Rápido/Regular/Lento/Sin medir desde latencia real, compartidos entre selector de Proveedores (panel visual con buscador/conteos) y módulo Modelos (insignias + filtros + aislamiento visible). Override manual de clase/velocidad persistente. Pruebas `tests/fase19Modelos.test.ts` (6).

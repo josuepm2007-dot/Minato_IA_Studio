@@ -549,6 +549,13 @@ export class UsageTracker {
       errorMessage: entry.errorMessage?.slice(0, 300),
     };
 
+    // Fase 19: modelo que el proveedor lista pero no funciona — tras 2
+    // fallos de modelo inexistente/inválido queda INVÁLIDO automático
+    // (fuera del automático) hasta que Josué lo reclasifique.
+    if (!entry.ok && /model_not_found|model not found|does not exist|invalid_model|invalid model|no existe|no está disponible para chat/i.test(entry.errorMessage || '')) {
+      const prior = this.records.filter((r) => !r.ok && r.providerName === entry.providerName && r.modelId === entry.modelId && /model_not_found|model not found|does not exist|invalid_model|invalid model|no existe/i.test(r.errorMessage || '')).length;
+      if (prior >= 1) this.markPermanentGone(entry.providerName, entry.modelId, `INVÁLIDO automático: ${entry.providerName}/${entry.modelId} falló repetidamente como modelo inexistente/no válido.`, 404, owner);
+    }
     this.records.unshift(record);
     if (this.records.length > 600) {
       this.records.length = 600;

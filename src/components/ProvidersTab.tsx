@@ -33,6 +33,7 @@ import type {
   ResilienceOverviewSnapshot,
 } from '../types';
 import { apiFetch, readJsonResponse } from '../utils/http';
+import { PRICING_META, PRICING_OVERRIDES_KEY, SPEED_META, SPEED_OVERRIDES_KEY, classifyPricing, classifySpeed, readOverrides, writeOverride, type ModelSpeedLabel } from '../utils/modelBadges';
 import {
   detectKeyMismatch,
   findEndpointUrlIssue,
@@ -207,6 +208,8 @@ export function ProvidersTab({
   const [loadingModels, setLoadingModels] = useState(false);
   const [availableModels, setAvailableModels] = useState<string[]>([]);
   const [modelSearch, setModelSearch] = useState('');
+  const [modelLatency, setModelLatency] = useState<Record<string, { avgLatencyMs: number; samples: number }>>({});
+  useEffect(() => { apiFetch('/api/studio/usage').then((r) => r.json()).then((d) => { const map: Record<string, { avgLatencyMs: number; samples: number }> = {}; for (const m of d?.byModel || []) map[`${m.providerName}::${m.modelId}`] = { avgLatencyMs: m.avgLatencyMs || 0, samples: m.requests || 0 }; setModelLatency(map); }).catch(() => {}); }, []);
   const [showKey, setShowKey] = useState(false);
   const [backupLabel, setBackupLabel] = useState('');
   const [backupKeyInput, setBackupKeyInput] = useState('');
@@ -1648,24 +1651,36 @@ export function ProvidersTab({
                   </div>
 
                   {availableModels.length > 0 && (() => {
-                    const overrides = (() => { try { return JSON.parse(localStorage.getItem('minato-model-pricing-overrides') || '{}'); } catch { return {}; } })();
-                    const cls = (m: string) => overrides[`${name}::${m}`] || (m.toLowerCase().endsWith(':free') ? 'gratis' : (m.toLowerCase().endsWith('.paid') || m.toLowerCase().includes('-paid')) ? 'paga' : 'desconocido');
+                    const overrides = readOverrides<'gratis' | 'paga' | 'invalido'>(PRICING_OVERRIDES_KEY);
+                    const speedOverrides = readOverrides<ModelSpeedLabel>(SPEED_OVERRIDES_KEY);
+                    const latency = (m: string) => modelLatency[`${name}::${m}`];
+                    const cls = (m: string) => classifyPricing({ modelId: m, manualOverride: overrides[`${name}::${m}`] || null });
+                    const spd = (m: string) => classifySpeed({ avgLatencyMs: latency(m)?.avgLatencyMs, samples: latency(m)?.samples, manualOverride: speedOverrides[`${name}::${m}`] || null });
                     const q = modelSearch.trim().toLowerCase();
                     const shown = availableModels.filter((m) => !q || m.toLowerCase().includes(q));
-                    const groups = (['gratis', 'desconocido', 'paga'] as const).map((g) => ({ g, items: shown.filter((m) => cls(m) === g) }));
+                    const groups = (['gratis', 'desconocido', 'paga', 'invalido'] as const).map((g) => ({ g, items: shown.filter((m) => cls(m) === g).sort((a, b) => (latency(a)?.avgLatencyMs ?? Number.MAX_SAFE_INTEGER) - (latency(b)?.avgLatencyMs ?? Number.MAX_SAFE_INTEGER)) }));
                     const counts = groups.map(({ g }) => `${g}: ${availableModels.filter((m) => cls(m) === g).length}`).join(' · ');
                     return (
-                      <div className="space-y-1">
+                      <div className="space-y-1.5">
                         <input value={modelSearch} onChange={(e) => setModelSearch(e.target.value)} placeholder={`Buscar entre ${availableModels.length} modelos (${counts})`} className="field-input w-full text-[12px]" />
-                        <select value={availableModels.includes(model) ? model : ''} onChange={(e) => { if (e.target.value) setModel(e.target.value); }} className="field-input w-full font-mono text-[12px]">
-                          <option value="">Seleccionar modelo ({counts})...</option>
+                        <div className="max-h-72 space-y-2 overflow-y-auto rounded-lg border border-slate-700/70 bg-slate-950/60 p-2" role="listbox" aria-label="Seleccionar modelo">
                           {groups.map(({ g, items }) => items.length > 0 && (
-                            <optgroup key={g} label={g === 'gratis' ? 'Gratis' : g === 'paga' ? 'De paga (no se usa en automático sin tu autorización)' : 'Desconocido (se trata como de paga)'}>
-                              {items.slice(0, 200).map((m) => <option key={m} value={m}>{m}</option>)}
-                            </optgroup>
+                            <div key={g}>
+                              <div className={`px-1 pb-1 text-[11px] font-bold tracking-wide uppercase ${PRICING_META[g].header}`}>{PRICING_META[g].label} · {items.length}</div>
+                              <div className="space-y-1">
+                                {items.slice(0, 200).map((m) => (
+                                  <button key={m} type="button" role="option" aria-selected={model === m} onClick={() => setModel(m)} className={`flex w-full items-center gap-2 rounded-md border px-2 py-1.5 text-left font-mono text-[12px] ${model === m ? 'border-sky-400/80 bg-sky-400/15 text-slate-50' : 'border-slate-800 bg-slate-900/60 text-slate-200 hover:border-slate-600'}`}>
+                                    <span className={`h-2 w-2 shrink-0 rounded-full ${PRICING_META[g].dot}`} />
+                                    <span className="min-w-0 flex-1 truncate">{m}</span>
+                                    <span className={`shrink-0 rounded border px-1.5 py-0.5 text-[10px] font-semibold ${PRICING_META[g].badge}`}>{g === 'gratis' ? 'Gratis' : g === 'paga' ? 'De paga' : g === 'invalido' ? 'Inválido' : 'Desconocido'}</span>
+                                    <span className={`shrink-0 rounded border px-1.5 py-0.5 text-[10px] font-semibold ${SPEED_META[spd(m)].badge}`}>{SPEED_META[spd(m)].label}{latency(m) ? ` · ${(latency(m)!.avgLatencyMs / 1000).toFixed(1)}s` : ''}</span>
+                                  </button>
+                                ))}
+                              </div>
+                            </div>
                           ))}
-                        </select>
-                        {model && <div className="flex gap-2 text-[11px]"><span>Reclasificar «{model}»:</span>{(['gratis', 'paga'] as const).map((g) => <button key={g} type="button" className="btn-base py-0.5 px-2" onClick={() => { const o = { ...overrides, [`${name}::${model}`]: g }; localStorage.setItem('minato-model-pricing-overrides', JSON.stringify(o)); setModelSearch((v) => v); }}>{g}</button>)}</div>}
+                        </div>
+                        {model && <div className="flex flex-wrap items-center gap-2 text-[11px]"><span>Reclasificar «{model}»:</span>{(['gratis', 'paga', 'invalido'] as const).map((g) => <button key={g} type="button" className={`rounded border px-2 py-0.5 font-semibold ${PRICING_META[g].badge}`} onClick={() => { writeOverride(PRICING_OVERRIDES_KEY, name, model, g); apiFetch('/api/studio/invalid-models', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ providerName: name, modelId: model, invalid: g === 'invalido' }) }).catch(() => {}); setModelSearch((v) => v); }}>{g === 'invalido' ? 'Inválido' : g}</button>)}{(['rapido', 'regular', 'lento'] as const).map((g) => <button key={g} type="button" className={`rounded border px-2 py-0.5 font-semibold ${SPEED_META[g].badge}`} onClick={() => { writeOverride(SPEED_OVERRIDES_KEY, name, model, g); setModelSearch((v) => v); }}>{SPEED_META[g].label}</button>)}</div>}
                       </div>
                     );
                   })()}

@@ -80,8 +80,10 @@ describe('Fase 18 añadido: clasificación paga/gratis', () => {
   });
   it('selector agrupado con buscador y conteos', () => {
     const ui = src('src/components/ProvidersTab.tsx');
-    expect(ui).toContain('De paga (no se usa en automático');
-    expect(ui).toContain('minato-model-pricing-overrides');
+    // Fase 19: la etiqueta y la clave viven en el módulo compartido.
+    expect(src('src/utils/modelBadges.ts')).toContain('De paga (no se usa en automático');
+    expect(src('src/utils/modelBadges.ts')).toContain('minato-model-pricing-overrides');
+    expect(ui).toContain('PRICING_META');
     expect(ui).toContain('Buscar entre');
   });
 });

@@ -4,8 +4,8 @@ Generado por `node scripts/route-inventory.mjs` (Fase 3, 2026-12-27). No editar 
 
 ## Resumen
 
-- Rutas declaradas: **387** (DELETE 20, GET 142, PATCH 8, POST 215, PUT 2).
-- autenticada: **375**
+- Rutas declaradas: **388** (DELETE 20, GET 142, PATCH 8, POST 216, PUT 2).
+- autenticada: **376**
 - pública: **9**
 - token: **3**
 - Middleware con token propio fuera del conteo: `ALL /live-preview/*` (token de vista previa firmado, TTL 2 h, aislamiento por proyecto; `createLivePreviewMiddleware` en `server/routes/liveStudio.ts`).
@@ -342,10 +342,11 @@ Generado por `node scripts/route-inventory.mjs` (Fase 3, 2026-12-27). No editar 
 | GET | `/api/settings` | autenticada | server/routes/studio.ts:61 |
 | PATCH | `/api/settings` | autenticada | server/routes/studio.ts:66 |
 | GET | `/api/status` | autenticada | server.ts:601 |
-| GET | `/api/studio/community-quota` | autenticada | server/routes/studio.ts:583 |
+| GET | `/api/studio/community-quota` | autenticada | server/routes/studio.ts:594 |
 | POST | `/api/studio/favorites` | autenticada | server/routes/studio.ts:541 |
+| POST | `/api/studio/invalid-models` | autenticada | server/routes/studio.ts:552 |
 | GET | `/api/studio/operational-stats` | autenticada | server/routes/studio.ts:535 |
-| GET | `/api/studio/scorecards` | autenticada | server/routes/studio.ts:552 |
+| GET | `/api/studio/scorecards` | autenticada | server/routes/studio.ts:563 |
 | GET | `/api/studio/usage` | autenticada | server/routes/studio.ts:528 |
 | GET | `/api/tasks` | autenticada | server/routes/studio.ts:370 |
 | POST | `/api/tasks/:id/cancel` | autenticada | server/routes/studio.ts:375 |

@@ -87,3 +87,22 @@ export function modelSpeedClassLabel(cls: ModelSpeedClass): string {
       return 'modelo en probatoria (sin historial suficiente)';
   }
 }
+
+export type ModelSpeedLabel = 'rapido' | 'regular' | 'lento' | 'sin_medir';
+
+/** Fase 19 · Etiqueta visible de velocidad desde latencia real (14.9):
+ * rápido ≤15s, lento ≥30s, entre = regular, sin historial = sin medir.
+ * El override manual de Josué manda sobre la medición. */
+export function classifyModelSpeedLabel(input: {
+  avgLatencyMs?: number;
+  samples?: number;
+  manualOverride?: ModelSpeedLabel | null;
+}): ModelSpeedLabel {
+  if (input.manualOverride && input.manualOverride !== 'sin_medir') return input.manualOverride;
+  const avg = Number(input.avgLatencyMs || 0);
+  const samples = Number(input.samples || 0);
+  if (!avg || samples <= 0) return 'sin_medir';
+  if (avg <= MODEL_FAST_MAX_AVG_MS) return 'rapido';
+  if (avg >= MODEL_SLOW_MIN_AVG_MS) return 'lento';
+  return 'regular';
+}

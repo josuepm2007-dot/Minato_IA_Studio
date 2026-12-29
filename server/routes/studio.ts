@@ -549,6 +549,17 @@ export function createStudioRouter(
     res.json({ favoriteModels: settings.favoriteModels || [], settings });
   });
 
+  router.post('/studio/invalid-models', (req, res) => {
+    const ownerUid = resolveOwnerUid(req);
+    const providerName = typeof req.body?.providerName === 'string' ? req.body.providerName.trim() : '';
+    const modelId = typeof req.body?.modelId === 'string' ? req.body.modelId.trim() : '';
+    if (!providerName || !modelId) { res.status(400).json({ error: 'providerName y modelId son obligatorios.' }); return; }
+    const tracker = orchestrator.getUsageTracker();
+    if (req.body?.invalid) tracker.markPermanentGone(providerName, modelId, `Marcado INVÁLIDO por Josué: ${providerName}/${modelId} no funciona aunque el proveedor lo liste.`, 0, ownerUid);
+    else tracker.clearPermanentGone(providerName, modelId, ownerUid);
+    res.json({ ok: true, providerName, modelId, invalid: Boolean(req.body?.invalid) });
+  });
+
   router.get('/studio/scorecards', (req, res) => {
     const ownerUid = resolveOwnerUid(req);
     const publicProviders = providers ? providers.listPublic(ownerUid) : [];
