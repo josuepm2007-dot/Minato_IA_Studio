@@ -351,6 +351,7 @@ export abstract class GlobalOrchestratorToolchainsLayer extends GlobalOrchestrat
             allowPaid,
             projectPath,
             ownerUid,
+            origin: 'chat_global',
           },
           this.providers,
           this.studioStore

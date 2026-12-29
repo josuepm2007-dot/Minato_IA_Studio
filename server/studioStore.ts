@@ -48,6 +48,8 @@ export function resolveStudioDataRoot(customBaseDir?: string): string {
 
 export const STUDIO_DATA_ROOT = resolveStudioDataRoot();
 export const MEDIA_ASSETS_DIR = path.join(STUDIO_DATA_ROOT, 'media-assets');
+// Fase 20: tope visible de la galería de imágenes (global, todos los dueños).
+export const MEDIA_GALLERY_MAX = 150;
 
 function atomicWriteJson(targetPath: string, data: unknown): void {
   const dir = path.dirname(targetPath);
@@ -1053,17 +1055,31 @@ export class StudioStore {
     return found;
   }
 
-  saveMediaAsset(asset: MediaAsset, buffer: Buffer): MediaAsset {
+  saveMediaAsset(
+    asset: MediaAsset,
+    buffer: Buffer
+  ): { asset: MediaAsset; evicted: MediaAsset[] } {
     const normalized: MediaAsset = {
       ...asset,
       ownerUid: normalizeUid(asset.ownerUid),
     };
-    const targetFile = path.join(this.mediaAssetsDir, normalized.filename);
+    const targetFile = path.join(this.mediaAssetsDir, path.basename(normalized.filename));
     fs.writeFileSync(targetFile, buffer);
     this.media.unshift(normalized);
-    this.media = this.media.slice(0, 150);
+    // Fase 20: al pasar el tope, las más viejas salen de la lista Y su
+    // archivo se borra del disco (antes quedaban huérfanos sin registro).
+    const evicted = this.media.slice(MEDIA_GALLERY_MAX);
+    this.media = this.media.slice(0, MEDIA_GALLERY_MAX);
+    for (const old of evicted) {
+      const oldFile = path.join(this.mediaAssetsDir, path.basename(old.filename));
+      try {
+        if (fs.existsSync(oldFile)) fs.unlinkSync(oldFile);
+      } catch {
+        // Si el borrado falla, el registro ya salió; no bloquear la generación.
+      }
+    }
     atomicWriteJson(this.mediaPath, this.media);
-    return normalized;
+    return { asset: normalized, evicted };
   }
 
   updateMediaAsset(id: string, patch: Partial<MediaAsset>, ownerUid?: string): MediaAsset | null {

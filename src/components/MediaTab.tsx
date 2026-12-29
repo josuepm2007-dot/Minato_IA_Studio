@@ -9,7 +9,7 @@ import {
   Trash2,
   Wand2,
 } from 'lucide-react';
-import type { MediaAsset, PublicProvider, StudioSettings } from '../types';
+import type { MediaAsset, ModelCatalogEntry, PublicProvider, StudioSettings } from '../types';
 import {
   apiFetch,
   fetchAuthenticatedBlobUrl,
@@ -17,9 +17,18 @@ import {
   requestServerApproval,
 } from '../utils/http';
 import type { SavedProviderRecord } from '../utils/providerStorage';
+import {
+  MEDIA_GALLERY_MAX,
+  imageChoicesFromCatalog,
+  originLabel,
+  referenceSupported,
+  seedSupported,
+  type ImageModelChoice,
+} from '../utils/imageModels';
 
 interface MediaTabProps {
   assets: MediaAsset[];
+  catalog?: ModelCatalogEntry[];
   providers: PublicProvider[];
   activeProjectPath: string;
   settings: StudioSettings;
@@ -39,56 +48,6 @@ interface MediaTabProps {
   onAlert: (title: string, message: string) => Promise<void>;
   onStatusMessage: (msg: string) => void;
 }
-
-const IMAGE_MODELS: Array<{
-  provider: string;
-  modelId: string;
-  label: string;
-  free: boolean;
-}> = [
-  {
-    provider: 'Pollinations',
-    modelId: 'flux',
-    label: 'Pollinations · Flux (Gratis sin key)',
-    free: true,
-  },
-  {
-    provider: 'Pollinations',
-    modelId: 'kontext',
-    label: 'Pollinations · Kontext (Gratis sin key)',
-    free: true,
-  },
-  {
-    provider: 'Pollinations',
-    modelId: 'turbo',
-    label: 'Pollinations · Turbo rápido (Gratis)',
-    free: true,
-  },
-  {
-    provider: 'Gemini',
-    modelId: 'gemini-3.1-flash-lite-image',
-    label: 'Gemini · 3.1 Flash Lite Image (Gratis con key)',
-    free: true,
-  },
-  {
-    provider: 'Gemini',
-    modelId: 'gemini-nano-banana-3',
-    label: 'Gemini · Nano Banana 3 (Gratis con key)',
-    free: true,
-  },
-  {
-    provider: 'Gemini',
-    modelId: 'gemini-3-pro-image',
-    label: 'Gemini · 3 Pro Image (Pago)',
-    free: false,
-  },
-  {
-    provider: 'OpenAI',
-    modelId: 'gpt-image-1',
-    label: 'OpenAI · GPT Image 1 (Pago)',
-    free: false,
-  },
-];
 
 function AuthMediaImage({
   asset,
@@ -152,6 +111,7 @@ function AuthMediaImage({
 
 export function MediaTab({
   assets,
+  catalog = [],
   providers,
   activeProjectPath,
   settings,
@@ -172,9 +132,32 @@ export function MediaTab({
   const [generating, setGenerating] = useState(false);
   const [selectedAssetId, setSelectedAssetId] = useState<string>('');
 
-  const availableChoices = IMAGE_MODELS.filter((m) => allowPaid || m.free);
-  const activeChoice =
-    availableChoices[selectedChoiceIdx] || availableChoices[0] || IMAGE_MODELS[0];
+  // Fase 20: una sola fuente, el catálogo del servidor (el mismo de
+  // Modelos). Se pide sin filtro de gratuitos para que la etiqueta
+  // Gratis/De paga sea la del servidor y desmarcar la restricción muestre
+  // los de pago con su aviso, no una lista fija desincronizada.
+  const [fetchedCatalog, setFetchedCatalog] = useState<ModelCatalogEntry[]>([]);
+  useEffect(() => {
+    let active = true;
+    apiFetch('/api/providers/catalog?freeOnly=false')
+      .then((res) =>
+        readJsonResponse<{ models?: ModelCatalogEntry[] }>(res, 'Sin catálogo')
+      )
+      .then((data) => {
+        if (active && data.models?.length) setFetchedCatalog(data.models);
+      })
+      .catch(() => {
+        // Sin catálogo en vivo se usa el que ya cargó la app.
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+  const allChoices: ImageModelChoice[] = imageChoicesFromCatalog(
+    fetchedCatalog.length ? fetchedCatalog : catalog
+  );
+  const availableChoices = allChoices.filter((m) => allowPaid || m.free);
+  const activeChoice = availableChoices[selectedChoiceIdx] || availableChoices[0];
 
   const selectedAsset =
     assets.find((a) => a.id === selectedAssetId) || assets[0] || null;
@@ -182,8 +165,35 @@ export function MediaTab({
   const handleGenerate = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!prompt.trim()) {
-      await onAlert('Generación multimedia', 'Escribe un prompt descriptivo.');
+      await onAlert('Generación de imágenes', 'Escribe un prompt descriptivo.');
       return;
+    }
+    if (!activeChoice) {
+      await onAlert(
+        'Generación de imágenes',
+        'No hay modelos de imagen en el catálogo. Revisa Proveedores/Modelos.'
+      );
+      return;
+    }
+    // Fase 20: pago y expulsión de galería se avisan antes, no después.
+    const warnings: string[] = [];
+    if (!activeChoice.free) {
+      warnings.push(
+        `«${activeChoice.label}» es de pago: se cobrará a tu clave/cuenta del proveedor. MINATO no conoce el coste exacto antes de generar (quedará «coste sin dato» si el proveedor no lo devuelve).`
+      );
+    }
+    if (assets.length >= MEDIA_GALLERY_MAX) {
+      warnings.push(
+        `La galería está llena (${assets.length}/${MEDIA_GALLERY_MAX}): al generar, la imagen más vieja saldrá de la lista y su archivo se borrará del disco.`
+      );
+    }
+    if (warnings.length) {
+      const ok = await onConfirm(
+        'Antes de generar',
+        warnings.join('\n\n'),
+        'warning'
+      );
+      if (!ok) return;
     }
     setGenerating(true);
     onStatusMessage(
@@ -210,16 +220,22 @@ export function MediaTab({
           providerConfig: matchingProvider,
         }),
       });
-      const data = await readJsonResponse<{ asset: MediaAsset }>(
-        res,
-        'No se pudo generar la imagen.'
-      );
+      const data = await readJsonResponse<{
+        asset: MediaAsset;
+        evictedCount?: number;
+      }>(res, 'No se pudo generar la imagen.');
       await onRefreshMedia();
       setSelectedAssetId(data.asset.id);
-      onStatusMessage(`Imagen generada con ${data.asset.providerName}`);
+      onStatusMessage(
+        `Imagen generada con ${data.asset.providerName} · ${data.asset.costLabel || 'coste sin dato'}${
+          data.evictedCount
+            ? ` · salieron ${data.evictedCount} de la galería (tope ${MEDIA_GALLERY_MAX})`
+            : ''
+        }`
+      );
     } catch (err: unknown) {
       await onAlert(
-        'Generación multimedia',
+        'Generación de imágenes',
         err instanceof Error ? err.message : String(err)
       );
       onStatusMessage('Error generando imagen');
@@ -320,10 +336,10 @@ export function MediaTab({
           <ImageIcon size={17} className="text-emerald-400" />
           <div>
             <h2 className="text-[14px] font-semibold text-slate-100">
-              Estudio de Generación Multimedia
+              Estudio de generación de imágenes
             </h2>
             <p className="text-[12px] text-slate-400">
-              Crea ilustraciones, UI, recursos o edita desde una referencia
+              Solo imágenes: no genera video, audio ni 3D. Crea ilustraciones, UI, recursos o edita desde una referencia
             </p>
           </div>
         </div>
@@ -334,7 +350,7 @@ export function MediaTab({
               Motor y modelo visual
             </label>
             <select
-              value={availableChoices.indexOf(activeChoice)}
+              value={activeChoice ? availableChoices.indexOf(activeChoice) : -1}
               onChange={(e) => setSelectedChoiceIdx(Number(e.target.value))}
               className="field-input w-full text-[12.5px]"
             >
@@ -344,7 +360,14 @@ export function MediaTab({
                 </option>
               ))}
             </select>
-            {activeChoice.provider === 'Gemini' && !hasGeminiKey && (
+            {!activeChoice && (
+              <p className="text-[11.5px] text-amber-300">
+                Sin modelos de imagen en el catálogo
+                {allowPaid ? '' : ' gratuitos'}: revisa Proveedores/Modelos
+                {allowPaid ? '.' : ' o permite los de pago.'}
+              </p>
+            )}
+            {activeChoice?.provider === 'Gemini' && !hasGeminiKey && (
               <p className="text-[11.5px] text-amber-300">
                 Requiere API Key de Gemini configurada en Proveedores. Pollinations funciona sin clave.
               </p>
@@ -420,22 +443,50 @@ export function MediaTab({
             </div>
           )}
 
+          {activeChoice && seedInput.trim() && !seedSupported(activeChoice.provider) && (
+            <p className="text-[11.5px] text-amber-300">
+              La semilla solo la usa Pollinations: con {activeChoice.provider} se
+              ignorará.
+            </p>
+          )}
+          {activeChoice && referenceAssetId && !referenceSupported(activeChoice.provider) && (
+            <p className="text-[11.5px] text-amber-300">
+              La imagen de referencia solo la usa Gemini: con {activeChoice.provider}{' '}
+              se ignorará y se generará desde cero.
+            </p>
+          )}
+          {activeChoice && !activeChoice.free && (
+            <p className="rounded-md border border-rose-500/30 bg-rose-500/10 px-3 py-1.5 text-[11.5px] text-rose-300">
+              Modelo de pago: se cobrará a tu clave/cuenta. El coste exacto no se
+              conoce antes de generar.
+            </p>
+          )}
+
           <label className="flex cursor-pointer items-center gap-2 text-[12px] text-slate-300">
             <input
               type="checkbox"
               checked={!allowPaid}
-              onChange={(e) => {
+              onChange={async (e) => {
+                if (!e.target.checked) {
+                  // Fase 20: desmarcar autoriza pago; se avisa antes.
+                  const ok = await onConfirm(
+                    'Permitir modelos de pago',
+                    'Al desmarcar, podrás generar con modelos de pago (Gemini Image, OpenAI). Cada generación se cobrará a tu clave/cuenta del proveedor y MINATO no conoce el coste exacto antes de generar. ¿Continuar?',
+                    'warning'
+                  );
+                  if (!ok) return;
+                }
                 setAllowPaid(!e.target.checked);
                 setSelectedChoiceIdx(0);
               }}
               className="h-3.5 w-3.5 accent-emerald-400"
             />
-            Restringir a motores gratuitos (Pollinations / Gemini Flash Lite)
+            Restringir a motores gratuitos (Pollinations)
           </label>
 
           <button
             type="submit"
-            disabled={generating || !prompt.trim()}
+            disabled={generating || !prompt.trim() || !activeChoice}
             className="btn-base btn-primary w-full justify-center py-2 text-[13px]"
           >
             {generating ? (
@@ -495,6 +546,20 @@ export function MediaTab({
                     <div className="tabular-nums font-mono text-[11.5px] text-slate-400">
                       {selectedAsset.aspectRatio} · {selectedAsset.width}×
                       {selectedAsset.height} px
+                      {selectedAsset.dimensionsReal === false
+                        ? ' (pedidas; el archivo no declaró tamaño)'
+                        : selectedAsset.requestedWidth &&
+                            (selectedAsset.requestedWidth !== selectedAsset.width ||
+                              selectedAsset.requestedHeight !== selectedAsset.height)
+                          ? ` reales (pedidas ${selectedAsset.requestedWidth}×${selectedAsset.requestedHeight})`
+                          : ' reales'}
+                      {typeof selectedAsset.seedUsed === 'number'
+                        ? ` · semilla ${selectedAsset.seedUsed}`
+                        : ''}
+                    </div>
+                    <div className="text-[11.5px] text-slate-400">
+                      Origen: {originLabel(selectedAsset.origin)} ·{' '}
+                      {selectedAsset.costLabel || 'Coste sin dato (generación anterior)'}
                     </div>
                     {selectedAsset.savedToWorkspacePath && (
                       <div className="rounded-md border border-emerald-500/30 bg-emerald-500/10 px-3 py-1.5 font-mono text-[11.5px] text-emerald-300">
@@ -546,7 +611,7 @@ export function MediaTab({
             <section className="surface-panel flex flex-col items-center justify-center rounded-xl border border-dashed p-12 text-center">
               <ImageIcon size={28} className="mb-3 text-slate-600" />
               <h3 className="text-[15px] font-semibold text-slate-200">
-                Galería multimedia lista
+                Galería de imágenes lista
               </h3>
               <p className="mt-1.5 max-w-md text-[13px] text-slate-400">
                 Escribe un prompt en el panel izquierdo y genera ilustraciones o prototipos visuales con Pollinations gratuito, Gemini Image o OpenAI.
@@ -557,8 +622,15 @@ export function MediaTab({
           {assets.length > 0 && (
             <section className="space-y-3">
               <h3 className="text-[13px] font-semibold text-slate-300">
-                Historial generado ({assets.length})
+                Historial generado ({assets.length}/{MEDIA_GALLERY_MAX})
               </h3>
+              {assets.length >= MEDIA_GALLERY_MAX - 10 && (
+                <p className="text-[11.5px] text-amber-300">
+                  Galería casi llena: al llegar a {MEDIA_GALLERY_MAX}, cada imagen
+                  nueva expulsa la más vieja y borra su archivo del disco. Descarga
+                  o guarda en proyecto las que quieras conservar.
+                </p>
+              )}
               <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4">
                 {assets.map((asset) => {
                   const active = selectedAsset?.id === asset.id;
@@ -584,7 +656,8 @@ export function MediaTab({
                           {asset.prompt}
                         </div>
                         <div className="mt-0.5 truncate font-mono text-[10.5px] text-slate-500">
-                          {asset.providerName} · {asset.modelId}
+                          {asset.providerName} · {asset.modelId} ·{' '}
+                          {originLabel(asset.origin)}
                         </div>
                       </div>
                     </button>

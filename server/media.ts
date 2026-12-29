@@ -6,10 +6,11 @@ import { isAnyEncryptedSecret } from './cryptoVault.ts';
 import { safeFetch } from './netGuard.ts';
 import {
   assertSafeOutboundUrl,
+  isModelFreeModeAllowed,
   type ProviderRegistry,
   sanitizeApiKey,
 } from './providers.ts';
-import { MEDIA_ASSETS_DIR, type StudioStore } from './studioStore.ts';
+import { MEDIA_ASSETS_DIR, MEDIA_GALLERY_MAX, type StudioStore } from './studioStore.ts';
 import type { MediaAsset, TaskRecord } from './types.ts';
 
 export interface MediaGenerateInput {
@@ -24,6 +25,80 @@ export interface MediaGenerateInput {
   allowPaid?: boolean;
   projectPath?: string;
   ownerUid?: string;
+  origin?: 'multimedia' | 'chat_global';
+}
+
+// Fase 20: dimensiones reales desde la cabecera del archivo (PNG/JPEG/WebP),
+// no las pedidas. Devuelve null si no se puede leer la cabecera.
+export function imageDimensionsFromBuffer(
+  buffer: Buffer
+): { width: number; height: number } | null {
+  try {
+    // PNG: firma 8 bytes + IHDR (ancho/alto big-endian en 16/20)
+    if (
+      buffer.length >= 24 &&
+      buffer[0] === 0x89 && buffer[1] === 0x50 && buffer[2] === 0x4e && buffer[3] === 0x47
+    ) {
+      const width = buffer.readUInt32BE(16);
+      const height = buffer.readUInt32BE(20);
+      return width > 0 && height > 0 ? { width, height } : null;
+    }
+    // JPEG: recorrer segmentos hasta SOF0/SOF1/SOF2 (0xC0-0xC2)
+    if (buffer.length >= 4 && buffer[0] === 0xff && buffer[1] === 0xd8) {
+      let offset = 2;
+      while (offset + 9 < buffer.length) {
+        if (buffer[offset] !== 0xff) return null;
+        const marker = buffer[offset + 1];
+        const segLen = buffer.readUInt16BE(offset + 2);
+        if (marker >= 0xc0 && marker <= 0xc2) {
+          const height = buffer.readUInt16BE(offset + 5);
+          const width = buffer.readUInt16BE(offset + 7);
+          return width > 0 && height > 0 ? { width, height } : null;
+        }
+        if (segLen < 2) return null;
+        offset += 2 + segLen;
+      }
+      return null;
+    }
+    // WebP: RIFF....WEBP + VP8 / VP8L / VP8X
+    if (
+      buffer.length >= 30 &&
+      buffer.toString('ascii', 0, 4) === 'RIFF' &&
+      buffer.toString('ascii', 8, 12) === 'WEBP'
+    ) {
+      const chunk = buffer.toString('ascii', 12, 16);
+      if (chunk === 'VP8X') {
+        const width = 1 + (buffer[24] | (buffer[25] << 8) | (buffer[26] << 16));
+        const height = 1 + (buffer[27] | (buffer[28] << 8) | (buffer[29] << 16));
+        return { width, height };
+      }
+      if (chunk === 'VP8L' && buffer[20] === 0x2f) {
+        const bits =
+          buffer[21] | (buffer[22] << 8) | (buffer[23] << 16) | (buffer[24] << 24);
+        const width = 1 + (bits & 0x3fff);
+        const height = 1 + ((bits >> 14) & 0x3fff);
+        return { width, height };
+      }
+      if (chunk === 'VP8 ' && buffer.length >= 30) {
+        const width = buffer.readUInt16LE(26) & 0x3fff;
+        const height = buffer.readUInt16LE(28) & 0x3fff;
+        return width > 0 && height > 0 ? { width, height } : null;
+      }
+      return null;
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+// Fase 20: coste honesto por generación. Los proveedores de imagen no
+// devuelven el coste exacto en estas rutas: se dice «sin dato», no se inventa.
+export function mediaCostLabel(free: boolean, usageLabel?: string): string {
+  if (free) return 'Gratis';
+  return usageLabel
+    ? `De paga · uso: ${usageLabel} · coste exacto sin dato`
+    : 'De paga · coste sin dato';
 }
 
 function extensionFromMime(mimeType: string): string {
@@ -50,7 +125,7 @@ export async function generateMediaImage(
   input: MediaGenerateInput,
   providers: ProviderRegistry,
   studioStore: StudioStore
-): Promise<{ asset: MediaAsset; task: TaskRecord }> {
+): Promise<{ asset: MediaAsset; task: TaskRecord; evictedCount: number; galleryMax: number }> {
   const ownerUid = input.ownerUid?.trim() || 'local';
   const settings = studioStore.getSettings(ownerUid);
   const providerName = input.providerName.trim() || 'Pollinations';
@@ -87,11 +162,14 @@ export async function generateMediaImage(
     let buffer: Buffer;
     let mimeType = 'image/png';
     let revisedPrompt: string | undefined;
+    let usageLabel: string | undefined;
+    let seedUsed: number | undefined;
 
     const lowerProv = providerName.toLowerCase();
 
     if (lowerProv.includes('pollinations')) {
       const seed = input.seed ?? Math.floor(Math.random() * 1_000_000);
+      seedUsed = seed;
       const rawUrl = `https://image.pollinations.ai/prompt/${encodeURIComponent(
         input.prompt
       )}?width=${dims.width}&height=${dims.height}&model=${encodeURIComponent(
@@ -261,6 +339,11 @@ export async function generateMediaImage(
         throw emptyErr;
       }
       lease.release(true, Date.now() - reqStart);
+      const gemUsage = (response as { usageMetadata?: Record<string, number> })
+        .usageMetadata;
+      if (gemUsage && typeof gemUsage.totalTokenCount === 'number') {
+        usageLabel = `${gemUsage.totalTokenCount} tokens`;
+      }
       mimeType = foundMime;
       buffer = Buffer.from(imgBase64, 'base64');
     } else if (lowerProv.includes('openai')) {
@@ -322,7 +405,11 @@ export async function generateMediaImage(
       }
       const json = (await res.json()) as {
         data?: Array<{ b64_json?: string; url?: string; revised_prompt?: string }>;
+        usage?: { total_tokens?: number; input_tokens?: number; output_tokens?: number };
       };
+      if (json.usage && typeof json.usage.total_tokens === 'number') {
+        usageLabel = `${json.usage.total_tokens} tokens`;
+      }
       const item = json.data?.[0];
       if (!item) {
         const emptyErr = new Error('OpenAI no devolvió ninguna imagen.');
@@ -362,6 +449,10 @@ export async function generateMediaImage(
     const assetId = `img-${crypto.randomUUID().slice(0, 10)}`;
     const ext = extensionFromMime(mimeType);
     const filename = `${assetId}.${ext}`;
+    // Fase 20: dimensiones reales del archivo; si la cabecera no se puede
+    // leer se guardan las pedidas marcadas como no reales.
+    const realDims = imageDimensionsFromBuffer(buffer);
+    const free = isModelFreeModeAllowed(providerName, modelId);
     const asset: MediaAsset = {
       id: assetId,
       ownerUid,
@@ -369,17 +460,24 @@ export async function generateMediaImage(
       revisedPrompt,
       providerName,
       modelId,
-      width: dims.width,
-      height: dims.height,
+      width: realDims?.width ?? dims.width,
+      height: realDims?.height ?? dims.height,
+      requestedWidth: dims.width,
+      requestedHeight: dims.height,
+      dimensionsReal: Boolean(realDims),
       aspectRatio: input.aspectRatio || '1:1',
       mimeType,
       filename,
       fileUrl: `/api/media/file/${assetId}`,
       projectPath: input.projectPath || undefined,
       createdAt: new Date().toISOString(),
+      origin: input.origin || 'multimedia',
+      costLabel: mediaCostLabel(free, usageLabel),
+      usageLabel,
+      seedUsed,
     };
 
-    studioStore.saveMediaAsset(asset, buffer);
+    const { evicted } = studioStore.saveMediaAsset(asset, buffer);
 
     const finishedTask = studioStore.upsertTask({
       ...task,
@@ -387,10 +485,10 @@ export async function generateMediaImage(
       progress: 100,
       finishedAt: new Date().toISOString(),
       durationMs: Date.now() - Date.parse(startedAt),
-      resultSummary: `Imagen generada (${dims.width}x${dims.height}) con ${providerName}/${modelId}.`,
+      resultSummary: `Imagen generada (${asset.width}x${asset.height}${asset.dimensionsReal ? '' : ' pedidas'}) con ${providerName}/${modelId} · ${asset.costLabel}${evicted.length ? ` · salieron ${evicted.length} de la galería (tope ${MEDIA_GALLERY_MAX})` : ''}.`,
     });
 
-    return { asset, task: finishedTask };
+    return { asset, task: finishedTask, evictedCount: evicted.length, galleryMax: MEDIA_GALLERY_MAX };
   } catch (err: unknown) {
     const msg = err instanceof Error ? err.message : String(err);
     studioStore.upsertTask({

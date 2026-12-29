@@ -214,7 +214,7 @@ export function DashboardTab({
       accentBar: 'from-[#3B82F6] to-[#8B5CF6]',
     },
     {
-      label: 'Multimedia retenida',
+      label: 'Imágenes retenidas',
       detail: `Galería local, máx. ${DASHBOARD_WINDOWS.mediaRetainedMax}`,
       tab: 'media',
       value: mediaAssets.length,
@@ -264,7 +264,7 @@ export function DashboardTab({
     },
     {
       tab: 'media',
-      title: 'Generación Multimedia',
+      title: 'Generación de imágenes',
       subtitle: 'Crea y edita imágenes y guárdalas directo en el proyecto.',
       icon: ImageIcon,
       tileBg: 'from-[#EC4899]/22 to-[#8B5CF6]/14 ring-[#EC4899]/30',

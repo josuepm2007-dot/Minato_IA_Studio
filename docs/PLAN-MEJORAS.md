@@ -980,3 +980,7 @@ Arreglo del CI en rojo (corrida 52573754300): dos mediciones en el mismo miliseg
 ## Fase 19.9 · El precio no se hereda (local, sin publicar, 2026-12-29)
 
 - Bug: al revalidar en Groq, modelos gratis (qwen/qwen3.8-27b, openai/gpt-oss-20b/120b) quedaron De paga por el precio de OpenRouter heredado en memoria (`modelPricing` por id suelto, sin limpiar al cambiar de proveedor). Arreglo: limpiar en loadProvider/applyPresetByName/handleNew, clavear por proveedor::modelo, lista blanca en pricing (prompt/completion/input/output) y confiar la señal solo en proveedores de saldo (OpenRouter/Pollinations por host); en Groq manda la prueba 402/OK. Pruebas `tests/fase199Precio.test.ts` (5). Siguiente módulo: Multimedia (8 de 17).
+
+## Fase 20 · Multimedia / Imágenes, módulo 8 de 17 (local, sin publicar, 2026-12-29)
+
+- Nombre honesto Imágenes (sin prometer video/audio/3D). Una sola fuente de modelos de imagen: catálogo servidor (con turbo y gemini-3-pro-image añadidos), etiqueta Gratis/De paga desde freeModeAllowed (solo Pollinations gratis; Gemini Image/OpenAI de paga). Desmarcar restricción y generar de pago confirman antes; costLabel por asset con uso si el proveedor lo da y «coste sin dato» si no. Aviso semilla (solo Pollinations) / referencia (solo Gemini), semilla usada guardada, dimensiones reales PNG/JPEG/WebP. Galería tope 150 visible con aviso y confirmación; expulsar borra el archivo (sin huérfanos). Origen visible Imágenes vs Chat Global. Pruebas `tests/fase20Multimedia.test.ts` (7). Siguiente módulo: Documentos (9 de 17).

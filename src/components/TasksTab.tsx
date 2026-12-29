@@ -75,7 +75,7 @@ const STATUS_META: Record<
 
 const TYPE_LABELS: Record<TaskType, string> = {
   global_chat: 'Chat Global',
-  image_gen: 'Multimedia',
+  image_gen: 'Imágenes',
   repo_import: 'Repositorio',
   doc_analysis: 'Documento',
   agent_task: 'Agente',
@@ -228,7 +228,7 @@ export function TasksTab({ tasks, onRefreshTasks, onAlert }: TasksTabProps) {
           >
             <option value="all">Todos los tipos</option>
             <option value="global_chat">Chat Global</option>
-            <option value="image_gen">Multimedia</option>
+            <option value="image_gen">Imágenes</option>
             <option value="repo_import">Repositorios</option>
             <option value="doc_analysis">Documentos</option>
             <option value="agent_task">Agentes</option>

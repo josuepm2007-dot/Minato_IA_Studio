@@ -88,6 +88,14 @@ export const CURATED_CATALOG_MODELS: Array<{
     description: 'Modelo de generación visual Nano Banana de alta fidelidad (de pago).',
   },
   {
+    id: 'gemini-3-pro-image',
+    providerName: 'Gemini',
+    displayName: 'Gemini 3 Pro Image',
+    capabilities: ['image_generation'],
+    tier: 'paid',
+    description: 'Generación de imágenes Gemini Pro (de pago, requiere facturación activa).',
+  },
+  {
     id: 'openrouter/free',
     providerName: 'OpenRouter',
     displayName: 'OpenRouter Free Router',
@@ -174,6 +182,14 @@ export const CURATED_CATALOG_MODELS: Array<{
     capabilities: ['image_generation'],
     tier: 'free_keyless',
     description: 'Generación y variación visual gratuita.',
+  },
+  {
+    id: 'turbo',
+    providerName: 'Pollinations',
+    displayName: 'Pollinations Turbo (Imagen)',
+    capabilities: ['image_generation'],
+    tier: 'free_keyless',
+    description: 'Generación gratuita y rápida de imágenes con modelo Turbo.',
   },
   {
     id: 'qwen3:8b',

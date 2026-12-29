@@ -163,7 +163,7 @@ const NAV_ITEMS: NavItem[] = [
   { id: 'agents', label: 'Agentes IA', group: 'Inteligencia IA', icon: Bot, accent: '#10b981' },
   { id: 'providers', label: 'Proveedores', group: 'Inteligencia IA', icon: Plug, accent: '#6366f1' },
   { id: 'models', label: 'Modelos', group: 'Inteligencia IA', icon: Cpu, accent: '#818cf8' },
-  { id: 'media', label: 'Multimedia', group: 'Inteligencia IA', icon: ImageIcon, accent: '#e879f9' },
+  { id: 'media', label: 'Imágenes', group: 'Inteligencia IA', icon: ImageIcon, accent: '#e879f9' },
   { id: 'documents', label: 'Documentos', group: 'Ingeniería', icon: FileText, accent: '#14b8a6' },
   { id: 'repos', label: 'Repositorios', group: 'Ingeniería', icon: FolderGit2, accent: '#22d3ee' },
   { id: 'tasks', label: 'Centro de tareas', group: 'Ingeniería', icon: Activity, accent: '#f97316' },
@@ -1322,6 +1322,7 @@ export function App() {
           {activeTab === 'media' && (
             <MediaTab
               assets={mediaAssets}
+              catalog={modelCatalog}
               providers={providers}
               activeProjectPath={activeProjectPath}
               settings={studioSettings}

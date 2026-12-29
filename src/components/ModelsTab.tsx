@@ -430,7 +430,7 @@ export function ModelsTab({
                       className="btn-base btn-primary py-1 text-[11.5px] disabled:opacity-45"
                     >
                       <MessageSquare size={12} />
-                      {isImageOnly ? 'Solo Multimedia' : 'Probar en Chat'}
+                      {isImageOnly ? 'Solo Imágenes' : 'Probar en Chat'}
                     </button>
                   </div>
                 </article>

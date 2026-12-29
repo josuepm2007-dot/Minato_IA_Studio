@@ -1870,6 +1870,14 @@ export interface MediaAsset {
   projectPath?: string;
   savedToWorkspacePath?: string;
   createdAt: string;
+  // Fase 20 · Multimedia honesta
+  origin?: 'multimedia' | 'chat_global';
+  costLabel?: string;
+  usageLabel?: string;
+  seedUsed?: number;
+  requestedWidth?: number;
+  requestedHeight?: number;
+  dimensionsReal?: boolean;
 }
 
 export interface DocumentVersionRecord {
