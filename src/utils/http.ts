@@ -522,7 +522,10 @@ export async function readJsonResponse<T = Record<string, unknown>>(
       typeof (parsed as { error?: unknown }).error === 'string'
         ? (parsed as { error: string }).error
         : `${fallbackMessage} (HTTP ${res.status})`;
-    throw new Error(errMsg);
+    // Fase 19.2: conservar campos del error (p. ej. latencyMs) para la UI.
+    const error = new Error(errMsg) as Error & { data?: unknown };
+    error.data = parsed;
+    throw error;
   }
 
   return parsed as T;

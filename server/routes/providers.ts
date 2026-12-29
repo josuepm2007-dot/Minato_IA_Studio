@@ -828,8 +828,18 @@ export function createProvidersRouter(
         message: `Conexión correcta${fallbackNote}.\nRespuesta: ${response}\nVelocidad medida: ${(latencyMs / 1000).toFixed(1)}s · ${speedLabel === 'rapido' ? 'Rápido' : speedLabel === 'regular' ? 'Regular' : 'Lento'} (1-4s rápido, >4-8s regular, >8s lento).`,
       });
     } catch (err: unknown) {
+      // Fase 19.2: fallo con segundos, sin clasificar velocidad.
+      const latencyMs = (err as { latencyMs?: number })?.latencyMs;
+      const cause = redactSecrets(err instanceof Error ? err.message : String(err));
       res.status(400).json({
-        error: redactSecrets(err instanceof Error ? err.message : String(err)),
+        error:
+          typeof latencyMs === 'number'
+            ? `Falló tras ${(latencyMs / 1000).toFixed(1)}s: ${cause}`
+            : cause,
+        ...(typeof latencyMs === 'number' ? { latencyMs } : {}),
+        ...((err as { testedModel?: string })?.testedModel
+          ? { testedModel: (err as { testedModel?: string }).testedModel }
+          : {}),
       });
     }
   });

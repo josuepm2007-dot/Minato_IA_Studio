@@ -18,7 +18,7 @@ import type {
   StudioSettings,
 } from '../types';
 import { apiFetch, readJsonResponse } from '../utils/http';
-import { PRICING_META, PRICING_OVERRIDES_KEY, SPEED_META, SPEED_OVERRIDES_KEY, classifyPricing, classifySpeed, readOverrides, writeOverride, type ModelPricingClass, type ModelSpeedLabel } from '../utils/modelBadges';
+import { PRICING_META, PRICING_OVERRIDES_KEY, SPEED_OVERRIDES_KEY, classifyPricing, classifySpeed, speedBadge, readOverrides, writeOverride, type ModelPricingClass, type ModelSpeedLabel } from '../utils/modelBadges';
 
 interface ModelsTabProps {
   catalog: ModelCatalogEntry[];
@@ -397,7 +397,7 @@ export function ModelsTab({
                         </span>
                       ))}
                       <span className={`rounded border px-1.5 py-0.5 text-[10.5px] font-semibold ${PRICING_META[pricingOf(entry)].badge}`}>{pricingOf(entry) === 'gratis' ? 'Gratis' : pricingOf(entry) === 'paga' ? 'De paga' : pricingOf(entry) === 'invalido' ? 'Inválido' : 'Desconocido'}</span>
-                      <span className={`rounded border px-1.5 py-0.5 text-[10.5px] font-semibold ${SPEED_META[speedOf(entry)].badge}`}>{SPEED_META[speedOf(entry)].label}{modelLatency[`${entry.providerName}::${entry.id}`] ? ` · ${(modelLatency[`${entry.providerName}::${entry.id}`].avgLatencyMs / 1000).toFixed(1)}s` : ''}</span>
+                      {(() => { const lat = modelLatency[`${entry.providerName}::${entry.id}`]; const b = speedBadge({ avgLatencyMs: lat?.avgLatencyMs, samples: lat?.samples, manualOverride: readOverrides<ModelSpeedLabel>(SPEED_OVERRIDES_KEY)[`${entry.providerName}::${entry.id}`] || null }); return <span className={`rounded border px-1.5 py-0.5 text-[10.5px] font-semibold ${b.badge}`}>{b.label}</span>; })()}
                       {configuredProvider?.isolatedKind && <span className="rounded border border-rose-500/70 bg-rose-500/15 px-1.5 py-0.5 text-[10.5px] font-semibold text-rose-300">⛔ Aislado ({configuredProvider.isolatedKind === 'clave_invalida' ? 'clave inválida' : configuredProvider.isolatedKind})</span>}
                       {entry.contextWindow && (
                         <span className="tabular-nums rounded border border-slate-800 bg-[var(--bg-input)] px-1.5 py-0.5 font-mono text-[10.5px] text-slate-400">

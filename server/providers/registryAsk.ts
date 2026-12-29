@@ -596,7 +596,14 @@ export class ProviderRegistry extends ProviderRegistryKeysLayer {
         category: classified.category,
         latencyMs: Date.now() - startedAt,
       });
-      throw err;
+      // Fase 19.2: el fallo también lleva sus segundos, sin clasificar
+      // velocidad ni mezclarlo en el promedio de uso.
+      const failure = err instanceof Error ? err : new Error(errMsg);
+      (failure as Error & { latencyMs?: number; testedModel?: string }).latencyMs =
+        Date.now() - startedAt;
+      (failure as Error & { latencyMs?: number; testedModel?: string }).testedModel =
+        modelRef.model;
+      throw failure;
     }
   }
 

@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
   CheckCircle2,
@@ -33,7 +33,7 @@ import type {
   ResilienceOverviewSnapshot,
 } from '../types';
 import { apiFetch, readJsonResponse } from '../utils/http';
-import { PRICING_META, PRICING_OVERRIDES_KEY, SPEED_META, SPEED_OVERRIDES_KEY, classifyPricing, classifySpeed, readOverrides, writeOverride, type ModelSpeedLabel } from '../utils/modelBadges';
+import { PRICING_META, PRICING_OVERRIDES_KEY, SPEED_META, SPEED_OVERRIDES_KEY, classifyPricing, speedBadge, readOverrides, writeOverride, type ModelSpeedLabel } from '../utils/modelBadges';
 import {
   detectKeyMismatch,
   findEndpointUrlIssue,
@@ -209,7 +209,9 @@ export function ProvidersTab({
   const [availableModels, setAvailableModels] = useState<string[]>([]);
   const [modelSearch, setModelSearch] = useState('');
   const [modelLatency, setModelLatency] = useState<Record<string, { avgLatencyMs: number; samples: number }>>({});
-  useEffect(() => { apiFetch('/api/studio/usage').then((r) => r.json()).then((d) => { const map: Record<string, { avgLatencyMs: number; samples: number }> = {}; for (const m of d?.byModel || []) map[`${m.providerName}::${m.modelId}`] = { avgLatencyMs: m.avgLatencyMs || 0, samples: m.requests || 0 }; setModelLatency(map); }).catch(() => {}); }, []);
+  const [lastTestFailed, setLastTestFailed] = useState<Record<string, number>>({});
+  const loadModelLatency = useCallback(async () => { try { const r = await apiFetch('/api/studio/usage'); const d = await r.json(); const map: Record<string, { avgLatencyMs: number; samples: number }> = {}; for (const m of d?.byModel || []) map[`${m.providerName}::${m.modelId}`] = { avgLatencyMs: m.avgLatencyMs || 0, samples: m.requests || 0 }; setModelLatency((prev) => ({ ...prev, ...map })); } catch { /* sin medición visible */ } }, []);
+  useEffect(() => { void loadModelLatency(); }, [loadModelLatency]);
   const [showKey, setShowKey] = useState(false);
   const [backupLabel, setBackupLabel] = useState('');
   const [backupKeyInput, setBackupKeyInput] = useState('');
@@ -494,15 +496,22 @@ export function ProvidersTab({
         speedLabel?: string;
       }>(res, 'Error de conexión.');
       if (data.latencyMs) {
-        const measuredModel = data.resolvedModel || model.trim();
+        // Fase 19.2: segundos en modelo elegido y en el resuelto.
+        const providerKey = name.trim() || 'custom';
+        const measured = [model.trim(), data.resolvedModel].filter(Boolean) as string[];
         setModelLatency((prev) => {
-          const key = `${name.trim() || 'custom'}::${measuredModel}`;
-          const old = prev[key];
-          const samples = (old?.samples || 0) + 1;
-          const avgLatencyMs = Math.round(((old?.avgLatencyMs || data.latencyMs!) * (samples - 1) + data.latencyMs!) / samples);
-          return { ...prev, [key]: { avgLatencyMs, samples } };
+          const next = { ...prev };
+          for (const measuredModel of new Set(measured)) {
+            const key = `${providerKey}::${measuredModel}`;
+            const old = next[key];
+            const samples = (old?.samples || 0) + 1;
+            next[key] = { avgLatencyMs: Math.round(((old?.avgLatencyMs || data.latencyMs!) * (samples - 1) + data.latencyMs!) / samples), samples };
+          }
+          return next;
         });
+        setLastTestFailed((prev) => { const next = { ...prev }; for (const m of measured) delete next[`${providerKey}::${m}`]; return next; });
       }
+      void loadModelLatency();
       let nextModel =
         data.resolvedModel && data.resolvedModel !== model.trim()
           ? data.resolvedModel
@@ -531,6 +540,12 @@ export function ProvidersTab({
       );
     } catch (err: unknown) {
       setStatus('Error de conexión con el proveedor');
+      const data = (err as { data?: { latencyMs?: number; testedModel?: string } })?.data;
+      if (typeof data?.latencyMs === 'number') {
+        const providerKey = name.trim() || 'custom';
+        setLastTestFailed((prev) => ({ ...prev, [`${providerKey}::${model.trim()}`]: data.latencyMs!, ...(data.testedModel ? { [`${providerKey}::${data.testedModel}`]: data.latencyMs! } : {}) }));
+      }
+      void loadModelLatency();
       await onAlert(
         'MINATO Beta',
         err instanceof Error ? err.message : String(err)
@@ -1667,7 +1682,6 @@ export function ProvidersTab({
                     const speedOverrides = readOverrides<ModelSpeedLabel>(SPEED_OVERRIDES_KEY);
                     const latency = (m: string) => modelLatency[`${name}::${m}`];
                     const cls = (m: string) => classifyPricing({ modelId: m, manualOverride: overrides[`${name}::${m}`] || null });
-                    const spd = (m: string) => classifySpeed({ avgLatencyMs: latency(m)?.avgLatencyMs, samples: latency(m)?.samples, manualOverride: speedOverrides[`${name}::${m}`] || null });
                     const q = modelSearch.trim().toLowerCase();
                     const shown = availableModels.filter((m) => !q || m.toLowerCase().includes(q));
                     const groups = (['gratis', 'desconocido', 'paga', 'invalido'] as const).map((g) => ({ g, items: shown.filter((m) => cls(m) === g).sort((a, b) => (latency(a)?.avgLatencyMs ?? Number.MAX_SAFE_INTEGER) - (latency(b)?.avgLatencyMs ?? Number.MAX_SAFE_INTEGER)) }));
@@ -1685,7 +1699,7 @@ export function ProvidersTab({
                                     <span className={`h-2 w-2 shrink-0 rounded-full ${PRICING_META[g].dot}`} />
                                     <span className="min-w-0 flex-1 truncate">{m}</span>
                                     <span className={`shrink-0 rounded border px-1.5 py-0.5 text-[10px] font-semibold ${PRICING_META[g].badge}`}>{g === 'gratis' ? 'Gratis' : g === 'paga' ? 'De paga' : g === 'invalido' ? 'Inválido' : 'Desconocido'}</span>
-                                    <span className={`shrink-0 rounded border px-1.5 py-0.5 text-[10px] font-semibold ${SPEED_META[spd(m)].badge}`}>{SPEED_META[spd(m)].label}{latency(m) ? ` · ${(latency(m)!.avgLatencyMs / 1000).toFixed(1)}s` : ''}</span>
+                                    {(() => { const b = speedBadge({ avgLatencyMs: latency(m)?.avgLatencyMs, samples: latency(m)?.samples, manualOverride: speedOverrides[`${name}::${m}`] || null, lastTestFailedMs: lastTestFailed[`${name}::${m}`] ?? null }); return <span className={`shrink-0 rounded border px-1.5 py-0.5 text-[10px] font-semibold ${b.badge}`}>{b.label}</span>; })()}
                                   </button>
                                 ))}
                               </div>
@@ -1701,7 +1715,7 @@ export function ProvidersTab({
                             <hr className="border-slate-700/80" />
                             <div className="flex flex-wrap items-center gap-2">
                               <span className="font-semibold text-slate-300">Velocidad automática (1-4s rápido · &gt;4-8s regular · &gt;8s lento):</span>
-                              <span className={`rounded border px-2 py-0.5 font-semibold ${SPEED_META[spd(model)].badge}`}>{SPEED_META[spd(model)].label}{latency(model) ? ` · ${(latency(model)!.avgLatencyMs / 1000).toFixed(1)}s` : ''}</span>
+                              {(() => { const b = speedBadge({ avgLatencyMs: latency(model)?.avgLatencyMs, samples: latency(model)?.samples, manualOverride: speedOverrides[`${name}::${model}`] || null, lastTestFailedMs: lastTestFailed[`${name}::${model}`] ?? null }); return <span className={`rounded border px-2 py-0.5 font-semibold ${b.badge}`}>{b.label}</span>; })()}
                               <span className="text-slate-400">se mide sola al probar conexión y con el uso real; o fíjala:</span>
                               {(['rapido', 'regular', 'lento'] as const).map((g) => <button key={g} type="button" className={`rounded border px-2 py-0.5 font-semibold ${SPEED_META[g].badge}`} onClick={() => { writeOverride(SPEED_OVERRIDES_KEY, name, model, g); setModelSearch((v) => v); }}>{SPEED_META[g].label}</button>)}
                             </div>

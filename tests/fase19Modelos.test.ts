@@ -43,7 +43,7 @@ describe('Fase 19 · Modelos neón + velocidad', () => {
     const tab = readFileSync('src/components/ProvidersTab.tsx', 'utf8');
     expect(tab).toContain('role="listbox"');
     expect(tab).toContain('PRICING_META[g].header');
-    expect(tab).toContain('SPEED_META[spd(m)].label');
+    expect(tab).toContain('speedBadge('); // Fase 19.2
     expect(tab).toContain('Buscar entre');
     expect(tab).not.toContain('Seleccionar modelo ({counts})');
   });
@@ -67,7 +67,7 @@ describe('Fase 19 · Modelos neón + velocidad', () => {
   it('módulo Modelos: mismas insignias, filtros clase/velocidad y aislamiento visible', () => {
     const tab = readFileSync('src/components/ModelsTab.tsx', 'utf8');
     expect(tab).toContain('PRICING_META[pricingOf(entry)]');
-    expect(tab).toContain('SPEED_META[speedOf(entry)]');
+    expect(tab).toContain('speedBadge('); // Fase 19.2: insignia con segundos
     expect(tab).toContain('Filtrar por clase');
     expect(tab).toContain('Filtrar por velocidad');
     expect(tab).toContain('⛔ Aislado');

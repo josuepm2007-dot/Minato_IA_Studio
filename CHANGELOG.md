@@ -5,6 +5,10 @@
 > en el README y en los informes del repositorio; no consta una fecha de
 > publicación verificable para cada una, por lo que no se les asigna fecha.
 
+## Fase 19.2 · Segundos siempre en velocidad (2026-12-29)
+
+- **Fase 19.2 (local, sin publicar; versión 5.2.0)**: «Probar conexión» espera a que termine, calcula el tiempo total y clasifica 1-4 s Rápido, >4-8 s Regular, >8 s Lento, siempre con segundos en aviso e insignia. El fallo también lleva segundos («Falló tras X.Xs: causa», insignia «Falló · X.Xs») sin clasificar velocidad ni mezclarlo en el promedio. Nunca etiqueta sin segundos: sin medición = «Sin medir» y override manual se marca «(manual)» sin inventar segundos. La latencia se actualiza bajo el modelo elegido y el resuelto (sustituto) y se re-consulta `/api/studio/usage` tras cada prueba. Pruebas de integración `tests/fase192Segundos.test.ts` (3).
+
 ## Fase 19.1 · Velocidad automática 4s/8s + apartado claro (2026-12-29)
 
 - **Fase 19.1 (local, sin publicar; versión 5.2.0)**: en Proveedores, un solo apartado abajo del selector: **Clasificación manual Gratis / Paga / Inválido**, rayita separadora y debajo **Velocidad automática Rápido / Regular / Lento**. Umbrales de Josué para la etiqueta visible: **1-4 s Rápido, >4 hasta 8 s Regular, >8 s Lento** (sustituyen 15/30 s solo en la insignia; el router 14.9 conserva 15/30 s). «Probar conexión» mide el tiempo real, guarda la medición en uso (`provider_test`) y devuelve la velocidad clasificada; el uso real de agentes sigue actualizando el promedio. Sin medición = «Sin medir»; override manual de velocidad sigue mandando. Pruebas `tests/fase191Velocidad.test.ts` (4).
