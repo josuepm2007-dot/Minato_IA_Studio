@@ -499,6 +499,7 @@ export const conversationUpdateSchema = z.object({
 
 export const agentTaskSchema = z.object({
   task: z.string().trim().min(1, 'Ingresa una instrucción para el agente.').max(50_000),
+  agentProfileId: z.string().trim().max(100).optional(),
   provider: z.string().trim().max(80).optional(),
   modelOverride: z.string().trim().max(160).optional(),
   allowPaid: z.boolean().optional(),
@@ -506,6 +507,7 @@ export const agentTaskSchema = z.object({
 });
 
 export const agentDiagnoseSchema = z.object({
+  agentProfileId: z.string().trim().max(100).optional(),
   errorOutput: z.string().max(100_000).default(''),
   task: z.string().max(50_000).default(''),
   provider: z.string().trim().max(80).optional(),
@@ -515,6 +517,7 @@ export const agentDiagnoseSchema = z.object({
 });
 
 export const agentAutonomousSchema = z.object({
+  agentProfileId: z.string().trim().max(100).optional(),
   task: z.string().max(50_000).default(''),
   provider: z.string().trim().max(80).optional(),
   modelOverride: z.string().trim().max(160).optional(),

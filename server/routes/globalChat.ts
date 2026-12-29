@@ -34,6 +34,7 @@ import {
 } from '../validation.ts';
 import { applyClientProviderConfigsSafe } from './providers.ts';
 import { flushBackupWithTimeout } from '../persistence/backupTimeout.ts';
+import { validateAgentProfileProvider } from '../orchestrator/coordinationPhysical.ts';
 
 export interface BufferedRunStreamEntry {
   id: number;
@@ -285,6 +286,19 @@ export function createGlobalChatRouter(
     try {
       const ownerUid = resolveOwnerUid(req);
       const parsed = parseWithSchema(agentProfileUpsertSchema, req.body || {});
+      // Fase 17: proveedor/modelo del perfil se validan al guardar.
+      const providerCheck = validateAgentProfileProvider({
+        providerName: parsed.providerName,
+        modelId: parsed.modelId,
+        knownProviders: providers.listPublic(ownerUid).map((p) => ({ name: p.name, model: p.model })),
+        knownModels: providers
+          .listModelCatalog(false, ownerUid)
+          .map((m) => ({ providerName: m.providerName, modelId: m.id })),
+      });
+      if (!providerCheck.ok) {
+        res.status(400).json({ error: providerCheck.error });
+        return;
+      }
       const agent = studioStore.upsertAgent(
         {
           ...parsed,

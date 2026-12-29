@@ -29,6 +29,7 @@ import {
   parseImports,
 } from './minimalScopeGuards.ts';
 import { extractNamedInstructionPaths } from './autonomousDirector.ts';
+import { decideStagedMerge, hashContent } from './coordinationPhysical.ts';
 
 export abstract class GlobalOrchestratorWorkspaceActionsLayer extends GlobalOrchestratorToolchainsLayer {
   protected applyWorkspaceActionsForAgent(
@@ -55,6 +56,8 @@ export abstract class GlobalOrchestratorWorkspaceActionsLayer extends GlobalOrch
       /** Fase 14.5: modo efectivo de la corrida y si el workspace era greenfield. */
       runMode?: 'create' | 'fix' | 'continue';
       greenfield?: boolean;
+      /** Fase 17: hashes ya aplicados (checkpoint) para no duplicar. */
+      alreadyAppliedFileHashes?: Record<string, string>;
     }
   ): {
     touched: string[];
@@ -1158,6 +1161,44 @@ export abstract class GlobalOrchestratorWorkspaceActionsLayer extends GlobalOrch
           }
         }
 
+        // Fase 17: fusión validada desde staging. Lo que no pasa
+        // propiedad/base/checkpoint NO se fusiona: bloqueado honesto.
+        {
+          const normalized = resolvedTargetPath.replace(/\\/g, '/');
+          const currentHash = resolvedExists && fs.existsSync(target)
+            ? hashContent(fs.readFileSync(target, 'utf8'))
+            : null;
+          const merge = decideStagedMerge({
+            write: {
+              agentId: agent.id,
+              path: normalized,
+              contentHash: hashContent(resolvedFileContent),
+              baseHash: incrementalOpts?.agentBaseSnapshots?.get(normalized)?.sha256 ?? null,
+            },
+            // Propuesta al dueño (merge coordinado Fase 14) no es pisada.
+            ownerAgentId: incrementalOpts?.sharedPlan?.tasks
+              .find((t) => t.agentId === agent.id)
+              ?.proposalOnlyPaths.includes(normalized)
+              ? undefined
+              : incrementalOpts?.sharedPlan?.sharedFileOwners?.[normalized],
+            currentHash,
+            alreadyAppliedHashes: incrementalOpts?.alreadyAppliedFileHashes,
+          });
+          if (!merge.merge) {
+            logs.push({
+              id: `tool-${crypto.randomUUID().slice(0, 8)}`,
+              timestamp: new Date().toISOString(),
+              agentId: agent.id,
+              agentName: agent.name,
+              tool: 'staging_merge_guard',
+              target: resolvedTargetPath,
+              status: merge.reason.includes('ya se aplicó') ? 'ok' : 'blocked',
+              summary: `Fusión desde staging rechazada para "${resolvedTargetPath}": ${merge.reason}.`,
+            });
+            continue;
+          }
+        }
+
         if (resolvedExists) {
           this.workspace.saveFile(resolvedTargetPath, resolvedFileContent, true, projectPath, {
             agentId: agent.id,
@@ -1257,6 +1298,8 @@ export abstract class GlobalOrchestratorWorkspaceActionsLayer extends GlobalOrch
       /** Fase 14.5: modo efectivo de la corrida y si el workspace era greenfield. */
       runMode?: 'create' | 'fix' | 'continue';
       greenfield?: boolean;
+      /** Fase 17: hashes ya aplicados (checkpoint) para no duplicar. */
+      alreadyAppliedFileHashes?: Record<string, string>;
     }
   ): Promise<{
     touched: string[];

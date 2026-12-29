@@ -1201,6 +1201,18 @@ export function ProvidersTab({
                         <div className="mt-0.5 truncate font-mono text-[11px] text-slate-500">
                           {p.model}
                         </div>
+                        {p.isolatedKind && (
+                          <div
+                            className="mt-0.5 text-[11px] text-red-300"
+                            title={p.isolatedReason || ''}
+                          >
+                            ⛔ Aislado {p.isolatedKind === 'permanente' ? 'permanente (modelo retirado)' : 'temporal (no responde)'}
+                            {p.isolatedUntil
+                              ? ` hasta ${new Date(p.isolatedUntil).toLocaleTimeString()}`
+                              : ''}
+                            {' — no se usa en automático'}
+                          </div>
+                        )}
                         <div className="mt-0.5 truncate text-[11.5px] text-slate-400">
                           {(() => {
                             const isKeyless =

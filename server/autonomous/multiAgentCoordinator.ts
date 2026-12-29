@@ -2,6 +2,7 @@ import crypto from 'node:crypto';
 import { SPECIALIZED_AGENT_CATALOG } from '../engineering/agents/catalog.ts';
 import type { MultiAgentMessageBus } from '../orchestrator/messageBus.ts';
 import type { ProviderRegistry } from '../providers.ts';
+import type { AgentProfile } from '../types.ts';
 import type { AcpAdapter } from './acpAdapter.ts';
 import type { ExecutionVerifier } from './executionVerifier.ts';
 import {
@@ -454,6 +455,7 @@ export class MultiAgentCoordinator {
   private readonly messageBus?: MultiAgentMessageBus;
   private readonly budgetManager?: AgentBudgetManager;
   private readonly retryManager?: ProviderRetryManager;
+  private readonly agentProfilesProvider?: (ownerUid: string) => AgentProfile[];
   private readonly recentRuns: Array<{ ownerUid: string; report: MultiAgentExecutionReport }> = [];
   private static readonly MAX_RUNS = 80;
 
@@ -467,6 +469,7 @@ export class MultiAgentCoordinator {
     messageBus?: MultiAgentMessageBus;
     budgetManager?: AgentBudgetManager;
     retryManager?: ProviderRetryManager;
+    agentProfilesProvider?: (ownerUid: string) => AgentProfile[];
   }) {
     this.acp = options.acp;
     this.dispatcher = options.dispatcher;
@@ -477,6 +480,12 @@ export class MultiAgentCoordinator {
     this.messageBus = options.messageBus;
     this.budgetManager = options.budgetManager;
     this.retryManager = options.retryManager;
+    this.agentProfilesProvider = options.agentProfilesProvider;
+  }
+
+  /** Fase 17: perfil real habilitado (pausa manda) o entrada de catálogo. */
+  private resolveProfile(ownerUid: string, agentId: string): AgentProfile | undefined {
+    return this.agentProfilesProvider?.(ownerUid).find((a) => a.id === agentId && a.enabled !== false);
   }
 
   /**
@@ -502,13 +511,53 @@ export class MultiAgentCoordinator {
     }
     const ownerUid = options.executionContext?.ownerUid || options.ownerUid || 'local';
     const effectiveReadOnly = Boolean(options.readOnly || options.executionContext?.readOnly);
+    const profiles = this.agentProfilesProvider?.(ownerUid) || [];
     const resolvedAgents = options.selectedAgentIds
-      .map((id) => SPECIALIZED_AGENT_CATALOG.find((a) => a.id === id))
+      .map((id) => {
+        const profile = profiles.find((a) => a.id === id && a.enabled !== false);
+        if (profile) {
+          return {
+            id: profile.id,
+            name: profile.name,
+            baseRole: profile.role,
+            specializedRole: String(profile.specializedRole || profile.role),
+            specialty: profile.specialty,
+            allowedTools: profile.allowedTools,
+            systemInstructions: profile.systemInstructions,
+            budget: profile.budget,
+          };
+        }
+        if (profiles.length > 0) return null; // pausado/eliminado: no entra
+        const catalog = SPECIALIZED_AGENT_CATALOG.find((a) => a.id === id);
+        return catalog
+          ? {
+              id: catalog.id,
+              name: catalog.name,
+              baseRole: catalog.baseRole,
+              specializedRole: catalog.specializedRole,
+              specialty: catalog.specialty,
+              allowedTools: catalog.allowedTools,
+              systemInstructions: catalog.systemInstructions,
+              budget: catalog.budget,
+            }
+          : null;
+      })
       .filter((a): a is NonNullable<typeof a> => Boolean(a));
 
-    if (resolvedAgents.length === 0) {
+    if (resolvedAgents.length === 0 && profiles.length === 0) {
       const fallback = SPECIALIZED_AGENT_CATALOG[0];
-      if (fallback) resolvedAgents.push(fallback);
+      if (fallback) {
+        resolvedAgents.push({
+          id: fallback.id,
+          name: fallback.name,
+          baseRole: fallback.baseRole,
+          specializedRole: fallback.specializedRole,
+          specialty: fallback.specialty,
+          allowedTools: fallback.allowedTools,
+          systemInstructions: fallback.systemInstructions,
+          budget: fallback.budget,
+        });
+      }
     }
 
     const pertinentSkillMap = this.skillEngine
@@ -933,7 +982,7 @@ export class MultiAgentCoordinator {
           }
 
           // Context isolation: compute per-agent token budget and filter strictly to pertinent Skills
-          const catalogEntryForBudget = SPECIALIZED_AGENT_CATALOG.find((a) => a.id === spec.agentId);
+          const catalogEntryForBudget = this.resolveProfile(options.ownerUid, spec.agentId) || SPECIALIZED_AGENT_CATALOG.find((a) => a.id === spec.agentId);
           // Fase 10: in UNLIMITED the 48k run-token accounting must not
           // shrink skill context; the catalog value only sizes context.
           const budgetLimitTokens = effectiveBudgetLimits?.unlimitedTokens
@@ -1290,7 +1339,7 @@ export class MultiAgentCoordinator {
                 (status !== 'WAITING_APPROVAL' && status !== 'CANCELLED');
 
               if (shouldInvokeProvider && this.providerRegistry) {
-                const catalogEntry = SPECIALIZED_AGENT_CATALOG.find((a) => a.id === spec.agentId);
+                const catalogEntry = this.resolveProfile(options.ownerUid, spec.agentId) || SPECIALIZED_AGENT_CATALOG.find((a) => a.id === spec.agentId);
                 const upstreamSummary = upstream
                   .filter((u) => u.status === 'COMPLETED' && u.output)
                   .map((u) => `[${u.agentName}]: ${u.output!.slice(0, 280)}`)

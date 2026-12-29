@@ -9,6 +9,7 @@ import {
   Wrench,
 } from 'lucide-react';
 import type {
+  AgentProfile,
   BackupEntry,
   PreparedChange,
   ProposalItem,
@@ -40,6 +41,8 @@ interface AgentTabProps {
   onBusyChange: (busy: boolean) => void;
   onKeyError?: (providerName: string, reason: string) => void;
   initialTask?: string;
+  /** Fase 17: perfil elegido en Perfiles; manda en este banco. */
+  agentProfile?: AgentProfile | null;
 }
 
 export function AgentTab({
@@ -57,6 +60,7 @@ export function AgentTab({
   onBusyChange,
   onKeyError,
   initialTask = '',
+  agentProfile = null,
 }: AgentTabProps) {
   const effectiveProvider = availableProviders.includes(selectedProvider)
     ? selectedProvider
@@ -106,6 +110,7 @@ export function AgentTab({
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           task,
+          agentProfileId: agentProfile?.id,
           provider: effectiveProvider || undefined,
           providerConfig: effectiveProvider
             ? getProviderConfig?.(effectiveProvider)
@@ -147,6 +152,7 @@ export function AgentTab({
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           task,
+          agentProfileId: agentProfile?.id,
           provider: effectiveProvider || undefined,
           providerConfig: effectiveProvider
             ? getProviderConfig?.(effectiveProvider)
@@ -213,6 +219,7 @@ export function AgentTab({
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           errorOutput: errText,
+          agentProfileId: agentProfile?.id,
           task,
           provider: effectiveProvider || undefined,
           providerConfig: effectiveProvider
@@ -275,6 +282,7 @@ export function AgentTab({
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           task,
+          agentProfileId: agentProfile?.id,
           provider: effectiveProvider || undefined,
           providerConfig: effectiveProvider
             ? getProviderConfig?.(effectiveProvider)
@@ -636,7 +644,14 @@ export function AgentTab({
   };
 
   return (
-    <div className="grid h-full min-h-0 grid-cols-1 lg:grid-cols-2">
+    <div className="flex h-full min-h-0 flex-col">
+      {agentProfile && (
+        <div className="border-b border-[var(--border-hairline)] px-6 py-2 text-[12px] text-slate-300">
+          Perfil activo: <strong>{agentProfile.name}</strong> — {agentProfile.specialty}
+          {agentProfile.enabled ? '' : ' · PAUSADO (no entrará; actívalo en Perfiles)'}
+        </div>
+      )}
+      <div className="grid min-h-0 flex-1 grid-cols-1 lg:grid-cols-2">
       {/* Left Column: Task, Output & Controlled Tools */}
       <div className="surface-canvas flex min-h-0 flex-col border-b border-[var(--border-hairline)] lg:border-r lg:border-b-0">
         <div className="flex min-h-12 flex-wrap items-center justify-between gap-2 border-b border-[var(--border-hairline)] px-5 py-2.5">
@@ -979,6 +994,7 @@ export function AgentTab({
             </div>
           </section>
         </div>
+      </div>
       </div>
     </div>
   );

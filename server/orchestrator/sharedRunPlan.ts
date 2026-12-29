@@ -12,6 +12,7 @@ import type {
 } from '../types.ts';
 import { matchesDomainPathPattern } from './autonomousDirector.ts';
 import { isMetadataOnlyPath } from '../../shared/runModes.ts';
+import { reviewAndOrderPlan } from './coordinationPhysical.ts';
 
 export const SHARED_FILE_OWNER_CANDIDATES = [
   'package.json',
@@ -50,7 +51,14 @@ export function buildSharedRunPlan(input: {
     const explicit = input.members.find((m) =>
       (m.ownedPathPatterns || []).some((pat) => matchesDomainPathPattern(shared, pat))
     );
-    const owner = explicit || writers[0];
+    // Fase 17: la fundación es de quien ya la tiene autorizada; si nadie,
+    // un solo dueño de fundación para todos los compartidos (ola 0).
+    const authorized = input.members.find((m) => (m.authorizedPaths || []).includes(shared));
+    const foundationOwner =
+      input.members.find((m) =>
+        (m.authorizedPaths || []).some((p) => (SHARED_FILE_OWNER_CANDIDATES as readonly string[]).includes(p))
+      ) || writers[0];
+    const owner = explicit || authorized || foundationOwner;
     if (owner) sharedFileOwners[shared] = owner.agentId;
   }
 
@@ -100,10 +108,15 @@ export function buildSharedRunPlan(input: {
     };
   });
 
+  // Fase 17: revisión del plan antes de ejecutar (solapes, ciclos) y
+  // fundación primero (dueños de archivos compartidos en ola 0).
+  const reviewed = reviewAndOrderPlan({ tasks, sharedFileOwners });
+  const orderedTasks = reviewed.tasks;
+
   const contracts: SharedPlanContract[] = [];
-  for (const task of tasks) {
+  for (const task of orderedTasks) {
     for (const depId of task.dependsOnAgentIds) {
-      const dep = tasks.find((t) => t.agentId === depId);
+      const dep = orderedTasks.find((t) => t.agentId === depId);
       if (!dep) continue;
       contracts.push({
         fromAgentId: dep.agentId,
@@ -113,8 +126,8 @@ export function buildSharedRunPlan(input: {
     }
   }
   for (const [file, ownerId] of Object.entries(sharedFileOwners)) {
-    const owner = tasks.find((t) => t.agentId === ownerId);
-    if (!owner || tasks.length < 2) continue;
+    const owner = orderedTasks.find((t) => t.agentId === ownerId);
+    if (!owner || orderedTasks.length < 2) continue;
     contracts.push({
       fromAgentId: ownerId,
       toAgentId: '*',
@@ -126,10 +139,13 @@ export function buildSharedRunPlan(input: {
     runId: input.runId,
     objective: input.objective,
     createdAt: new Date().toISOString(),
-    tasks,
+    tasks: orderedTasks,
     contracts,
     sharedFileOwners,
     ownershipBlocks: [],
+    topology: reviewed.topology,
+    foundationAgentIds: reviewed.foundationAgentIds,
+    planReviewIssues: reviewed.issues,
   };
 }
 
@@ -138,6 +154,8 @@ export function formatSharedRunPlanForAgent(plan: SharedRunPlan, selfAgentId: st
   const lines: string[] = [
     'PLAN COMPARTIDO DE LA CORRIDA (completo, igual para todo el equipo; se creó antes de escribir):',
     `Objetivo: ${plan.objective}`,
+    ...(plan.topology ? [`Topología (Fase 17): ${plan.topology}${plan.foundationAgentIds?.length ? ` · fundación primero: ${plan.foundationAgentIds.join(', ')}` : ''}`] : []),
+    ...((plan.planReviewIssues || []).map((i) => `Revisión de plan: ${i.detail}`)),
     '',
     'TAREAS, DUEÑOS Y ESTADO:',
   ];

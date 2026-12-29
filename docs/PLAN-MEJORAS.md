@@ -911,3 +911,19 @@ Rutas nuevas: `GET /api/providers/live-catalog`,
 `POST /api/providers/live-catalog/dismiss` (inventario 387). Pruebas en
 `tests/fase16CatalogoVivo.test.ts` (7). Siguiente en cola: coordinación
 física; luego Agentes IA (5 de 17).
+
+## Fase 17 · Agentes IA (5 de 17) + coordinación física (local, sin publicar, 2026-12-29)
+
+Pausa manda en Chat Global (también manual) y Autonomous Control (perfiles
+reales, no catálogo fresco); integrado eliminado con tumba persistente no
+reaparece; personalizados reclutables por especialidad; proveedor/modelo
+del perfil validado al guardar; Agente Programador usa el perfil elegido
+en Perfiles. Coordinación física: plan revisado antes de ejecutar
+(solapes corregidos, ciclos rotos), fundación primero con topología
+visible (directo/único/paralelo/fases) mandando en las olas, fusión
+validada desde staging (otro dueño/base cambiada/duplicada no se fusiona),
+heartbeat con reinicio único en otro modelo clasificado y bloqueo honesto
+si repite, checklist de entrega determinista y checkpoint con hashes de
+lo aplicado para reanudar sin duplicar. Sin rutas nuevas (387). Pruebas
+en `tests/fase17AgentesCoordinacion.test.ts` (12). Playbook de reparación en prompts de escritores (error exacto, contrato real, arreglo mínimo, evidencia, valor por defecto). Siguiente módulo en
+orden de menú: Proveedores (6 de 17).

@@ -369,6 +369,7 @@ const autonomousHub = new AutonomousControlHub({
   toolRegistry: engineeringCore.capabilities,
   skillRegistry: engineeringCore.skills,
   providers,
+  agentProfilesProvider: (ownerUid: string) => studioStore.listAgents(ownerUid),
 });
 orchestrator.setAutonomousControls({
   budgetManager: autonomousHub.budgets,

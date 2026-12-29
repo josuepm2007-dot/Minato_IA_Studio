@@ -15,6 +15,7 @@ import { selectAutonomousTeam } from '../orchestrator/autonomousDirector.ts';
 import type { MultiAgentMessageBus } from '../orchestrator/messageBus.ts';
 import type { ProviderRegistry } from '../providers.ts';
 import type { WorkspaceManager } from '../workspace.ts';
+import type { AgentProfile } from '../types.ts';
 import { AcpAdapter } from './acpAdapter.ts';
 import { BrowserAutomationEngine } from './browserAutomationEngine.ts';
 import { ComputerUseEngine } from './computerUseEngine.ts';
@@ -238,6 +239,8 @@ export class AutonomousControlHub {
   readonly toolRegistry?: ToolCapabilityRegistry;
   readonly skillRegistry?: SkillRegistry;
   readonly providers?: ProviderRegistry;
+  /** Fase 17: perfiles reales (pausas/personalizados) desde Agentes IA. */
+  private readonly agentProfilesProvider?: (ownerUid: string) => AgentProfile[];
   private readonly workspace: WorkspaceManager;
   private readonly errorVault?: ErrorIntelligenceVault;
   private readonly emitter = new EventEmitter();
@@ -258,6 +261,7 @@ export class AutonomousControlHub {
     skillRegistry?: SkillRegistry;
     providers?: ProviderRegistry;
     autoRestoreSchedules?: boolean;
+    agentProfilesProvider?: (ownerUid: string) => AgentProfile[];
   }) {
     this.workspace = options.workspace;
     this.errorVault = options.errorVault;
@@ -265,6 +269,7 @@ export class AutonomousControlHub {
     this.toolRegistry = options.toolRegistry ?? new ToolCapabilityRegistry();
     this.skillRegistry = options.skillRegistry;
     this.providers = options.providers;
+    this.agentProfilesProvider = options.agentProfilesProvider;
     this.emitter.setMaxListeners(50);
 
     this.permissions = new AutonomousPermissionManager({ dataDir: options.dataDir });
@@ -337,6 +342,7 @@ export class AutonomousControlHub {
       verifier: this.verifier,
       skillEngine: this.skillEngine,
       providerRegistry: options.providers,
+      agentProfilesProvider: options.agentProfilesProvider,
       messageBus: options.messageBus,
       budgetManager: this.budgets,
       retryManager: this.providerRetry,
@@ -495,10 +501,13 @@ export class AutonomousControlHub {
   private selectMatchingAgents(
     _roles: string[],
     rawPrompt: string,
-    options?: { plannedAgentIds?: string[]; allowWorkspaceWrite?: boolean }
+    options?: { plannedAgentIds?: string[]; allowWorkspaceWrite?: boolean; ownerUid?: string }
   ): string[] {
-    const allCatalogAgents = createInitialEngineeringAgents();
-    const validIds = new Set(allCatalogAgents.map((a) => a.id));
+    // Fase 17: Autonomous usa los perfiles reales de Agentes IA (pausa
+    // manda, personalizados entran); sin proveedor de perfiles, catálogo.
+    const profiles = this.agentProfilesProvider?.(options?.ownerUid || 'local');
+    const allCatalogAgents = profiles && profiles.length > 0 ? profiles : createInitialEngineeringAgents();
+    const validIds = new Set(allCatalogAgents.filter((a) => a.enabled !== false).map((a) => a.id));
     if (options?.plannedAgentIds && options.plannedAgentIds.length > 0) {
       const locked = Array.from(new Set(options.plannedAgentIds.filter((id) => validIds.has(id))));
       if (locked.length > 0) {
@@ -840,6 +849,7 @@ export class AutonomousControlHub {
     const matchingMemories = this.taskMemory.list(ownerUid, { query: lower.slice(0, 50) });
     const selectedAgentIds = this.selectMatchingAgents(Array.from(roles), text, {
       allowWorkspaceWrite: !policy.isReadOnly && hasAffirmativeMutation,
+      ownerUid,
     });
     const selectedSkillIds = this.selectMatchingSkills(lower);
     const complexity: AutonomousIntentAnalysis['complexity'] =
@@ -1068,7 +1078,12 @@ export class AutonomousControlHub {
         options?.writeReportToWorkspace === true && !baseAnalysis.explicitWriteForbidden,
       requiredCategory: baseAnalysis.permissionCategory,
     });
-    const validCatalogAgentIds = new Set(SPECIALIZED_AGENT_CATALOG.map((a) => a.id));
+    const profileAgents = this.agentProfilesProvider?.(ownerUid) || [];
+    const validCatalogAgentIds = new Set(
+      profileAgents.length > 0
+        ? profileAgents.filter((a) => a.enabled !== false).map((a) => a.id)
+        : SPECIALIZED_AGENT_CATALOG.map((a) => a.id)
+    );
     const lockedPlannedAgents =
       options?.plannedAgentIds && options.plannedAgentIds.length > 0
         ? Array.from(new Set(options.plannedAgentIds.filter((id) => validCatalogAgentIds.has(id))))
@@ -1094,9 +1109,14 @@ export class AutonomousControlHub {
       lifecycleEvents.push({ ...ev, timestamp: new Date().toISOString() });
     };
     const selectedAgents = analysis.selectedAgentIds
-      .map((id) => SPECIALIZED_AGENT_CATALOG.find((a) => a.id === id))
-      .filter((a): a is NonNullable<typeof a> => Boolean(a))
-      .map((a) => ({ id: a.id, name: a.name, role: a.specializedRole }));
+      .map((id) => {
+        const profile = profileAgents.find((a) => a.id === id && a.enabled !== false);
+        if (profile) return { id: profile.id, name: profile.name, role: String(profile.specializedRole || profile.role) };
+        if (profileAgents.length > 0) return null;
+        const catalog = SPECIALIZED_AGENT_CATALOG.find((a) => a.id === id);
+        return catalog ? { id: catalog.id, name: catalog.name, role: catalog.specializedRole } : null;
+      })
+      .filter((a): a is NonNullable<typeof a> => Boolean(a));
     const selectedSkills = (this.skillRegistry?.list() || [])
       .filter((s) => analysis.selectedSkillIds.includes(s.id))
       .map((s) => ({ id: s.id, name: s.name }));

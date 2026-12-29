@@ -1335,13 +1335,13 @@ export function selectAutonomousTeam(options: {
   hasExistingProject?: boolean;
   runMode?: GlobalRunMode;
 }): AutonomousSelectionResult {
-  const catalogEnabled = options.allAgents.filter((a) => a.enabled);
+  const catalogEnabled = options.allAgents.filter((a) => a.enabled !== false);
+  // Fase 17: la pausa manda en todas partes, también en manual/explícito.
+  const explicitEnabled = (options.explicitPool || []).filter((a) => a.enabled !== false);
   const fullPool =
-    options.selectionScope === 'selected' && options.explicitPool && options.explicitPool.length > 0
-      ? options.explicitPool
-      : catalogEnabled.length > 0
-        ? catalogEnabled
-        : options.allAgents;
+    options.selectionScope === 'selected' && explicitEnabled.length > 0
+      ? explicitEnabled
+      : catalogEnabled;
 
   const analysis = analyzeAutonomousRequest(options.instruction, {
     workspaceFiles: options.workspaceFiles,
@@ -1360,7 +1360,7 @@ export function selectAutonomousTeam(options: {
     options.coordinationMode === 'manual' ||
     (options.selectionScope === 'selected' && options.explicitPool && options.explicitPool.length > 0)
   ) {
-    const chosen = options.explicitPool && options.explicitPool.length > 0 ? options.explicitPool : fullPool;
+    const chosen = explicitEnabled.length > 0 ? explicitEnabled : fullPool;
     const dag = buildMultiWaveExecutionDag(chosen, {}, {
       parallelMode: false,
       allowWorkspaceWrite: options.allowWorkspaceWrite,
@@ -1678,6 +1678,19 @@ export function selectAutonomousTeam(options: {
     // 5. Custom agent dynamic discovery boost (ONLY truly user-created custom agents #41+)
     if (!entry.isCatalogBuiltIn && matchedKeywords.length >= 1) {
       score += 18 + Math.min(24, matchedKeywords.length * 6);
+    }
+    // Fase 17: personalizado reclutable por su ESPECIALIDAD, no solo por
+    // nombre exacto: si la tarea habla de su especialidad, entra al equipo.
+    if (!entry.isCatalogBuiltIn) {
+      const specialtyTokens = new Set(tokenizeKeywords(entry.agent.specialty || ''));
+      const specialtyHits = analysis.promptTokens.filter((t) => specialtyTokens.has(t));
+      if (specialtyHits.length >= 2) {
+        score += 70 + specialtyHits.length * 4;
+        matchedKeywords.push(...specialtyHits.map((t) => `especialidad:${t}`));
+      } else if (specialtyHits.length === 1 && (entry.agent.specialty || '').trim().split(/\s+/).length <= 3) {
+        score += 46;
+        matchedKeywords.push(`especialidad:${specialtyHits[0]}`);
+      }
     }
 
     // 6. Historical reliability factor
@@ -2877,7 +2890,7 @@ export function evaluateMidRunAdaptation(options: {
     });
     return true;
   };
-  const byId = (id: string) => options.allAgents.find((a) => a.id === id && a.enabled);
+  const byId = (id: string) => options.allAgents.find((a) => a.id === id && a.enabled !== false);
 
   // Fase 14.9: pase al dueño. Si un agente quedó bloqueado por propiedad
   // de un archivo que la tarea nombra y el dueño no está en el equipo, el

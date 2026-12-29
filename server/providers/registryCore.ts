@@ -725,6 +725,7 @@ export abstract class ProviderRegistryCoreLayer {
         (!this.keyPool.hasHealthyKey(poolName, cfg, { isKeyless }) &&
           primaryHealth?.status === 'invalid_key');
       const hasCooldown = Boolean(this.usageTracker?.getCooldown(name, cfg.model, ownerUid));
+      const isolation = this.usageTracker?.getIsolation(name, cfg.model, ownerUid);
       const isTempUnavailable =
         !isInvalidKey &&
         !isAuthPermError &&
@@ -770,6 +771,7 @@ export abstract class ProviderRegistryCoreLayer {
               : keyFormat,
         ...(keyFormat !== 'empty' ? { rawKeyFormat: keyFormat } : {}),
         credentialState,
+        ...(isolation ? { isolatedKind: isolation.kind, isolatedReason: isolation.reason, isolatedUntil: isolation.until } : {}),
         ...(legacyPendingRecovery && !vaultLocked ? { legacyPendingRecovery: true } : {}),
         ...(decryptionIssue && !vaultLocked ? { decryptionError: true } : {}),
         ...(decryptionErrorCode ? { decryptionErrorCode } : {}),
@@ -1022,6 +1024,11 @@ export abstract class ProviderRegistryCoreLayer {
   abstract getResilienceOverview(ownerUid?: string): ResilienceOverviewSnapshot;
   abstract updateResilienceBudget(patch: Partial<ResilienceBudgetConfig>): ResilienceBudgetConfig;
   abstract availableProviders(ownerUid?: string): string[];
+
+  /** Fase 17: ¿este modelo/proveedor está aislado y no debe elegirse? */
+  isModelIsolated(providerName: string, modelId?: string, ownerUid?: string) {
+    return this.usageTracker?.getIsolation(providerName, modelId, ownerUid) ?? null;
+  }
   abstract listAvailableModels(name: string, config: {
       type: ProviderType;
       url: string;

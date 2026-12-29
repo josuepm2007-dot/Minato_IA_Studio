@@ -50,6 +50,7 @@ import {
   sha256OfContent,
   updateSharedPlanTask,
 } from './sharedRunPlan.ts';
+import { buildDeliveryChecklist, decideHeartbeat, hashContent, REPAIR_PLAYBOOK } from './coordinationPhysical.ts';
 import {
   decidePatchFormatRetry,
   decidePlaceholderRetry,
@@ -1422,6 +1423,17 @@ export abstract class GlobalOrchestratorRunStreamLayer extends GlobalOrchestrato
 
     const buildCompletedFiles = (): string[] =>
       Array.from(new Set([...(input.alreadyCompletedFiles || []), ...(run.touchedFiles || [])]));
+    // Fase 17: hash de lo ya aplicado, leído de disco, para el checkpoint.
+    const buildAppliedFileHashes = (): Record<string, string> => {
+      const hashes: Record<string, string> = { ...(input.alreadyAppliedFileHashes || {}) };
+      for (const rel of buildCompletedFiles()) {
+        try {
+          const abs = path.join(projectPath, rel);
+          if (fs.existsSync(abs)) hashes[rel.replace(/\\/g, '/')] = hashContent(fs.readFileSync(abs, 'utf8'));
+        } catch { /* sin hash: la guarda de checkpoint no lo salta */ }
+      }
+      return hashes;
+    };
 
     if (this.continuity) {
       const initialCp = this.continuity.saveCheckpoint({
@@ -1436,6 +1448,7 @@ export abstract class GlobalOrchestratorRunStreamLayer extends GlobalOrchestrato
         completedAgentIds: [],
         failedAgentIds: [],
         completedFiles: buildCompletedFiles(),
+            appliedFileHashes: buildAppliedFileHashes(),
         cancelledByUser: false,
       });
       yield {
@@ -1693,6 +1706,46 @@ export abstract class GlobalOrchestratorRunStreamLayer extends GlobalOrchestrato
         members: structuredPlan.participatingAgents,
       });
       structuredPlan.sharedPlan = sharedPlan;
+      // Fase 17: la revisión del plan manda en la ejecución real: olas y
+      // dependencias del DAG se sincronizan con fundación primero y con
+      // los solapes/ciclos corregidos antes de que nadie escriba.
+      for (const task of sharedPlan.tasks) {
+        const m = memberPlanById.get(task.agentId);
+        if (m) {
+          m.waveIndex = task.waveIndex;
+          m.dependsOnAgentIds = [...task.dependsOnAgentIds];
+        }
+        dependencyMap[task.agentId] = [...task.dependsOnAgentIds];
+        finalDag.dependencies[task.agentId] = [...task.dependsOnAgentIds];
+        finalDag.waveByAgentId.set(task.agentId, task.waveIndex);
+      }
+      {
+        const byWave = new Map<number, string[]>();
+        for (const task of sharedPlan.tasks) {
+          const list = byWave.get(task.waveIndex) || [];
+          list.push(task.agentId);
+          byWave.set(task.waveIndex, list);
+        }
+        finalDag.waves = Array.from(byWave.entries())
+          .sort((a, b) => a[0] - b[0])
+          .map(([waveIndex, agentIds]) => ({
+            waveIndex,
+            focus:
+              waveIndex === Math.min(...byWave.keys()) &&
+              (sharedPlan.foundationAgentIds?.length || 0) > 0
+                ? 'Fundación (archivos compartidos primero)'
+                : `Ola ${waveIndex + 1}`,
+            agentIds,
+          }));
+        structuredPlan.waves = finalDag.waves;
+        structuredPlan.dependencies = finalDag.dependencies;
+        structuredPlan.participatingAgents = structuredPlan.participatingAgents.map((m) => {
+          const task = sharedPlan.tasks.find((t) => t.agentId === m.agentId);
+          return task
+            ? { ...m, waveIndex: task.waveIndex, dependsOnAgentIds: [...task.dependsOnAgentIds] }
+            : m;
+        });
+      }
 
       const structuredSummaryText = formatStructuredPlanSummary(structuredPlan);
       this.messageBus.publish({
@@ -2527,6 +2580,7 @@ REGLA DE HONESTIDAD: NUNCA afirmes que "los archivos fueron creados" o "guardado
               updateProjectStrictRule,
               skillsGuidance,
               writeProtocol,
+              canAgentWrite ? REPAIR_PLAYBOOK : '',
               agentMemory ? `Tu memoria persistente:\n${agentMemory}` : '',
               'Responde en español con claridad técnica, estructura directa y sin relleno innecesario.',
             ]
@@ -3108,6 +3162,7 @@ REGLA DE HONESTIDAD: NUNCA afirmes que "los archivos fueron creados" o "guardado
               sharedPlan,
               runMode: runModeResolution.effective,
               greenfield: runModeResolution.greenfield,
+              alreadyAppliedFileHashes: input.alreadyAppliedFileHashes,
             };
             let applied = await this.applyWorkspaceActionsForAgentLocked(
               agent,
@@ -4019,6 +4074,162 @@ REGLA DE HONESTIDAD: NUNCA afirmes que "los archivos fueron creados" o "guardado
                   summary: `Reintento por pedido no verificado detenido por guarda anti-bucle: ${loopGuardReq.reason}`,
                 });
               }
+            }
+
+            // Fase 17 heartbeat: escritor sin progreso se reinicia UNA vez
+            // con otro modelo clasificado (14.9); si repite, bloqueado.
+            const heartbeat = decideHeartbeat({
+              canWrite: canAgentWrite,
+              writeExpected: Boolean(
+                allowWorkspaceWrite &&
+                  sharedPlan.tasks.length > 1 &&
+                  (memberPlan?.authorizedPaths || []).some((p) => !p.includes('*'))
+              ),
+              touchedFiles: applied.touched,
+              output: execObj.output || '',
+              alreadyRetried: (execObj.toolLogs || []).some((l) => l.tool === 'heartbeat_retry'),
+              currentProvider: execObj.providerName || assignedProvider,
+              currentModel: execObj.modelId || assignedModel,
+              fallbackCandidates: assignment?.fallbackCandidates,
+              cancelled: Boolean(ctrl.userCancelledRun || masterAbort.signal.aborted),
+            });
+            if (heartbeat.action === 'retry_once' && heartbeat.candidate) {
+              const loopGuardHb = this.getAutonomousControls().budgetManager?.checkExecutionGuard({
+                identity: {
+                  ownerUid,
+                  projectId: verifiedProjectId || inputProjectId || existingSession?.projectId,
+                  sessionId,
+                  runId,
+                  executionId: runId,
+                  taskId,
+                  agentId: agent.id,
+                },
+                callSignature: `heartbeat-retry:${agent.id}:r${roundNum}`,
+                modeOverride: routingPlan.budgetMode,
+              });
+              if (!loopGuardHb || loopGuardHb.allowed) {
+                applied.logs.push({
+                  id: `tool-${crypto.randomUUID().slice(0, 8)}`,
+                  timestamp: new Date().toISOString(),
+                  agentId: agent.id,
+                  agentName: agent.name,
+                  tool: 'heartbeat_retry',
+                  target: agent.name,
+                  status: 'ok' as const,
+                  summary: heartbeat.reason,
+                });
+                let hbOutput = '';
+                try {
+                  for await (const hev of this.executionBridge.askStreamManaged(
+                    [
+                      { role: 'system', content: sysPrompt },
+                      {
+                        role: 'user',
+                        content:
+                          `${buildUserPrompt(true)}\n\nHEARTBEAT: no escribiste ningún archivo en tu turno. ` +
+                          `Entrega AHORA solo tus archivos de propiedad con edits search/replace o archivos completos, ` +
+                          `sin placeholders ni símbolos inventados. Si de verdad no debes escribir, dilo: "solo análisis, sin escribir archivos" y por qué.`,
+                      },
+                    ],
+                    heartbeat.candidate.providerName,
+                    {
+                      modelOverride: heartbeat.candidate.modelId,
+                      freeModeOnly,
+                      allowPaid,
+                      allowProviderFallback: false,
+                      candidateOrder: [heartbeat.candidate],
+                      signal: agentAbort.signal,
+                      scope: {
+                        ownerUid,
+                        projectId: verifiedProjectId || inputProjectId || existingSession?.projectId || 'global-chat',
+                        sessionId,
+                        runId,
+                        executionId: runId,
+                        taskId,
+                        agentId: agent.id,
+                        agentName: agent.name,
+                        taskType: 'heartbeat_retry',
+                        budgetMode: routingPlan.budgetMode,
+                        role: agent.role,
+                        requestId: `${runId}:${agent.id}:r${roundNum}:heartbeat-retry`,
+                      },
+                    }
+                  )) {
+                    if (hev.event === 'chunk' && hev.delta) hbOutput += hev.delta;
+                    else if (hev.event === 'done' && hev.response) hbOutput = hev.response;
+                    if ('provider' in hev && hev.provider) execObj.providerName = hev.provider;
+                    if ('model' in hev && hev.model) execObj.modelId = hev.model;
+                  }
+                  if (hbOutput.trim()) {
+                    execObj.output += `\n\n[Heartbeat: reinicio con ${heartbeat.candidate.providerName}/${heartbeat.candidate.modelId}]\n${hbOutput}`;
+                    const hbApplied = await this.applyWorkspaceActionsForAgentLocked(
+                      agent,
+                      hbOutput,
+                      projectPath,
+                      allowWorkspaceWrite,
+                      override,
+                      ownerUid,
+                      runPatchManager,
+                      `${runId}:${agent.id}:r${roundNum}`,
+                      agentIncrementalOpts
+                    );
+                    applied = {
+                      touched: Array.from(new Set([...applied.touched, ...hbApplied.touched])),
+                      logs: [...applied.logs, ...hbApplied.logs],
+                      incompleteFiles: applied.incompleteFiles.filter(
+                        (item) => !hbApplied.touched.includes(item.path)
+                      ),
+                      rewriteConversionFailures: [
+                        ...(applied.rewriteConversionFailures || []),
+                        ...(hbApplied.rewriteConversionFailures || []),
+                      ],
+                      metadataOnlyPaths: [
+                        ...(applied.metadataOnlyPaths || []),
+                        ...(hbApplied.metadataOnlyPaths || []),
+                      ],
+                      patchApplyFailures: [
+                        ...(applied.patchApplyFailures || []),
+                        ...(hbApplied.patchApplyFailures || []),
+                      ],
+                    };
+                    if (hbApplied.touched.length === 0) {
+                      applied.logs.push({
+                        id: `tool-${crypto.randomUUID().slice(0, 8)}`,
+                        timestamp: new Date().toISOString(),
+                        agentId: agent.id,
+                        agentName: agent.name,
+                        tool: 'heartbeat_retry',
+                        target: agent.name,
+                        status: 'blocked' as const,
+                        summary:
+                          'Heartbeat: tras el reinicio con otro modelo tampoco escribió nada; queda bloqueado honesto por evidencia, sin seguir gastando cuota.',
+                      });
+                    }
+                  }
+                } catch (hbErr: unknown) {
+                  applied.logs.push({
+                    id: `tool-${crypto.randomUUID().slice(0, 8)}`,
+                    timestamp: new Date().toISOString(),
+                    agentId: agent.id,
+                    agentName: agent.name,
+                    tool: 'heartbeat_retry',
+                    target: agent.name,
+                    status: 'error' as const,
+                    summary: `El reinicio heartbeat falló: ${hbErr instanceof Error ? hbErr.message : String(hbErr)}. Queda bloqueado por evidencia.`,
+                  });
+                }
+              }
+            } else if (heartbeat.action === 'blocked' && canAgentWrite && applied.touched.length === 0) {
+              applied.logs.push({
+                id: `tool-${crypto.randomUUID().slice(0, 8)}`,
+                timestamp: new Date().toISOString(),
+                agentId: agent.id,
+                agentName: agent.name,
+                tool: 'heartbeat_retry',
+                target: agent.name,
+                status: 'blocked' as const,
+                summary: heartbeat.reason,
+              });
             }
 
             chronometer.finishTask(
@@ -5397,6 +5608,7 @@ REGLA DE HONESTIDAD: NUNCA afirmes que "los archivos fueron creados" o "guardado
                 }
               : undefined,
             completedFiles: buildCompletedFiles(),
+            appliedFileHashes: buildAppliedFileHashes(),
             pendingAgentIds: failedIds,
             resumedFromCheckpointId: input.resumedFromCheckpointId,
             resumeCount: input.resumeCount,
@@ -7857,6 +8069,32 @@ REGLA DE HONESTIDAD: NUNCA afirmes que "los archivos fueron creados" o "guardado
         });
         run.finalSynthesis = sanitized.text;
       }
+      // Fase 17: checklist determinista de entrega (no la narra un modelo).
+      sharedPlan.deliveryChecklist = buildDeliveryChecklist({
+        tasks: sharedPlan.tasks.map((t) => ({
+          agentId: t.agentId,
+          agentName: t.agentName,
+          status: t.status,
+          evidence: t.evidence,
+        })),
+        ownershipBlocks: sharedPlan.ownershipBlocks.length,
+        planIssues: (sharedPlan.planReviewIssues || []).map((i) => ({
+          kind: i.kind as never,
+          detail: i.detail,
+          agentIds: i.agentIds,
+          path: i.path,
+        })),
+        touchedFiles: run.touchedFiles || [],
+        validationOk: fase14Validation.ok,
+      });
+      const checklistText =
+        '\n\nCHECKLIST DE ENTREGA (Fase 17, determinista):\n' +
+        sharedPlan.deliveryChecklist
+          .map((i) => `- ${i.ok ? '✅' : '⛔'} ${i.label}: ${i.detail}`)
+          .join('\n');
+      if (run.finalSynthesis && !run.finalSynthesis.includes('CHECKLIST DE ENTREGA')) {
+        run.finalSynthesis = `${run.finalSynthesis}${checklistText}`;
+      }
       if (run.finalSynthesis && !run.finalSynthesis.startsWith(honestHeader.slice(0, 40))) {
         run.finalSynthesis = `${honestHeader}\n\n---\n\n${run.finalSynthesis}`;
         if (run.rounds.length > 0) {
@@ -7962,6 +8200,7 @@ REGLA DE HONESTIDAD: NUNCA afirmes que "los archivos fueron creados" o "guardado
               }
             : undefined,
           completedFiles: buildCompletedFiles(),
+            appliedFileHashes: buildAppliedFileHashes(),
           pendingAgentIds: failedIds,
           resumedFromCheckpointId: input.resumedFromCheckpointId,
           resumeCount: input.resumeCount,
@@ -8566,6 +8805,7 @@ REGLA DE HONESTIDAD: NUNCA afirmes que "los archivos fueron creados" o "guardado
           completedAgentIds: [],
           failedAgentIds: selectedAgents.map((a) => a.id),
           completedFiles: buildCompletedFiles(),
+            appliedFileHashes: buildAppliedFileHashes(),
           cancelledByUser: ctrl.userCancelledRun,
         });
       }

@@ -311,6 +311,7 @@ export function AgentsTab({
             onBusyChange={onBusyChange}
             onKeyError={onKeyError}
             initialTask={initialCoderTask}
+            agentProfile={currentEditingAgent}
           />
         </div>
       ) : (

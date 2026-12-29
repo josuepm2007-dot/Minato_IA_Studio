@@ -391,6 +391,8 @@ export class ProviderExecutionBridge {
       if (!cfg) return;
       const modelId = modelOverride?.trim() || cfg.model;
       if (!modelId) return;
+      // Fase 17: aislados (410 permanente / sin respuesta) jamás como fallback.
+      if (this.providers.isModelIsolated?.(providerId, modelId, params.ownerUid)) return;
       const key = `${providerId}::${modelId}`;
       if (seen.has(key)) return;
       try {
@@ -424,6 +426,15 @@ export class ProviderExecutionBridge {
       tryPush(p);
     }
 
+    // Fase 17: si el inicial está aislado, ni un intento se gasta en él:
+    // arranca directamente el primer fallback sano.
+    if (
+      fallbacks.length > 0 &&
+      this.providers.isModelIsolated?.(initial.providerId, initial.modelId, params.ownerUid)
+    ) {
+      const [first, ...rest] = fallbacks;
+      return { initial: { ...first, priority: 0 }, fallbacks: rest };
+    }
     return { initial, fallbacks };
   }
 

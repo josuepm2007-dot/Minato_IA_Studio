@@ -11,6 +11,7 @@ import {
   truncateToTokenBudget,
 } from './contextBudgetManager.ts';
 import { runMultiLanguageAudit } from './languageDiagnostics.ts';
+import { REPAIR_PLAYBOOK } from './orchestrator/coordinationPhysical.ts';
 import { redactSecrets } from './cryptoVault.ts';
 import {
   applyIncrementalEditsToText,
@@ -1325,7 +1326,7 @@ Devuelve:
 4. Riesgos.
 5. Código o modificaciones recomendadas.
 
-No realices cambios directamente.`;
+No realices cambios directamente.\n\n${REPAIR_PLAYBOOK}`;
     const compacted = compactMessagesForBudget(
       [
         { role: 'system', content: sysMsg },
@@ -1490,6 +1491,7 @@ No realices cambios directamente.`;
         {
           role: 'system',
           content: `Eres el agente programador autónomo de MINATO Beta.
+${REPAIR_PLAYBOOK}
 Tu tarea es proponer modificaciones concretas y seguras sobre el proyecto.
 Responde ÚNICAMENTE con un objeto JSON válido con esta estructura exacta:
 {
@@ -1592,6 +1594,7 @@ Reglas:
         {
           role: 'system',
           content: `Eres el agente de diagnóstico y corrección incremental de MINATO Beta.
+${REPAIR_PLAYBOOK}
 Analiza el error reportado, el diagnóstico estructurado, la salud React/React Router, el análisis estático y el código fuente real del proyecto.
 Responde ÚNICAMENTE con un objeto JSON válido con esta estructura exacta:
 {

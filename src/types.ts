@@ -118,6 +118,10 @@ export interface PublicProvider {
   keyFormat?: string;
   rawKeyFormat?: string;
   credentialState?: CredentialState;
+  /** Fase 17: modelo/proveedor aislado (410 permanente o sin respuesta). */
+  isolatedKind?: 'permanente' | 'temporal';
+  isolatedReason?: string;
+  isolatedUntil?: number;
   legacyPendingRecovery?: boolean;
   decryptionError?: boolean;
   decryptionErrorCode?: string;

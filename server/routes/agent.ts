@@ -66,13 +66,45 @@ export function createAgentRouter(
     ownerUid,
   });
 
+
+  // Fase 17: el Agente Programador usa el perfil elegido en Perfiles.
+  // Pausado o eliminado = no entra; instrucciones/especialidad del perfil
+  // encabezan la tarea y su proveedor/modelo son el defecto.
+  const resolveCoderProfile = (
+    parsed: { agentProfileId?: string; provider?: string; modelOverride?: string },
+    ownerUid: string
+  ) => {
+    if (!parsed.agentProfileId) return null;
+    const profile = studioStore?.getAgent(parsed.agentProfileId, ownerUid);
+    if (!profile) {
+      throw new Error('El perfil elegido ya no existe (eliminado). Elige otro en Perfiles.');
+    }
+    if (!profile.enabled) {
+      throw new Error(`El agente "${profile.name}" está pausado: no entra al Agente Programador. Actívalo en Perfiles o elige otro.`);
+    }
+    return profile;
+  };
+  const withProfile = <T extends { task: string; provider?: string; modelOverride?: string }>(
+    parsed: T,
+    profile: ReturnType<typeof resolveCoderProfile>
+  ): T => {
+    if (!profile) return parsed;
+    return {
+      ...parsed,
+      task: `PERFIL ACTIVO (Agentes IA): ${profile.name} — ${profile.specialty}.\n${profile.systemInstructions || ''}\n\nTAREA:\n${parsed.task}`,
+      provider: parsed.provider || profile.providerName || undefined,
+      modelOverride: parsed.modelOverride || profile.modelId || undefined,
+    };
+  };
+
   router.post('/analyze', async (req, res) => {
     const ownerUid = resolveOwnerUid(req);
     const execId = `exec-agent-${crypto.randomUUID()}`;
     const startedAt = Date.now();
     const projectPath = workspace.getActivePath(ownerUid) || undefined;
     try {
-      const parsed = parseWithSchema(agentTaskSchema, req.body || {});
+      const parsedRaw = parseWithSchema(agentTaskSchema, req.body || {});
+      const parsed = withProfile(parsedRaw, resolveCoderProfile(parsedRaw, ownerUid));
       applyClientProviderConfig(providers, parsed.providerConfig, ownerUid);
       executionHistory?.record({
         id: execId,
@@ -141,7 +173,8 @@ export function createAgentRouter(
     const startedAt = Date.now();
     const projectPath = workspace.getActivePath(ownerUid) || undefined;
     try {
-      const parsed = parseWithSchema(agentTaskSchema, req.body || {});
+      const parsedRaw = parseWithSchema(agentTaskSchema, req.body || {});
+      const parsed = withProfile(parsedRaw, resolveCoderProfile(parsedRaw, ownerUid));
       applyClientProviderConfig(providers, parsed.providerConfig, ownerUid);
       executionHistory?.record({
         id: execId,
@@ -219,7 +252,11 @@ export function createAgentRouter(
     const startedAt = Date.now();
     const projectPath = workspace.getActivePath(ownerUid) || undefined;
     try {
-      const parsed = parseWithSchema(agentDiagnoseSchema, req.body || {});
+      const parsedRaw = parseWithSchema(agentDiagnoseSchema, req.body || {});
+      const coderProfile = resolveCoderProfile(parsedRaw, ownerUid);
+      const parsed = coderProfile
+        ? { ...parsedRaw, provider: parsedRaw.provider || coderProfile.providerName || undefined, modelOverride: parsedRaw.modelOverride || coderProfile.modelId || undefined }
+        : parsedRaw;
       applyClientProviderConfig(providers, parsed.providerConfig, ownerUid);
       executionHistory?.record({
         id: execId,
@@ -298,7 +335,8 @@ export function createAgentRouter(
     const startedAt = Date.now();
     const projectPath = workspace.getActivePath(ownerUid) || undefined;
     try {
-      const parsed = parseWithSchema(agentAutonomousSchema, req.body || {});
+      const parsedRaw = parseWithSchema(agentAutonomousSchema, req.body || {});
+      const parsed = withProfile(parsedRaw, resolveCoderProfile(parsedRaw, ownerUid));
       const expectedDigest = hashPayload({
         task: parsed.task,
         maxIterations: parsed.maxIterations,

@@ -98,6 +98,9 @@ export class StudioStore {
   private mediaAssetsDir: string;
   private agentsPath: string;
   private userAgentsPath: string;
+  private deletedAgentsPath: string;
+  /** Fase 17: tumbas de agentes eliminados (integrados no reaparecen). */
+  private deletedAgents: Record<string, string[]>;
   private sessionsPath: string;
   private memoryPath: string;
   private tasksPath: string;
@@ -125,6 +128,8 @@ export class StudioStore {
     this.mediaAssetsDir = path.join(this.dataRoot, 'media-assets');
     this.agentsPath = path.join(this.dataRoot, 'agents.json');
     this.userAgentsPath = path.join(this.dataRoot, 'user-agents.json');
+    this.deletedAgentsPath = path.join(this.dataRoot, 'deleted-agents.json');
+    this.deletedAgents = readJsonFile<Record<string, string[]>>(this.deletedAgentsPath, {});
     this.sessionsPath = path.join(this.dataRoot, 'global-sessions.json');
     this.memoryPath = path.join(this.dataRoot, 'memory.json');
     this.tasksPath = path.join(this.dataRoot, 'tasks.json');
@@ -138,8 +143,9 @@ export class StudioStore {
     const loadedAgents = readJsonFile<AgentProfile[]>(this.agentsPath, []);
     if (loadedAgents.length > 0) {
       const existingIds = new Set(loadedAgents.map((a) => a.id));
+      const tombstonedLocal = new Set(this.deletedAgents['local'] || []);
       const missingCatalog = SPECIALIZED_AGENT_CATALOG
-        .filter((def) => !existingIds.has(def.id))
+        .filter((def) => !existingIds.has(def.id) && !tombstonedLocal.has(def.id))
         .map((def) => enrichAgentProfile({
           id: def.id,
           name: def.name,
@@ -176,12 +182,13 @@ export class StudioStore {
         }
         return enriched;
       });
-      this.agents = [...normalizedLoaded, ...missingCatalog];
+      this.agents = [...normalizedLoaded.filter((a) => !tombstonedLocal.has(a.id)), ...missingCatalog];
       if (missingCatalog.length > 0 || migratedCatalog) {
         atomicWriteJson(this.agentsPath, this.agents);
       }
     } else {
-      this.agents = createDefaultAgents();
+      const tombstonedLocal = new Set(this.deletedAgents['local'] || []);
+      this.agents = createDefaultAgents().filter((a) => !tombstonedLocal.has(a.id));
       atomicWriteJson(this.agentsPath, this.agents);
     }
 
@@ -306,8 +313,9 @@ export class StudioStore {
   // --- Agents ---
   listAgents(ownerUid?: string): AgentProfile[] {
     const uid = normalizeUid(ownerUid);
+    const tombstoned = new Set(this.deletedAgents[uid] || []);
     if (uid === 'local') {
-      return [...this.agents];
+      return this.agents.filter((a) => !tombstoned.has(a.id));
     }
     const overrides = this.userAgents[uid] || [];
     const byId = new Map<string, AgentProfile>();
@@ -317,7 +325,7 @@ export class StudioStore {
     for (const ua of overrides) {
       byId.set(ua.id, ua);
     }
-    return Array.from(byId.values());
+    return Array.from(byId.values()).filter((a) => !tombstoned.has(a.id));
   }
 
   getAgent(id: string, ownerUid?: string): AgentProfile | undefined {
@@ -329,6 +337,10 @@ export class StudioStore {
     ownerUid?: string
   ): AgentProfile {
     const uid = normalizeUid(ownerUid);
+    if (input.id && (this.deletedAgents[uid] || []).includes(input.id)) {
+      this.deletedAgents[uid] = (this.deletedAgents[uid] || []).filter((x) => x !== input.id);
+      atomicWriteJson(this.deletedAgentsPath, this.deletedAgents);
+    }
     const now = new Date().toISOString();
     const rolePermissions = buildPermissionsForRole(input.role, input.specializedRole);
     const enforcedCanWrite =
@@ -454,23 +466,26 @@ export class StudioStore {
 
   deleteAgent(id: string, ownerUid?: string): boolean {
     const uid = normalizeUid(ownerUid);
+    // Fase 17: eliminar deja tumba persistente; un integrado eliminado
+    // no reaparece al reiniciar ni por la fusión del catálogo.
+    const exists = this.listAgents(ownerUid).some((a) => a.id === id);
+    if (!exists) return false;
+    const tombstones = new Set(this.deletedAgents[uid] || []);
+    tombstones.add(id);
+    this.deletedAgents[uid] = Array.from(tombstones);
+    atomicWriteJson(this.deletedAgentsPath, this.deletedAgents);
     if (uid !== 'local') {
       const list = this.userAgents[uid] || [];
       const next = list.filter((a) => a.id !== id);
       if (next.length !== list.length) {
         this.userAgents[uid] = next;
         atomicWriteJson(this.userAgentsPath, this.userAgents);
-        return true;
       }
-      return false;
-    }
-    const before = this.agents.length;
-    this.agents = this.agents.filter((a) => a.id !== id);
-    if (this.agents.length !== before) {
-      atomicWriteJson(this.agentsPath, this.agents);
       return true;
     }
-    return false;
+    this.agents = this.agents.filter((a) => a.id !== id);
+    atomicWriteJson(this.agentsPath, this.agents);
+    return true;
   }
 
   // --- Global Sessions ---

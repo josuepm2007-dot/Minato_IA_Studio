@@ -114,6 +114,7 @@ export class UsageTracker {
   private quotas: Record<string, ProviderQuotaInfo>;
   private operationalStats: Record<string, OperationalStatEntry>;
   private cooldowns = new Map<string, CooldownEntry>();
+  private connectionFailureStreak = new Map<string, { count: number; lastAt: number }>();
   private invalidKeyProviders = new Set<string>();
   private permanentGoneTargets = new Map<string, { at: string; reason: string; status: number }>();
   private permanentGonePath: string;
@@ -278,7 +279,16 @@ export class UsageTracker {
           : category === 'model_unavailable'
             ? 180_000
             : category === 'connection_error'
-              ? 45_000
+              ? // Fase 17: proveedor que no responde se aísla con reintento
+                // espaciado creciente (45s → 5min → 15min), sin quemar
+                // reintentos de agentes contra un puerto muerto.
+                (() => {
+                  const key = `provider:${scopedProv}`;
+                  const prev = this.connectionFailureStreak.get(key);
+                  const count = prev && now - prev.lastAt < 900_000 ? prev.count + 1 : 1;
+                  this.connectionFailureStreak.set(key, { count, lastAt: now });
+                  return count >= 3 ? 900_000 : count === 2 ? 300_000 : 45_000;
+                })()
               : 15_000;
 
     if (isDailyLimit) {
@@ -330,6 +340,47 @@ export class UsageTracker {
       }
     }
     return null;
+  }
+
+  /** Fase 17: aislamiento vigente (permanente 410/404 o temporal sin respuesta). */
+  getIsolation(
+    providerName: string,
+    modelId?: string,
+    ownerUid?: string
+  ): { kind: 'permanente' | 'temporal'; reason: string; until?: number } | null {
+    const gone = this.getPermanentGone(providerName, modelId, ownerUid);
+    if (gone) return { kind: 'permanente', reason: gone.reason };
+    const cd = this.getCooldown(providerName, modelId, ownerUid);
+    if (cd && (cd.category === 'connection_error' || cd.category === 'model_unavailable')) {
+      return { kind: 'temporal', reason: cd.reason, until: cd.until };
+    }
+    return null;
+  }
+
+  listIsolated(ownerUid?: string): Array<{
+    providerName: string;
+    modelId: string;
+    kind: 'permanente' | 'temporal';
+    reason: string;
+    until?: number;
+  }> {
+    const owner = this.normalizeOwner(ownerUid);
+    const out: Array<{ providerName: string; modelId: string; kind: 'permanente' | 'temporal'; reason: string; until?: number }> = [];
+    for (const [key, v] of this.permanentGoneTargets) {
+      const [o, providerName, modelId] = key.split('::');
+      if (o !== owner) continue;
+      out.push({ providerName, modelId: modelId || '', kind: 'permanente', reason: v.reason });
+    }
+    const now = Date.now();
+    for (const [key, v] of this.cooldowns) {
+      if (v.until <= now) continue;
+      if (v.category !== 'connection_error' && v.category !== 'model_unavailable') continue;
+      const scoped = key.replace(/^(provider|model):/, '');
+      const [o, providerName, modelId] = scoped.split('::');
+      if (o !== owner) continue;
+      out.push({ providerName, modelId: modelId || '', kind: 'temporal', reason: v.reason, until: v.until });
+    }
+    return out;
   }
 
   private getQuotaKey(providerName: string, ownerUid?: string): string {

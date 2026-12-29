@@ -113,6 +113,10 @@ export interface PublicProviderConfig {
   keyFormat?: string;
   rawKeyFormat?: string;
   credentialState?: CredentialState;
+  /** Fase 17: modelo/proveedor aislado (410 permanente o sin respuesta). */
+  isolatedKind?: 'permanente' | 'temporal';
+  isolatedReason?: string;
+  isolatedUntil?: number;
   legacyPendingRecovery?: boolean;
   decryptionError?: boolean;
   decryptionErrorCode?: string;
@@ -1350,6 +1354,14 @@ export interface SharedRunPlan {
   contracts: SharedPlanContract[];
   sharedFileOwners: Record<string, string>;
   ownershipBlocks: SharedPlanOwnershipBlock[];
+  /** Fase 17: topología elegida (directo/único/paralelo/fases). */
+  topology?: 'directo' | 'unico' | 'paralelo' | 'fases';
+  /** Fase 17: agentes dueños de la fundación (ola 0). */
+  foundationAgentIds?: string[];
+  /** Fase 17: ajustes de la revisión del plan antes de ejecutar. */
+  planReviewIssues?: Array<{ kind: string; detail: string; agentIds: string[]; path?: string }>;
+  /** Fase 17: checklist determinista de entrega al cerrar la corrida. */
+  deliveryChecklist?: Array<{ id: string; label: string; ok: boolean; detail: string }>;
 }
 
 export interface StructuredExecutionPlan {
@@ -2032,6 +2044,8 @@ export interface TaskCheckpointRecord {
     reason?: string;
   };
   completedFiles?: string[];
+  /** Fase 17: hash de lo ya aplicado; al reanudar no se duplica. */
+  appliedFileHashes?: Record<string, string>;
   pendingAgentIds?: string[];
   resumedFromCheckpointId?: string;
   resumeCount?: number;

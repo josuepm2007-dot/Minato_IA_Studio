@@ -175,6 +175,7 @@ export class TaskContinuityManager {
     interruptionReason?: string;
     missingRequirements?: TaskCheckpointRecord['missingRequirements'];
     completedFiles?: string[];
+    appliedFileHashes?: Record<string, string>;
     pendingAgentIds?: string[];
     resumedFromCheckpointId?: string;
     resumeCount?: number;
@@ -255,6 +256,7 @@ export class TaskContinuityManager {
       interruptionReason: params.interruptionReason ?? prev?.interruptionReason,
       missingRequirements: params.missingRequirements ?? prev?.missingRequirements,
       completedFiles: mergedCompletedFiles.length > 0 ? mergedCompletedFiles : undefined,
+      appliedFileHashes: { ...(prev?.appliedFileHashes || {}), ...(params.appliedFileHashes || {}) }, 
       pendingAgentIds: params.pendingAgentIds ?? prev?.pendingAgentIds,
       resumedFromCheckpointId: params.resumedFromCheckpointId ?? prev?.resumedFromCheckpointId,
       resumeCount: params.resumeCount ?? prev?.resumeCount ?? 0,
@@ -365,6 +367,7 @@ export class TaskContinuityManager {
     nextRound: number;
     completedOutputs: Record<string, string>;
     completedFiles: string[];
+    appliedFileHashes: Record<string, string>;
     pendingAgentIds: string[];
     interruptionReason?: string;
     missingRequirements?: TaskCheckpointRecord['missingRequirements'];
@@ -427,6 +430,7 @@ export class TaskContinuityManager {
       nextRound: Math.max(1, cp.currentRound),
       completedOutputs,
       completedFiles,
+      appliedFileHashes: cp.appliedFileHashes || {},
       pendingAgentIds,
       interruptionReason: cp.interruptionReason,
       missingRequirements: cp.missingRequirements,

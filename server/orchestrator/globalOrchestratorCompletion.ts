@@ -124,6 +124,7 @@ export class GlobalOrchestrator extends GlobalOrchestratorRunStreamLayer {
         allowDuplicate: true,
         ownerUid: requestedOwner,
         alreadyCompletedFiles: ctx.completedFiles,
+        alreadyAppliedFileHashes: ctx.appliedFileHashes,
         resumedFromCheckpointId: ctx.checkpoint.id,
         resumeCount: ctx.resumeCount,
       },

@@ -277,7 +277,7 @@ export class SmartModelRouter {
         continue;
       }
       if (!entry.capabilities.includes('chat')) continue;
-      if (this.usageTracker.getPermanentGone(entry.providerName, entry.id, ownerUid)) continue;
+      if (this.usageTracker.getIsolation(entry.providerName, entry.id, ownerUid)) continue;
       const key = `${entry.providerName}::${entry.id}`;
       if (seen.has(key)) continue;
       seen.add(key);
@@ -301,7 +301,7 @@ export class SmartModelRouter {
       } catch {
         continue;
       }
-      if (this.usageTracker.getPermanentGone(provName, cfg.model, ownerUid)) {
+      if (this.usageTracker.getIsolation(provName, cfg.model, ownerUid)) {
         continue;
       }
       const key = `${provName}::${cfg.model}`;

@@ -42,6 +42,8 @@ export interface GlobalChatRunInput {
   repairLimits?: Partial<ProgressiveRepairLimits>;
   ownerUid?: string;
   alreadyCompletedFiles?: string[];
+  /** Fase 17: hashes ya aplicados del checkpoint; no duplicar. */
+  alreadyAppliedFileHashes?: Record<string, string>;
   resumedFromCheckpointId?: string;
   resumeCount?: number;
 }
