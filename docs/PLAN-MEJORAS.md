@@ -952,3 +952,7 @@ de menú: Modelos (7 de 17).
 ## Fase 19.2 · Segundos siempre en velocidad (local, sin publicar, 2026-12-29)
 
 Fallo de probar conexión con segundos, insignia nunca sin segundos («Sin medir» / «(manual)» / «Falló · X.Xs»), latencia en modelo elegido y resuelto, re-consulta de uso tras cada prueba. Pruebas `tests/fase192Segundos.test.ts`.
+
+## Fase 19.3 · La medición manda (local, sin publicar, 2026-12-29)
+
+Override manual de velocidad deja de mandar para siempre: con medición real gana la medición con segundos; probar conexión con éxito limpia el override; botón «Automática» lo borra sin probar; contador de segundos en vivo al probar; todo fallo (también validación temprana) lleva segundos; clave proveedor::modelo con trim. Pruebas `tests/fase193Medicion.test.ts` (4). Siguiente módulo: Multimedia (8 de 17).

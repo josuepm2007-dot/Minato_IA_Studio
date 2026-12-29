@@ -14,8 +14,9 @@ describe('Fase 19 · Modelos neón + velocidad', () => {
     expect(classifySpeed({})).toBe('sin_medir');
   });
 
-  it('override manual de velocidad manda y persiste vía clave compartida', () => {
-    expect(classifyModelSpeedLabel({ avgLatencyMs: 20_000, samples: 5, manualOverride: 'rapido' })).toBe('rapido');
+  it('override manual de velocidad persiste vía clave compartida (Fase 19.3: con medición manda la medición)', () => {
+    expect(classifyModelSpeedLabel({ manualOverride: 'rapido' })).toBe('rapido');
+    expect(classifyModelSpeedLabel({ avgLatencyMs: 20_000, samples: 5, manualOverride: 'rapido' })).toBe('lento');
     const badges = readFileSync('src/utils/modelBadges.ts', 'utf8');
     expect(badges).toContain('minato-model-speed-overrides');
     expect(badges).toContain('minato-model-pricing-overrides');

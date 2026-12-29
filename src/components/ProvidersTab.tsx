@@ -33,7 +33,7 @@ import type {
   ResilienceOverviewSnapshot,
 } from '../types';
 import { apiFetch, readJsonResponse } from '../utils/http';
-import { PRICING_META, PRICING_OVERRIDES_KEY, SPEED_META, SPEED_OVERRIDES_KEY, classifyPricing, speedBadge, readOverrides, writeOverride, type ModelSpeedLabel } from '../utils/modelBadges';
+import { PRICING_META, PRICING_OVERRIDES_KEY, SPEED_META, SPEED_OVERRIDES_KEY, classifyPricing, speedBadge, readOverrides, writeOverride, modelKey, type ModelSpeedLabel } from '../utils/modelBadges';
 import {
   detectKeyMismatch,
   findEndpointUrlIssue,
@@ -205,12 +205,19 @@ export function ProvidersTab({
       : 'Claves en memoria del servidor de MINATO: sin cuenta se pierden al reiniciar'
   );
   const [testing, setTesting] = useState(false);
+  const [testingSeconds, setTestingSeconds] = useState(0);
+  useEffect(() => {
+    if (!testing) { setTestingSeconds(0); return; }
+    const started = Date.now();
+    const timer = setInterval(() => setTestingSeconds((Date.now() - started) / 1000), 100);
+    return () => clearInterval(timer);
+  }, [testing]);
   const [loadingModels, setLoadingModels] = useState(false);
   const [availableModels, setAvailableModels] = useState<string[]>([]);
   const [modelSearch, setModelSearch] = useState('');
   const [modelLatency, setModelLatency] = useState<Record<string, { avgLatencyMs: number; samples: number }>>({});
   const [lastTestFailed, setLastTestFailed] = useState<Record<string, number>>({});
-  const loadModelLatency = useCallback(async () => { try { const r = await apiFetch('/api/studio/usage'); const d = await r.json(); const map: Record<string, { avgLatencyMs: number; samples: number }> = {}; for (const m of d?.byModel || []) map[`${m.providerName}::${m.modelId}`] = { avgLatencyMs: m.avgLatencyMs || 0, samples: m.requests || 0 }; setModelLatency((prev) => ({ ...prev, ...map })); } catch { /* sin medición visible */ } }, []);
+  const loadModelLatency = useCallback(async () => { try { const r = await apiFetch('/api/studio/usage'); const d = await r.json(); const map: Record<string, { avgLatencyMs: number; samples: number }> = {}; for (const m of d?.byModel || []) map[modelKey(m.providerName, m.modelId)] = { avgLatencyMs: m.avgLatencyMs || 0, samples: m.requests || 0 }; setModelLatency((prev) => ({ ...prev, ...map })); } catch { /* sin medición visible */ } }, []);
   useEffect(() => { void loadModelLatency(); }, [loadModelLatency]);
   const [showKey, setShowKey] = useState(false);
   const [backupLabel, setBackupLabel] = useState('');
@@ -502,14 +509,16 @@ export function ProvidersTab({
         setModelLatency((prev) => {
           const next = { ...prev };
           for (const measuredModel of new Set(measured)) {
-            const key = `${providerKey}::${measuredModel}`;
+            const key = modelKey(providerKey, measuredModel);
             const old = next[key];
             const samples = (old?.samples || 0) + 1;
             next[key] = { avgLatencyMs: Math.round(((old?.avgLatencyMs || data.latencyMs!) * (samples - 1) + data.latencyMs!) / samples), samples };
           }
           return next;
         });
-        setLastTestFailed((prev) => { const next = { ...prev }; for (const m of measured) delete next[`${providerKey}::${m}`]; return next; });
+        setLastTestFailed((prev) => { const next = { ...prev }; for (const m of measured) delete next[modelKey(providerKey, m)]; return next; });
+        // Fase 19.3: la medición manda; se limpia el manual viejo.
+        for (const m of measured) writeOverride(SPEED_OVERRIDES_KEY, providerKey, m, null);
       }
       void loadModelLatency();
       let nextModel =
@@ -543,7 +552,7 @@ export function ProvidersTab({
       const data = (err as { data?: { latencyMs?: number; testedModel?: string } })?.data;
       if (typeof data?.latencyMs === 'number') {
         const providerKey = name.trim() || 'custom';
-        setLastTestFailed((prev) => ({ ...prev, [`${providerKey}::${model.trim()}`]: data.latencyMs!, ...(data.testedModel ? { [`${providerKey}::${data.testedModel}`]: data.latencyMs! } : {}) }));
+        setLastTestFailed((prev) => ({ ...prev, [modelKey(providerKey, model)]: data.latencyMs!, ...(data.testedModel ? { [modelKey(providerKey, data.testedModel)]: data.latencyMs! } : {}) }));
       }
       void loadModelLatency();
       await onAlert(
@@ -1680,8 +1689,8 @@ export function ProvidersTab({
                   {availableModels.length > 0 && (() => {
                     const overrides = readOverrides<'gratis' | 'paga' | 'invalido'>(PRICING_OVERRIDES_KEY);
                     const speedOverrides = readOverrides<ModelSpeedLabel>(SPEED_OVERRIDES_KEY);
-                    const latency = (m: string) => modelLatency[`${name}::${m}`];
-                    const cls = (m: string) => classifyPricing({ modelId: m, manualOverride: overrides[`${name}::${m}`] || null });
+                    const latency = (m: string) => modelLatency[modelKey(name, m)];
+                    const cls = (m: string) => classifyPricing({ modelId: m, manualOverride: overrides[modelKey(name, m)] || null });
                     const q = modelSearch.trim().toLowerCase();
                     const shown = availableModels.filter((m) => !q || m.toLowerCase().includes(q));
                     const groups = (['gratis', 'desconocido', 'paga', 'invalido'] as const).map((g) => ({ g, items: shown.filter((m) => cls(m) === g).sort((a, b) => (latency(a)?.avgLatencyMs ?? Number.MAX_SAFE_INTEGER) - (latency(b)?.avgLatencyMs ?? Number.MAX_SAFE_INTEGER)) }));
@@ -1699,7 +1708,7 @@ export function ProvidersTab({
                                     <span className={`h-2 w-2 shrink-0 rounded-full ${PRICING_META[g].dot}`} />
                                     <span className="min-w-0 flex-1 truncate">{m}</span>
                                     <span className={`shrink-0 rounded border px-1.5 py-0.5 text-[10px] font-semibold ${PRICING_META[g].badge}`}>{g === 'gratis' ? 'Gratis' : g === 'paga' ? 'De paga' : g === 'invalido' ? 'Inválido' : 'Desconocido'}</span>
-                                    {(() => { const b = speedBadge({ avgLatencyMs: latency(m)?.avgLatencyMs, samples: latency(m)?.samples, manualOverride: speedOverrides[`${name}::${m}`] || null, lastTestFailedMs: lastTestFailed[`${name}::${m}`] ?? null }); return <span className={`shrink-0 rounded border px-1.5 py-0.5 text-[10px] font-semibold ${b.badge}`}>{b.label}</span>; })()}
+                                    {(() => { const b = speedBadge({ avgLatencyMs: latency(m)?.avgLatencyMs, samples: latency(m)?.samples, manualOverride: speedOverrides[modelKey(name, m)] || null, lastTestFailedMs: lastTestFailed[modelKey(name, m)] ?? null }); return <span className={`shrink-0 rounded border px-1.5 py-0.5 text-[10px] font-semibold ${b.badge}`}>{b.label}</span>; })()}
                                   </button>
                                 ))}
                               </div>
@@ -1715,9 +1724,10 @@ export function ProvidersTab({
                             <hr className="border-slate-700/80" />
                             <div className="flex flex-wrap items-center gap-2">
                               <span className="font-semibold text-slate-300">Velocidad automática (1-4s rápido · &gt;4-8s regular · &gt;8s lento):</span>
-                              {(() => { const b = speedBadge({ avgLatencyMs: latency(model)?.avgLatencyMs, samples: latency(model)?.samples, manualOverride: speedOverrides[`${name}::${model}`] || null, lastTestFailedMs: lastTestFailed[`${name}::${model}`] ?? null }); return <span className={`rounded border px-2 py-0.5 font-semibold ${b.badge}`}>{b.label}</span>; })()}
+                              {(() => { const b = speedBadge({ avgLatencyMs: latency(model)?.avgLatencyMs, samples: latency(model)?.samples, manualOverride: speedOverrides[modelKey(name, model)] || null, lastTestFailedMs: lastTestFailed[modelKey(name, model)] ?? null }); return <span className={`rounded border px-2 py-0.5 font-semibold ${b.badge}`}>{b.label}</span>; })()}
                               <span className="text-slate-400">se mide sola al probar conexión y con el uso real; o fíjala:</span>
                               {(['rapido', 'regular', 'lento'] as const).map((g) => <button key={g} type="button" className={`rounded border px-2 py-0.5 font-semibold ${SPEED_META[g].badge}`} onClick={() => { writeOverride(SPEED_OVERRIDES_KEY, name, model, g); setModelSearch((v) => v); }}>{SPEED_META[g].label}</button>)}
+                              <button type="button" className="rounded border border-slate-500/70 bg-slate-800/70 px-2 py-0.5 font-semibold text-slate-200" onClick={() => { writeOverride(SPEED_OVERRIDES_KEY, name, model, null); setModelSearch((v) => v); }}>Automática</button>
                             </div>
                           </div>
                         )}
@@ -1926,7 +1936,7 @@ export function ProvidersTab({
                     className="btn-base"
                   >
                     <PlugZap size={13} />
-                    {testing ? 'Probando...' : 'Probar conexión (llamada real, consume cuota)'}
+                    {testing ? `Probando... ${testingSeconds.toFixed(1)}s` : 'Probar conexión (llamada real, consume cuota)'}
                   </button>
                   {canUseFormInChat && (
                     <button

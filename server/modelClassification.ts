@@ -100,10 +100,12 @@ export function classifyModelSpeedLabel(input: {
   samples?: number;
   manualOverride?: ModelSpeedLabel | null;
 }): ModelSpeedLabel {
-  if (input.manualOverride && input.manualOverride !== 'sin_medir') return input.manualOverride;
+  // Fase 19.3: la medición real manda; el manual solo sin medición.
   const avg = Number(input.avgLatencyMs || 0);
   const samples = Number(input.samples || 0);
-  if (!avg || samples <= 0) return 'sin_medir';
+  if (!avg || samples <= 0) {
+    return input.manualOverride && input.manualOverride !== 'sin_medir' ? input.manualOverride : 'sin_medir';
+  }
   if (avg <= SPEED_LABEL_FAST_MAX_MS) return 'rapido';
   if (avg <= SPEED_LABEL_REGULAR_MAX_MS) return 'regular';
   return 'lento';

@@ -51,7 +51,8 @@ describe('Fase 19.2 · Segundos siempre en velocidad', () => {
     expect(speedBadge({ avgLatencyMs: 9_000, samples: 1 }).label).toBe('Lento · 9.0s');
     expect(speedBadge({}).label).toBe('Sin medir');
     expect(speedBadge({ manualOverride: 'rapido' }).label).toBe('Rápido (manual)');
-    expect(speedBadge({ manualOverride: 'rapido', avgLatencyMs: 1_500, samples: 1 }).label).toBe('Rápido (manual) · 1.5s');
+    // Fase 19.3: con medición manda la medición, sin (manual).
+    expect(speedBadge({ manualOverride: 'rapido', avgLatencyMs: 1_500, samples: 1 }).label).toBe('Rápido · 1.5s');
     expect(speedBadge({ lastTestFailedMs: 2_340 }).label).toBe('Falló · 2.3s');
   });
 });

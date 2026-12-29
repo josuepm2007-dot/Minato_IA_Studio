@@ -468,6 +468,10 @@ export class ProviderRegistry extends ProviderRegistryKeysLayer {
       ownerUid?: string;
     }
   ): Promise<{ response: string; resolvedModel: string; latencyMs: number }> {
+    // Fase 19.3: el reloj arranca al inicio; todo fallo lleva segundos,
+    // también los de validación temprana.
+    const testStartedAt = Date.now();
+    try {
     const preliminaryUrl = validateEndpointUrl(migrateDeprecatedProviderUrl(config.url));
     assertProviderEndpointActive(preliminaryUrl);
     const stored = this.get(name, config.ownerUid);
@@ -603,6 +607,13 @@ export class ProviderRegistry extends ProviderRegistryKeysLayer {
         Date.now() - startedAt;
       (failure as Error & { latencyMs?: number; testedModel?: string }).testedModel =
         modelRef.model;
+      throw failure;
+    }
+    } catch (err: unknown) {
+      const failure = err instanceof Error ? err : new Error(String(err));
+      const tagged = failure as Error & { latencyMs?: number; testedModel?: string };
+      if (typeof tagged.latencyMs !== 'number') tagged.latencyMs = Date.now() - testStartedAt;
+      if (!tagged.testedModel) tagged.testedModel = config.model?.trim();
       throw failure;
     }
   }

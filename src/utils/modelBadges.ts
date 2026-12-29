@@ -33,10 +33,12 @@ export function classifySpeed(input: {
   samples?: number;
   manualOverride?: ModelSpeedLabel | null;
 }): ModelSpeedLabel {
-  if (input.manualOverride && input.manualOverride !== 'sin_medir') return input.manualOverride;
+  // Fase 19.3: la medición real manda; el manual solo aplica sin medición.
   const avg = Number(input.avgLatencyMs || 0);
   const samples = Number(input.samples || 0);
-  if (!avg || samples <= 0) return 'sin_medir';
+  if (!avg || samples <= 0) {
+    return input.manualOverride && input.manualOverride !== 'sin_medir' ? input.manualOverride : 'sin_medir';
+  }
   if (avg <= SPEED_FAST_MAX_MS) return 'rapido';
   if (avg <= SPEED_REGULAR_MAX_MS) return 'regular';
   return 'lento';
@@ -85,10 +87,16 @@ export function readOverrides<T extends string>(key: string): Record<string, T> 
   }
 }
 
+/** Fase 19.3: clave única proveedor::modelo, siempre con trim. */
+export function modelKey(provider: string, model: string): string {
+  return `${String(provider || '').trim()}::${String(model || '').trim()}`;
+}
+
 export function writeOverride(key: string, provider: string, model: string, value: string | null): void {
   const all = readOverrides(key);
-  if (value) all[`${provider}::${model}`] = value;
-  else delete all[`${provider}::${model}`];
+  const k = modelKey(provider, model);
+  if (value) all[k] = value;
+  else delete all[k];
   localStorage.setItem(key, JSON.stringify(all));
 }
 
@@ -110,16 +118,12 @@ export function speedBadge(input: {
       badge: 'border-rose-500/70 bg-rose-500/15 text-rose-300 shadow-[0_0_8px_rgba(255,45,85,0.45)]',
     };
   }
-  const manual = input.manualOverride && input.manualOverride !== 'sin_medir' ? input.manualOverride : null;
-  if (manual) {
-    return {
-      label: measured
-        ? `${SPEED_META[manual].label} (manual) · ${(avg / 1000).toFixed(1)}s`
-        : `${SPEED_META[manual].label} (manual)`,
-      badge: SPEED_META[manual].badge,
-    };
+  // Fase 19.3: con medición manda la medición, sin «(manual)».
+  if (!measured) {
+    const manual = input.manualOverride && input.manualOverride !== 'sin_medir' ? input.manualOverride : null;
+    if (manual) return { label: `${SPEED_META[manual].label} (manual)`, badge: SPEED_META[manual].badge };
+    return { label: 'Sin medir', badge: SPEED_META.sin_medir.badge };
   }
-  if (!measured) return { label: 'Sin medir', badge: SPEED_META.sin_medir.badge };
   const label = classifySpeed({ avgLatencyMs: avg, samples });
   return { label: `${SPEED_META[label].label} · ${(avg / 1000).toFixed(1)}s`, badge: SPEED_META[label].badge };
 }

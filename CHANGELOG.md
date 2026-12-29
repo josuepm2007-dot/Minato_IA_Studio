@@ -5,6 +5,10 @@
 > en el README y en los informes del repositorio; no consta una fecha de
 > publicación verificable para cada una, por lo que no se les asigna fecha.
 
+## Fase 19.3 · La medición manda (2026-12-29)
+
+- **Fase 19.3 (local, sin publicar; versión 5.2.0)**: el override manual de velocidad ya no manda para siempre. Con medición real, la insignia muestra la medición con segundos y sin «(manual)» (`classifySpeed`/`speedBadge`); el manual solo aplica sin medición. Al probar conexión con éxito se limpia el override de ese modelo. Botón **«Automática»** junto a Rápido/Regular/Lento para borrar el manual sin probar. Contador de segundos en vivo en el botón mientras prueba. El reloj de `testConnection` arranca al inicio: todo fallo lleva segundos, también los de validación temprana. Clave `proveedor::modelo` unificada con trim (`modelKey`) en lista, override y latencia. Pruebas `tests/fase193Medicion.test.ts` (4); tests de 19.1/19.2 actualizados a la regla nueva.
+
 ## Fase 19.2 · Segundos siempre en velocidad (2026-12-29)
 
 - **Fase 19.2 (local, sin publicar; versión 5.2.0)**: «Probar conexión» espera a que termine, calcula el tiempo total y clasifica 1-4 s Rápido, >4-8 s Regular, >8 s Lento, siempre con segundos en aviso e insignia. El fallo también lleva segundos («Falló tras X.Xs: causa», insignia «Falló · X.Xs») sin clasificar velocidad ni mezclarlo en el promedio. Nunca etiqueta sin segundos: sin medición = «Sin medir» y override manual se marca «(manual)» sin inventar segundos. La latencia se actualiza bajo el modelo elegido y el resuelto (sustituto) y se re-consulta `/api/studio/usage` tras cada prueba. Pruebas de integración `tests/fase192Segundos.test.ts` (3).

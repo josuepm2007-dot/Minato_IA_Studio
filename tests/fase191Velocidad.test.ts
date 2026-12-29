@@ -12,7 +12,8 @@ describe('Fase 19.1 · Velocidad automática 4s/8s + apartado claro', () => {
       expect(fn({ avgLatencyMs: 8_000, samples: 1 })).toBe('regular');
       expect(fn({ avgLatencyMs: 8_100, samples: 1 })).toBe('lento');
       expect(fn({})).toBe('sin_medir');
-      expect(fn({ avgLatencyMs: 20_000, samples: 3, manualOverride: 'rapido' })).toBe('rapido');
+      // Fase 19.3: la medición manda sobre el manual.
+      expect(fn({ avgLatencyMs: 20_000, samples: 3, manualOverride: 'rapido' })).toBe('lento');
     }
   });
 
