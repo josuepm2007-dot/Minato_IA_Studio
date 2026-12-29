@@ -853,6 +853,7 @@ export function createProvidersRouter(
     try {
       const ownerUid = resolveOwnerUid(req);
       const parsed = parseWithSchema(providerModelsSchema, req.body || {});
+      const pricingOut = new Map<string, 'gratis' | 'paga'>();
       const models = await providers.listAvailableModels(
         parsed.name || 'custom',
         {
@@ -861,9 +862,12 @@ export function createProvidersRouter(
           key: parsed.key,
           useStoredKey: Boolean(parsed.useStoredKey),
           ownerUid,
+          pricingOut,
         }
       );
-      res.json({ models });
+      // Fase 19.8: precio real por modelo si la API lo expone
+      // (OpenRouter pricing); vacío si el proveedor no lo da.
+      res.json({ models, pricing: Object.fromEntries(pricingOut) });
     } catch (err: unknown) {
       res.status(400).json({
         error: redactSecrets(err instanceof Error ? err.message : String(err)),

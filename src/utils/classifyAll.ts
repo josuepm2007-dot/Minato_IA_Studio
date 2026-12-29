@@ -17,17 +17,36 @@ export interface ClassifyTestOutcome {
   /** Mensaje de error cuando todo falló. */
   errorMessage?: string;
   latencyMs?: number;
+  /**
+   * Fase 19.8: precio real expuesto por la API de modelos del
+   * proveedor (OpenRouter pricing, paid_only). Con saldo, un modelo
+   * de paga responde OK: el precio conocido manda sobre la prueba.
+   */
+  priceSignal?: 'gratis' | 'paga' | null;
 }
 
-/** Decide la clase automática; null = sin tocar (pendiente). */
+/**
+ * Decide la clase automática; null = sin tocar (pendiente).
+ * Fase 19.8: precio conocido >0 → De paga aunque responda OK con
+ * saldo (y aunque la prueba falle temporal: el precio ya lo dice);
+ * precio 0 → Gratis. En revalidación, un Inválido no se reactiva a
+ * Gratis solo por precio 0: tiene que responder él mismo. Muerto
+ * (404/410/inválido) manda sobre el precio. Sin datos de precio,
+ * como hasta ahora: 402→Paga, OK→Gratis.
+ */
 export function decideAutoClass(model: string, outcome: ClassifyTestOutcome): AutoClass | null {
+  let base: AutoClass | null;
   if (outcome.ok) {
     const resolved = String(outcome.resolvedModel || model).trim();
-    if (resolved === model.trim() && !outcome.substituteKind) return 'gratis';
+    if (resolved === model.trim() && !outcome.substituteKind) base = 'gratis';
     // Cayó a sustituto: clasificar por la causa del pedido.
-    return classFromCauseKind(outcome.substituteKind) ?? classFromErrorText(outcome.errorMessage || '');
+    else base = classFromCauseKind(outcome.substituteKind) ?? classFromErrorText(outcome.errorMessage || '');
+  } else {
+    base = classFromErrorText(outcome.errorMessage || '');
   }
-  return classFromErrorText(outcome.errorMessage || '');
+  if (base === 'invalido') return 'invalido';
+  if (outcome.priceSignal) return outcome.priceSignal;
+  return base;
 }
 
 function classFromCauseKind(kind?: string): AutoClass | null {
@@ -102,4 +121,110 @@ export async function runClassifyAll(opts: {
 
 export function classifyProgressLabel(p: ClassifyProgress): string {
   return `${p.done}/${p.total} · ${p.gratis} gratis · ${p.paga} paga · ${p.invalido} inválido · ${p.pendientes} pendientes`;
+}
+
+// Fase 19.8 — Revalidar clasificados.
+// Un Gratis puede volverse de paga o morir en semanas; «Clasificar
+// todos» salta los ya clasificados, así que esta corrida los vuelve a
+// probar con la misma lógica. Temporal (429/503/timeout/clave) deja la
+// clase anterior intacta. Un Inválido solo sale del aislamiento si en
+// esta revalidación explícita responde él mismo (o resulta de paga:
+// existe, pero cobra); nunca por un sustituto ni por un temporal.
+
+export interface RevalidateEntry {
+  model: string;
+  previous: AutoClass;
+}
+
+export interface RevalidateChange {
+  model: string;
+  from: AutoClass;
+  to: AutoClass;
+}
+
+export interface RevalidateProgress {
+  done: number;
+  total: number;
+  cambiaron: number;
+  sinCambio: number;
+  pendientes: number;
+  changes: RevalidateChange[];
+  current: string;
+  stopped: boolean;
+}
+
+const AUTO_CLASS_LABEL: Record<AutoClass, string> = {
+  gratis: 'Gratis',
+  paga: 'De paga',
+  invalido: 'Inválido',
+};
+
+/**
+ * Revalida secuencialmente con pausa. `apply` se llama solo cuando hay
+ * clase decidida (también si no cambió, para refrescar velocidad y
+ * sincronizar el aislamiento del servidor); en temporal no se llama y
+ * la clase anterior queda intacta.
+ */
+export async function runRevalidate(opts: {
+  entries: RevalidateEntry[];
+  testOne: (model: string) => Promise<ClassifyTestOutcome>;
+  apply: (model: string, cls: AutoClass, outcome: ClassifyTestOutcome, previous: AutoClass) => void;
+  pauseMs?: number;
+  shouldStop?: () => boolean;
+  onProgress?: (p: RevalidateProgress) => void;
+  sleep?: (ms: number) => Promise<void>;
+}): Promise<RevalidateProgress> {
+  const sleep = opts.sleep || ((ms: number) => new Promise<void>((r) => setTimeout(r, ms)));
+  const progress: RevalidateProgress = {
+    done: 0, total: opts.entries.length, cambiaron: 0, sinCambio: 0,
+    pendientes: 0, changes: [], current: '', stopped: false,
+  };
+  for (const entry of opts.entries) {
+    if (opts.shouldStop?.()) { progress.stopped = true; break; }
+    progress.current = entry.model;
+    opts.onProgress?.({ ...progress, changes: [...progress.changes] });
+    let outcome: ClassifyTestOutcome;
+    try {
+      outcome = await opts.testOne(entry.model);
+    } catch (err) {
+      outcome = { ok: false, errorMessage: err instanceof Error ? err.message : String(err) };
+    }
+    let cls = decideAutoClass(entry.model, outcome);
+    // Un Inválido solo se reactiva a Gratis si en esta revalidación
+    // responde él mismo; el precio 0 solo no prueba que funcione.
+    if (entry.previous === 'invalido' && cls === 'gratis') {
+      const respondedSelf = outcome.ok
+        && String(outcome.resolvedModel || entry.model).trim() === entry.model.trim()
+        && !outcome.substituteKind;
+      if (!respondedSelf) cls = null;
+    }
+    if (cls) {
+      opts.apply(entry.model, cls, outcome, entry.previous);
+      if (cls !== entry.previous) {
+        progress.cambiaron += 1;
+        progress.changes.push({ model: entry.model, from: entry.previous, to: cls });
+      } else {
+        progress.sinCambio += 1;
+      }
+    } else {
+      progress.pendientes += 1;
+    }
+    progress.done += 1;
+    opts.onProgress?.({ ...progress, changes: [...progress.changes] });
+    if (progress.done < progress.total && !opts.shouldStop?.()) {
+      await sleep(opts.pauseMs ?? 1500);
+    }
+  }
+  progress.current = '';
+  opts.onProgress?.({ ...progress, changes: [...progress.changes] });
+  return progress;
+}
+
+export function revalidateSummaryLabel(p: RevalidateProgress): string {
+  const shown = p.changes.slice(0, 8)
+    .map((c) => `${c.model}: ${AUTO_CLASS_LABEL[c.from]}→${AUTO_CLASS_LABEL[c.to]}`)
+    .join(', ');
+  const extra = p.changes.length > 8 ? `, +${p.changes.length - 8} más` : '';
+  const list = p.changes.length > 0 ? ` (${shown}${extra})` : '';
+  return `${p.done} revalidados · ${p.cambiaron} cambiaron${list} · ${p.sinCambio} sin cambio · ${p.pendientes} pendientes temporales`;
 }

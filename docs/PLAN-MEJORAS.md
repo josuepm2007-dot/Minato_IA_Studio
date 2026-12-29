@@ -972,3 +972,7 @@ Arreglo del CI en rojo (corrida 52573754300): dos mediciones en el mismo miliseg
 ## Fase 19.7 · Clasificar todos solo (local, sin publicar, 2026-12-29)
 
 - Botón «Clasificar todos» en Proveedores: prueba los Desconocido uno por uno con pausa 1.5s, salta clasificados, guarda al instante (reanudable). OK=Gratis+velocidad, 402=De paga, 404/410=Inválido, 429/503/timeout/clave=pendiente sin tocar. Sustituto: manda la causa del pedido, nunca Gratis. Confirmación de cuota, progreso en vivo, Detener y resumen. Pruebas `tests/fase197Clasificar.test.ts` (5).
+
+## Fase 19.8 · Revalidar clasificados (local, sin publicar, 2026-12-29)
+
+- Botón «Revalidar clasificados» junto a «Clasificar todos»: vuelve a probar los ya clasificados (Gratis/Paga/Inválido) con la misma lógica 19.7, pausa 1.5s, confirmación de cuota, progreso en vivo y Detener. Gratis→402 = De paga; Gratis→404/410 = Inválido aislado; Paga/Inválido que responde él mismo = Gratis + velocidad (Inválido sale del aislamiento del servidor solo con esta revalidación explícita); temporal 429/503/timeout/clave = clase anterior intacta. Precio real manda: API de modelos con pricing (OpenRouter/Pollinations paid_only) >0 = De paga aunque responda con saldo, 0 = Gratis; sin precio, 402/OK como hasta ahora (limitación declarada). Resumen «N revalidados · X cambiaron (lista corta) · Y sin cambio · Z pendientes temporales». Pruebas `tests/fase198Revalidar.test.ts` (8). Siguiente módulo: Multimedia (8 de 17).

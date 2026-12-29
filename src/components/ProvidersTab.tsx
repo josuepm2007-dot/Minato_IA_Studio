@@ -33,7 +33,7 @@ import type {
   ResilienceOverviewSnapshot,
 } from '../types';
 import { apiFetch, readJsonResponse } from '../utils/http';
-import { runClassifyAll, classifyProgressLabel, type ClassifyProgress } from '../utils/classifyAll';
+import { runClassifyAll, classifyProgressLabel, runRevalidate, revalidateSummaryLabel, type ClassifyProgress, type RevalidateProgress } from '../utils/classifyAll';
 import { PRICING_META, PRICING_OVERRIDES_KEY, SPEED_META, SPEED_OVERRIDES_KEY, classifyPricing, speedBadge, readOverrides, writeOverride, modelKey, type ModelSpeedLabel } from '../utils/modelBadges';
 import {
   detectKeyMismatch,
@@ -215,8 +215,11 @@ export function ProvidersTab({
   }, [testing]);
   const [loadingModels, setLoadingModels] = useState(false);
   const [availableModels, setAvailableModels] = useState<string[]>([]);
+  // Fase 19.8: precio real por modelo si la API lo expone (OpenRouter).
+  const [modelPricing, setModelPricing] = useState<Record<string, 'gratis' | 'paga'>>({});
   const [modelSearch, setModelSearch] = useState('');
   const [classifyProgress, setClassifyProgress] = useState<ClassifyProgress | null>(null);
+  const [revalidateProgress, setRevalidateProgress] = useState<RevalidateProgress | null>(null);
   const classifyStopRef = useRef(false);
   const [modelLatency, setModelLatency] = useState<Record<string, { avgLatencyMs: number; lastLatencyMs?: number; samples: number }>>({});
   const [lastTestFailed, setLastTestFailed] = useState<Record<string, number>>({});
@@ -598,9 +601,9 @@ export function ProvidersTab({
         try {
           const res = await apiFetch('/api/providers/test', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: providerKey, type: ptype, url: url.trim(), model: m, key: cleanKey, useStoredKey: effectiveHasStoredKey && !cleanKey }) });
           const data = await readJsonResponse<{ resolvedModel?: string; substituteCause?: { kind: string }; latencyMs?: number }>(res, 'Error de conexión.');
-          return { ok: true, resolvedModel: data.resolvedModel || m, substituteKind: data.substituteCause?.kind, latencyMs: data.latencyMs };
+          return { ok: true, resolvedModel: data.resolvedModel || m, substituteKind: data.substituteCause?.kind, latencyMs: data.latencyMs, priceSignal: modelPricing[m] || null };
         } catch (err) {
-          return { ok: false, errorMessage: err instanceof Error ? err.message : String(err) };
+          return { ok: false, errorMessage: err instanceof Error ? err.message : String(err), priceSignal: modelPricing[m] || null };
         }
       },
       apply: (m, cls, outcome) => {
@@ -615,6 +618,50 @@ export function ProvidersTab({
     void loadModelLatency();
     await onAlert('MINATO Beta', `${result.stopped ? 'Clasificación detenida.' : 'Clasificación terminada.'}\n${classifyProgressLabel(result)}${result.pendientes > 0 ? '\nLos pendientes fueron temporales (cuota/saturado/timeout): pulsa «Clasificar todos» otra vez para reintentarlos.' : ''}`);
     setClassifyProgress(null);
+  };
+
+  // Fase 19.8: revalidar clasificados. Un Gratis puede volverse de
+  // paga o morir en semanas; se vuelven a probar con la misma lógica.
+  // Temporal deja la clase anterior intacta; un Inválido solo sale del
+  // aislamiento del servidor si en esta revalidación explícita resulta
+  // Gratis (responde él mismo) o De paga (existe, pero cobra).
+  const handleRevalidate = async () => {
+    const overrides = readOverrides<'gratis' | 'paga' | 'invalido'>(PRICING_OVERRIDES_KEY);
+    const entries = availableModels
+      .map((m) => ({ model: m, previous: classifyPricing({ modelId: m, manualOverride: overrides[modelKey(name, m)] || null }) }))
+      .filter((e): e is { model: string; previous: 'gratis' | 'paga' | 'invalido' } => e.previous !== 'desconocido');
+    if (entries.length === 0) { await onAlert('MINATO Beta', 'No hay modelos clasificados para revalidar en este proveedor.'); return; }
+    const ok = await onConfirm('MINATO Beta', `Se volverán a probar ${entries.length} modelo(s) ya clasificados, uno por uno con pausa. Cada prueba consume cuota del proveedor. Si cambió: Gratis→402 pasa a De paga, Gratis→404/410 pasa a Inválido, y Paga/Inválido que ahora responde él mismo pasa a Gratis. Cuota/saturado/timeout deja la clase anterior intacta. Puedes detener cuando quieras. ¿Empezar?`);
+    if (!ok) return;
+    classifyStopRef.current = false;
+    const providerKey = name.trim() || 'custom';
+    const cleanKey = sanitizeClientApiKey(keyInput);
+    const result = await runRevalidate({
+      entries,
+      pauseMs: 1500,
+      shouldStop: () => classifyStopRef.current,
+      onProgress: (prog) => { setRevalidateProgress(prog); setModelSearch((v) => v); },
+      testOne: async (m) => {
+        try {
+          const res = await apiFetch('/api/providers/test', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: providerKey, type: ptype, url: url.trim(), model: m, key: cleanKey, useStoredKey: effectiveHasStoredKey && !cleanKey }) });
+          const data = await readJsonResponse<{ resolvedModel?: string; substituteCause?: { kind: string }; latencyMs?: number }>(res, 'Error de conexión.');
+          return { ok: true, resolvedModel: data.resolvedModel || m, substituteKind: data.substituteCause?.kind, latencyMs: data.latencyMs, priceSignal: modelPricing[m] || null };
+        } catch (err) {
+          return { ok: false, errorMessage: err instanceof Error ? err.message : String(err), priceSignal: modelPricing[m] || null };
+        }
+      },
+      apply: (m, cls, outcome) => {
+        writeOverride(PRICING_OVERRIDES_KEY, providerKey, m, cls);
+        void apiFetch('/api/studio/invalid-models', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ providerName: providerKey, modelId: m, invalid: cls === 'invalido' }) }).catch(() => {});
+        if (cls === 'gratis' && outcome.latencyMs) {
+          setModelLatency((prev) => ({ ...prev, [modelKey(providerKey, m)]: { avgLatencyMs: outcome.latencyMs!, lastLatencyMs: outcome.latencyMs!, samples: (prev[modelKey(providerKey, m)]?.samples || 0) + 1 } }));
+          writeOverride(SPEED_OVERRIDES_KEY, providerKey, m, null);
+        }
+      },
+    });
+    void loadModelLatency();
+    await onAlert('MINATO Beta', `${result.stopped ? 'Revalidación detenida.' : 'Revalidación terminada.'}\n${revalidateSummaryLabel(result)}${result.pendientes > 0 ? '\nLos pendientes temporales conservan su clase anterior.' : ''}`);
+    setRevalidateProgress(null);
   };
 
   const handleFetchModels = async () => {
@@ -649,12 +696,13 @@ export function ProvidersTab({
           useStoredKey: effectiveHasStoredKey && !cleanKey,
         }),
       });
-      const data = await readJsonResponse<{ models?: string[] }>(
+      const data = await readJsonResponse<{ models?: string[]; pricing?: Record<string, 'gratis' | 'paga'> }>(
         res,
         'No se pudieron obtener los modelos.'
       );
       const list: string[] = Array.isArray(data.models) ? data.models : [];
       setAvailableModels(list);
+      setModelPricing(data.pricing && typeof data.pricing === 'object' ? data.pricing : {});
       if (list.length === 0) {
         setStatus('El proveedor no devolvió modelos disponibles');
       } else {
@@ -1752,8 +1800,11 @@ export function ProvidersTab({
                       <div className="space-y-1.5">
                         <div className="flex flex-wrap items-center gap-2">
                           <input value={modelSearch} onChange={(e) => setModelSearch(e.target.value)} placeholder={`Buscar entre ${availableModels.length} modelos (${counts})`} className="field-input min-w-0 flex-1 text-[12px]" />
-                          {!classifyProgress ? (
-                            <button type="button" className="btn-base py-1.5 text-[12px]" onClick={() => void handleClassifyAll()} title="Prueba los modelos sin clasificar uno por uno y los clasifica solo: Gratis, De paga o Inválido">Clasificar todos</button>
+                          {!classifyProgress && !revalidateProgress ? (
+                            <>
+                              <button type="button" className="btn-base py-1.5 text-[12px]" onClick={() => void handleClassifyAll()} title="Prueba los modelos sin clasificar uno por uno y los clasifica solo: Gratis, De paga o Inválido">Clasificar todos</button>
+                              <button type="button" className="btn-base py-1.5 text-[12px]" onClick={() => void handleRevalidate()} title="Vuelve a probar los ya clasificados por si cambiaron: un Gratis puede volverse de paga o morir">Revalidar clasificados</button>
+                            </>
                           ) : (
                             <button type="button" className="btn-base py-1.5 text-[12px]" onClick={() => { classifyStopRef.current = true; }}>Detener</button>
                           )}
@@ -1761,6 +1812,11 @@ export function ProvidersTab({
                         {classifyProgress && (
                           <p className="rounded-md border border-sky-400/40 bg-sky-400/10 px-3 py-1.5 text-[12px] text-sky-100" aria-live="polite">
                             Clasificando solo: {classifyProgressLabel(classifyProgress)}{classifyProgress.current ? ` · probando «${classifyProgress.current}»` : ''}
+                          </p>
+                        )}
+                        {revalidateProgress && (
+                          <p className="rounded-md border border-sky-400/40 bg-sky-400/10 px-3 py-1.5 text-[12px] text-sky-100" aria-live="polite">
+                            Revalidando: {revalidateProgress.done}/{revalidateProgress.total} · {revalidateProgress.cambiaron} cambiaron · {revalidateProgress.sinCambio} sin cambio · {revalidateProgress.pendientes} pendientes{revalidateProgress.current ? ` · probando «${revalidateProgress.current}»` : ''}
                           </p>
                         )}
                         <div className="max-h-72 space-y-2 overflow-y-auto rounded-lg border border-slate-700/70 bg-slate-950/60 p-2" role="listbox" aria-label="Seleccionar modelo">

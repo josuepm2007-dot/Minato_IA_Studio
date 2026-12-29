@@ -1036,6 +1036,7 @@ export abstract class ProviderRegistryCoreLayer {
       key?: string;
       useStoredKey?: boolean;
       ownerUid?: string;
+      pricingOut?: Map<string, 'gratis' | 'paga'>;
     }): Promise<string[]>;
   abstract testConnection(name: string, config: {
       type: ProviderType;
