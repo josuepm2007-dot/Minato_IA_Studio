@@ -16,7 +16,7 @@ import { HttpProviderError, RecoveryAttemptTrace, computeRateLimitWaitMs, fetchW
 import { callProviderChat, callProviderStream } from './providerChat.ts';
 import type { ResolvedModelRef, SubstituteCause } from './substituteCause.ts';
 import { CURATED_CATALOG_MODELS } from './catalog.ts';
-import { extractModelPriceSignal, type ModelPriceSignal } from './modelPricing.ts';
+import { extractModelPriceSignal, trustsModelPriceSignal, type ModelPriceSignal } from './modelPricing.ts';
 import type { CallTelemetryCapture, GeminiInteractionsOptions } from './gemini.ts';
 
 export class ProviderRegistry extends ProviderRegistryKeysLayer {
@@ -268,7 +268,10 @@ export class ProviderRegistry extends ProviderRegistryKeysLayer {
       data?: Array<{ id?: string; output_modalities?: string[]; paid_only?: boolean; pricing?: Record<string, unknown> }>;
     }>(res, name || 'Proveedor');
     // Fase 19.8: precio real por modelo si el proveedor lo expone.
-    if (config.pricingOut) {
+    // Fase 19.9: solo se confía en proveedores que cobran de saldo
+    // (OpenRouter/Pollinations); en tiers gratis con precio de lista
+    // (Groq) se ignora y manda la prueba.
+    if (config.pricingOut && trustsModelPriceSignal(name, validatedUrl)) {
       for (const entry of json.data || []) {
         const id = String(entry.id || '');
         const signal = id ? extractModelPriceSignal(entry) : null;

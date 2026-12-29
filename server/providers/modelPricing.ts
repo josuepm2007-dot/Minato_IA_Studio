@@ -6,6 +6,15 @@
 // >0 manda De paga aunque responda; precio 0 confirma Gratis cuando
 // responde él mismo. Sin datos de precio no se inventa nada: manda la
 // prueba (402→Paga, OK→Gratis), con esa limitación declarada.
+//
+// Fase 19.9 — El precio no se hereda ni se cree a cualquiera:
+// - Dentro de `pricing` solo cuentan prompt/completion/input/output;
+//   otros subcampos numéricos (request, image, web_search, descuentos)
+//   no son precio por token y no marcan De paga.
+// - La señal solo se confía en proveedores que cobran de saldo
+//   (OpenRouter, Pollinations). En tiers gratis con precio de lista
+//   (Groq y similares) se ignora y manda la prueba: un modelo gratis
+//   de Groq no es De paga porque OpenRouter cobre por el mismo id.
 
 export type ModelPriceSignal = 'gratis' | 'paga';
 
@@ -16,6 +25,27 @@ function numericValue(value: unknown): number | null {
     if (Number.isFinite(parsed)) return parsed;
   }
   return null;
+}
+
+/**
+ * ¿Este proveedor cobra de saldo y su precio expuesto es de fiar?
+ * Solo OpenRouter (pricing por token contra créditos) y Pollinations
+ * (paid_only). Se decide por el host del endpoint; el nombre es
+ * respaldo si la URL no se puede leer. En el resto la señal se ignora
+ * y manda la prueba (402→Paga, OK→Gratis).
+ */
+export function trustsModelPriceSignal(name: string, url: string): boolean {
+  let host = '';
+  try {
+    host = new URL(String(url || '')).hostname.toLowerCase();
+  } catch {
+    host = '';
+  }
+  if (host === 'openrouter.ai' || host.endsWith('.openrouter.ai')) return true;
+  if (host === 'pollinations.ai' || host.endsWith('.pollinations.ai')) return true;
+  if (host) return false; // host conocido y no es de saldo: no confiar
+  const normalized = String(name || '').toLowerCase();
+  return normalized.includes('openrouter') || normalized.includes('pollinations');
 }
 
 /**
@@ -33,8 +63,9 @@ export function extractModelPriceSignal(entry: unknown): ModelPriceSignal | null
   const values: number[] = [];
   const pricing = record.pricing;
   if (pricing && typeof pricing === 'object') {
-    for (const value of Object.values(pricing as Record<string, unknown>)) {
-      const numeric = numericValue(value);
+    // Lista blanca: solo precio por token de entrada/salida.
+    for (const key of ['prompt', 'completion', 'input', 'output']) {
+      const numeric = numericValue((pricing as Record<string, unknown>)[key]);
       if (numeric !== null) values.push(numeric);
     }
   }

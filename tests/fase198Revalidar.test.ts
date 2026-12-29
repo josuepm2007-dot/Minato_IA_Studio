@@ -185,7 +185,7 @@ describe('Fase 19.8 · precio real manda sobre la prueba', () => {
   it('UI/servidor: pricing viaja de la API de modelos a la decisión', () => {
     const ui = fs.readFileSync('src/components/ProvidersTab.tsx', 'utf8');
     expect(ui).toContain('modelPricing');
-    expect(ui).toContain('priceSignal: modelPricing[m]');
+    expect(ui).toContain('priceSignal: modelPricing[modelKey(providerKey, m)]'); // Fase 19.9: claveado por proveedor
     const route = fs.readFileSync('server/routes/providers.ts', 'utf8');
     expect(route).toContain('pricingOut');
     expect(route).toContain('pricing: Object.fromEntries(pricingOut)');

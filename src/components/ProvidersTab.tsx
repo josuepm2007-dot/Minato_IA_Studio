@@ -216,6 +216,8 @@ export function ProvidersTab({
   const [loadingModels, setLoadingModels] = useState(false);
   const [availableModels, setAvailableModels] = useState<string[]>([]);
   // Fase 19.8: precio real por modelo si la API lo expone (OpenRouter).
+  // Fase 19.9: claveado por proveedor::modelo y se limpia al cambiar
+  // de proveedor; el precio de OpenRouter no se hereda en Groq.
   const [modelPricing, setModelPricing] = useState<Record<string, 'gratis' | 'paga'>>({});
   const [modelSearch, setModelSearch] = useState('');
   const [classifyProgress, setClassifyProgress] = useState<ClassifyProgress | null>(null);
@@ -265,6 +267,7 @@ export function ProvidersTab({
     setEnabled(p.enabled);
     setPriority(p.priority);
     setAvailableModels([]);
+    setModelPricing({});
   };
 
   useEffect(() => {
@@ -314,6 +317,7 @@ export function ProvidersTab({
       existing ? existing.priority : preset.tier === 'free' ? 20 : 80
     );
     setAvailableModels([]);
+    setModelPricing({});
     setStatus(`Plantilla cargada: ${presetKey}`);
     setViewMode('config');
   };
@@ -333,6 +337,7 @@ export function ProvidersTab({
     setModel('');
     setEnabled(true);
     setPriority(100);
+    setModelPricing({});
     setStatus('Editando nuevo proveedor');
     setViewMode('config');
   };
@@ -601,9 +606,9 @@ export function ProvidersTab({
         try {
           const res = await apiFetch('/api/providers/test', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: providerKey, type: ptype, url: url.trim(), model: m, key: cleanKey, useStoredKey: effectiveHasStoredKey && !cleanKey }) });
           const data = await readJsonResponse<{ resolvedModel?: string; substituteCause?: { kind: string }; latencyMs?: number }>(res, 'Error de conexión.');
-          return { ok: true, resolvedModel: data.resolvedModel || m, substituteKind: data.substituteCause?.kind, latencyMs: data.latencyMs, priceSignal: modelPricing[m] || null };
+          return { ok: true, resolvedModel: data.resolvedModel || m, substituteKind: data.substituteCause?.kind, latencyMs: data.latencyMs, priceSignal: modelPricing[modelKey(providerKey, m)] || null };
         } catch (err) {
-          return { ok: false, errorMessage: err instanceof Error ? err.message : String(err), priceSignal: modelPricing[m] || null };
+          return { ok: false, errorMessage: err instanceof Error ? err.message : String(err), priceSignal: modelPricing[modelKey(providerKey, m)] || null };
         }
       },
       apply: (m, cls, outcome) => {
@@ -645,9 +650,9 @@ export function ProvidersTab({
         try {
           const res = await apiFetch('/api/providers/test', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: providerKey, type: ptype, url: url.trim(), model: m, key: cleanKey, useStoredKey: effectiveHasStoredKey && !cleanKey }) });
           const data = await readJsonResponse<{ resolvedModel?: string; substituteCause?: { kind: string }; latencyMs?: number }>(res, 'Error de conexión.');
-          return { ok: true, resolvedModel: data.resolvedModel || m, substituteKind: data.substituteCause?.kind, latencyMs: data.latencyMs, priceSignal: modelPricing[m] || null };
+          return { ok: true, resolvedModel: data.resolvedModel || m, substituteKind: data.substituteCause?.kind, latencyMs: data.latencyMs, priceSignal: modelPricing[modelKey(providerKey, m)] || null };
         } catch (err) {
-          return { ok: false, errorMessage: err instanceof Error ? err.message : String(err), priceSignal: modelPricing[m] || null };
+          return { ok: false, errorMessage: err instanceof Error ? err.message : String(err), priceSignal: modelPricing[modelKey(providerKey, m)] || null };
         }
       },
       apply: (m, cls, outcome) => {
@@ -702,7 +707,13 @@ export function ProvidersTab({
       );
       const list: string[] = Array.isArray(data.models) ? data.models : [];
       setAvailableModels(list);
-      setModelPricing(data.pricing && typeof data.pricing === 'object' ? data.pricing : {});
+      // Fase 19.9: el precio queda atado a este proveedor, no al id suelto.
+      const pricingProviderKey = name.trim() || 'custom';
+      setModelPricing(
+        data.pricing && typeof data.pricing === 'object'
+          ? Object.fromEntries(Object.entries(data.pricing).map(([id, signal]) => [modelKey(pricingProviderKey, id), signal]))
+          : {}
+      );
       if (list.length === 0) {
         setStatus('El proveedor no devolvió modelos disponibles');
       } else {
