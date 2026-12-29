@@ -927,3 +927,7 @@ si repite, checklist de entrega determinista y checkpoint con hashes de
 lo aplicado para reanudar sin duplicar. Sin rutas nuevas (387). Pruebas
 en `tests/fase17AgentesCoordinacion.test.ts` (12). Playbook de reparación en prompts de escritores (error exacto, contrato real, arreglo mínimo, evidencia, valor por defecto). Siguiente módulo en
 orden de menú: Proveedores (6 de 17).
+
+## Fase 18 · Proveedores (6 de 17) (local, sin publicar, 2026-12-29)
+
+Verdad sobre dónde viven las claves + confirmación al borrar respaldo Firestore, clave inválida aislada del automático, rotación de respaldo en NVIDIA NIM, límite diario que se recupera solo tras el reset, probar conexión honesto (cuota + sustituto con confirmación) y ventana de uso explícita. Pruebas: `tests/fase18Proveedores.test.ts` (9).

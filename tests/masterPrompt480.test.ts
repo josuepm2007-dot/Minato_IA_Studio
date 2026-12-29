@@ -309,9 +309,9 @@ describe('MINATO 4.8.0 Master Prompt Verification (Groups A–F)', () => {
   });
 
   // ── GROUP D: NVIDIA NIM & Ollama Key-Rotation Exceptions ──
-  describe('Group D — NVIDIA NIM & Ollama Independent Availability (NO Key Rotation)', () => {
-    it('[REAL_CORE][SIMULATED_HTTP] never rotates or requests backup keys for NVIDIA NIM or Ollama and handles 410/cooldown cleanly', () => {
-      expect(isNoKeyRotationProvider('NVIDIA NIM', 'openai_compatible', 'https://integrate.api.nvidia.com/v1/chat/completions')).toBe(true);
+  describe('Group D — NVIDIA NIM rota respaldo (Fase 18); Ollama sin rotación', () => {
+    it('[REAL_CORE][SIMULATED_HTTP] Fase 18: NVIDIA NIM rota llaves de respaldo, Ollama no, y 410/cooldown limpios', () => {
+      expect(isNoKeyRotationProvider('NVIDIA NIM', 'openai_compatible', 'https://integrate.api.nvidia.com/v1/chat/completions')).toBe(false);
       expect(isNoKeyRotationProvider('Ollama', 'ollama', 'http://localhost:11434')).toBe(true);
       expect(isNoKeyRotationProvider('OpenAI', 'openai_compatible', 'https://api.openai.com/v1/chat/completions')).toBe(false);
 
@@ -330,8 +330,7 @@ describe('MINATO 4.8.0 Master Prompt Verification (Groups A–F)', () => {
         ],
       };
       const synced = pool.syncProviderKeys('NVIDIA NIM', nvidiaCfg);
-      expect(synced).toHaveLength(1);
-      expect(synced[0].label).toMatch(/sin rotaci[oó]n/i);
+      expect(synced.length).toBeGreaterThan(1);
 
       const avail = new IndependentProviderAvailabilityManager();
       // 410 retires only that model, keeping provider available for active models

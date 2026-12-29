@@ -347,7 +347,12 @@ export class UsageTracker {
     providerName: string,
     modelId?: string,
     ownerUid?: string
-  ): { kind: 'permanente' | 'temporal'; reason: string; until?: number } | null {
+  ): { kind: 'permanente' | 'temporal' | 'clave_invalida'; reason: string; until?: number } | null {
+    // Fase 18: clave inválida (API_KEY_INVALID/401/403) aísla el proveedor
+    // del automático hasta reemplazar la clave, sin gastar reintentos.
+    if (this.isProviderKeyInvalid(providerName, ownerUid)) {
+      return { kind: 'clave_invalida', reason: 'Clave rechazada por el proveedor (inválida). Reemplázala en Proveedores para reactivarlo.' };
+    }
     const gone = this.getPermanentGone(providerName, modelId, ownerUid);
     if (gone) return { kind: 'permanente', reason: gone.reason };
     const cd = this.getCooldown(providerName, modelId, ownerUid);
@@ -360,12 +365,17 @@ export class UsageTracker {
   listIsolated(ownerUid?: string): Array<{
     providerName: string;
     modelId: string;
-    kind: 'permanente' | 'temporal';
+    kind: 'permanente' | 'temporal' | 'clave_invalida';
     reason: string;
     until?: number;
   }> {
     const owner = this.normalizeOwner(ownerUid);
-    const out: Array<{ providerName: string; modelId: string; kind: 'permanente' | 'temporal'; reason: string; until?: number }> = [];
+    const out: Array<{ providerName: string; modelId: string; kind: 'permanente' | 'temporal' | 'clave_invalida'; reason: string; until?: number }> = [];
+    for (const key of this.invalidKeyProviders) {
+      const [o, providerName] = key.split('::');
+      if (o !== owner) continue;
+      out.push({ providerName, modelId: '', kind: 'clave_invalida', reason: 'Clave rechazada por el proveedor (inválida).' });
+    }
     for (const [key, v] of this.permanentGoneTargets) {
       const [o, providerName, modelId] = key.split('::');
       if (o !== owner) continue;
@@ -868,7 +878,15 @@ export class UsageTracker {
       })
       .sort((a, b) => (b.successes + b.failures) - (a.successes + a.failures));
 
+    const stamps = scopedRecords.map((r) => r.timestamp).sort();
     return {
+      window: {
+        records: scopedRecords.length,
+        maxRecords: 600,
+        from: stamps[0] ?? null,
+        to: stamps[stamps.length - 1] ?? null,
+        label: `Últimas ${scopedRecords.length} llamadas registradas (máximo 600)${stamps.length ? `, del ${stamps[0]} al ${stamps[stamps.length - 1]}` : ''}. Tokens y llamadas por proveedor abajo; el registro no distingue qué llave del pool se usó.`,
+      },
       totals,
       byAgent: Array.from(byAgentMap.values()).sort(
         (a, b) => b.totalTokens - a.totalTokens

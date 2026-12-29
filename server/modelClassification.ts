@@ -35,9 +35,32 @@ export interface ModelClassificationInput {
   samples?: number;
 }
 
+export type ModelPricingClass = 'gratis' | 'paga' | 'desconocido';
+
+/** Fase 18: clasifica paga/gratis sin inventar. Datos reales primero:
+ * precio del catálogo, sufijos :free/.paid, tier/modo gratuito conocido.
+ * Sin dato = desconocido, y desconocido se trata como paga en automático. */
+export function classifyModelPricing(input: {
+  modelId?: string;
+  tier?: string;
+  freeModeAllowed?: boolean;
+  pricePerMillion?: number | null;
+  manualOverride?: 'gratis' | 'paga' | null;
+}): ModelPricingClass {
+  if (input.manualOverride) return input.manualOverride;
+  if (typeof input.pricePerMillion === 'number') return input.pricePerMillion <= 0 ? 'gratis' : 'paga';
+  const id = String(input.modelId || '').toLowerCase();
+  if (id.endsWith(':free') || id.endsWith('/free') || id.includes(':free-')) return 'gratis';
+  if (id.endsWith('.paid') || id.endsWith(':paid') || id.includes('-paid')) return 'paga';
+  if (input.tier === 'paid') return 'paga';
+  if (input.tier === 'free' || input.tier === 'free_keyless' || input.freeModeAllowed) return 'gratis';
+  return 'desconocido';
+}
+
 export function isPaidUntouchable(input: ModelClassificationInput): boolean {
   if (input.allowPaid) return false;
-  return input.tier === 'paid' && !input.freeModeAllowed;
+  // Fase 18: solo Gratis confirmado entra en automático.
+  return classifyModelPricing(input) !== 'gratis';
 }
 
 export function classifyModelSpeed(input: ModelClassificationInput): ModelSpeedClass {

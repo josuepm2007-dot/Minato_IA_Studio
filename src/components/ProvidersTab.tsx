@@ -199,13 +199,14 @@ export function ProvidersTab({
   const [status, setStatus] = useState(
     cloudActive
       ? localOnlyCloudKeys
-        ? 'Claves guardadas solo en este navegador (metadatos en Firestore)'
-        : 'Claves guardadas en este navegador y en tu Firebase Firestore privado'
-      : 'Claves guardadas permanentemente en este navegador (localStorage)'
+        ? 'Claves en memoria del servidor de MINATO; en Firestore solo metadatos, sin claves'
+        : 'Claves en memoria del servidor y respaldadas cifradas en tu Firestore privado'
+      : 'Claves en memoria del servidor de MINATO: sin cuenta se pierden al reiniciar'
   );
   const [testing, setTesting] = useState(false);
   const [loadingModels, setLoadingModels] = useState(false);
   const [availableModels, setAvailableModels] = useState<string[]>([]);
+  const [modelSearch, setModelSearch] = useState('');
   const [showKey, setShowKey] = useState(false);
   const [backupLabel, setBackupLabel] = useState('');
   const [backupKeyInput, setBackupKeyInput] = useState('');
@@ -487,12 +488,14 @@ export function ProvidersTab({
         message?: string;
         resolvedModel?: string;
       }>(res, 'Error de conexión.');
-      const nextModel =
+      let nextModel =
         data.resolvedModel && data.resolvedModel !== model.trim()
           ? data.resolvedModel
           : undefined;
       if (nextModel) {
-        setModel(nextModel);
+        // Fase 18: modelo sustituto nunca se guarda en silencio.
+        const ok = await onConfirm('MINATO Beta', `El modelo pedido no respondió y se usó el sustituto "${nextModel}". ¿Guardarlo como modelo del proveedor?`);
+        if (ok) setModel(nextModel); else nextModel = undefined;
       }
       let extraMsg = '';
       const hasUsableStored = effectiveHasStoredKey || isLocalEndpoint(url, ptype);
@@ -1206,7 +1209,7 @@ export function ProvidersTab({
                             className="mt-0.5 text-[11px] text-red-300"
                             title={p.isolatedReason || ''}
                           >
-                            ⛔ Aislado {p.isolatedKind === 'permanente' ? 'permanente (modelo retirado)' : 'temporal (no responde)'}
+                            ⛔ Aislado {p.isolatedKind === 'permanente' ? 'permanente (modelo retirado)' : p.isolatedKind === 'clave_invalida' ? '(clave inválida, reemplázala)' : 'temporal (no responde)'}
                             {p.isolatedUntil
                               ? ` hasta ${new Date(p.isolatedUntil).toLocaleTimeString()}`
                               : ''}
@@ -1442,8 +1445,8 @@ export function ProvidersTab({
                     </div>
                     <p className="text-[11.5px] text-slate-400">
                       {localOnlyCloudKeys
-                        ? 'Solo se guardan en este navegador (localStorage). Firestore recibe únicamente el nombre y modelo sin claves.'
-                        : 'Sincronización completa activa: tus claves también se respaldan en tu colección privada de Firestore.'}
+                        ? 'Las claves viven en la memoria del servidor de MINATO (no en localStorage); Firestore recibe solo nombre y modelo. Al reiniciar sin sincronización se pierden.'
+                        : 'Sincronización completa activa: las claves viven en memoria del servidor y se respaldan cifradas en tu colección privada de Firestore.'}
                     </p>
                   </div>
                 </div>
@@ -1451,7 +1454,13 @@ export function ProvidersTab({
                   <input
                     type="checkbox"
                     checked={localOnlyCloudKeys}
-                    onChange={(e) => onToggleLocalOnlyCloudKeys(e.target.checked)}
+                    onChange={async (e) => {
+                      if (e.target.checked) {
+                        const ok = await onConfirm('MINATO Beta', 'Activar «Solo en navegador» borra las claves respaldadas en Firestore. ¿Continuar?');
+                        if (!ok) return;
+                      }
+                      onToggleLocalOnlyCloudKeys(e.target.checked);
+                    }}
                     className="h-4 w-4 accent-sky-400"
                   />
                   Solo en navegador
@@ -1638,24 +1647,28 @@ export function ProvidersTab({
                     </button>
                   </div>
 
-                  {availableModels.length > 0 && (
-                    <select
-                      value={availableModels.includes(model) ? model : ''}
-                      onChange={(e) => {
-                        if (e.target.value) setModel(e.target.value);
-                      }}
-                      className="field-input w-full font-mono text-[12px]"
-                    >
-                      <option value="">
-                        Seleccionar entre {availableModels.length} modelo(s) activo(s)...
-                      </option>
-                      {availableModels.map((m) => (
-                        <option key={m} value={m}>
-                          {m}
-                        </option>
-                      ))}
-                    </select>
-                  )}
+                  {availableModels.length > 0 && (() => {
+                    const overrides = (() => { try { return JSON.parse(localStorage.getItem('minato-model-pricing-overrides') || '{}'); } catch { return {}; } })();
+                    const cls = (m: string) => overrides[`${name}::${m}`] || (m.toLowerCase().endsWith(':free') ? 'gratis' : (m.toLowerCase().endsWith('.paid') || m.toLowerCase().includes('-paid')) ? 'paga' : 'desconocido');
+                    const q = modelSearch.trim().toLowerCase();
+                    const shown = availableModels.filter((m) => !q || m.toLowerCase().includes(q));
+                    const groups = (['gratis', 'desconocido', 'paga'] as const).map((g) => ({ g, items: shown.filter((m) => cls(m) === g) }));
+                    const counts = groups.map(({ g }) => `${g}: ${availableModels.filter((m) => cls(m) === g).length}`).join(' · ');
+                    return (
+                      <div className="space-y-1">
+                        <input value={modelSearch} onChange={(e) => setModelSearch(e.target.value)} placeholder={`Buscar entre ${availableModels.length} modelos (${counts})`} className="field-input w-full text-[12px]" />
+                        <select value={availableModels.includes(model) ? model : ''} onChange={(e) => { if (e.target.value) setModel(e.target.value); }} className="field-input w-full font-mono text-[12px]">
+                          <option value="">Seleccionar modelo ({counts})...</option>
+                          {groups.map(({ g, items }) => items.length > 0 && (
+                            <optgroup key={g} label={g === 'gratis' ? 'Gratis' : g === 'paga' ? 'De paga (no se usa en automático sin tu autorización)' : 'Desconocido (se trata como de paga)'}>
+                              {items.slice(0, 200).map((m) => <option key={m} value={m}>{m}</option>)}
+                            </optgroup>
+                          ))}
+                        </select>
+                        {model && <div className="flex gap-2 text-[11px]"><span>Reclasificar «{model}»:</span>{(['gratis', 'paga'] as const).map((g) => <button key={g} type="button" className="btn-base py-0.5 px-2" onClick={() => { const o = { ...overrides, [`${name}::${model}`]: g }; localStorage.setItem('minato-model-pricing-overrides', JSON.stringify(o)); setModelSearch((v) => v); }}>{g}</button>)}</div>}
+                      </div>
+                    );
+                  })()}
 
                   {url.toLowerCase().includes('groq.com') &&
                     (model.trim() === 'llama-3.3-70b-versatile' ||
@@ -1858,7 +1871,7 @@ export function ProvidersTab({
                     className="btn-base"
                   >
                     <PlugZap size={13} />
-                    {testing ? 'Probando...' : 'Probar conexión'}
+                    {testing ? 'Probando...' : 'Probar conexión (llamada real, consume cuota)'}
                   </button>
                   {canUseFormInChat && (
                     <button

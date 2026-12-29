@@ -94,15 +94,9 @@ export function isNoKeyRotationProvider(
   if (baseName.includes('ollama') || baseName.includes('lm studio') || baseName.includes('lm_studio')) {
     return true;
   }
-  // NVIDIA NIM / local broker exception (§7.1)
-  if (
-    baseName.includes('nvidia') ||
-    lowerUrl.includes('integrate.api.nvidia.com') ||
-    lowerUrl.includes('nvidia-nim') ||
-    lowerUrl.includes('/nvidia/')
-  ) {
-    return true;
-  }
+  // Fase 18: NVIDIA NIM rota llaves de respaldo como cualquier proveedor
+  // con clave; solo los locales sin clave (Ollama/LM Studio) no rotan.
+  void lowerUrl;
   return false;
 }
 
@@ -1591,9 +1585,9 @@ export class KeyPoolManager {
     let changed = false;
 
     for (const rec of this.records.values()) {
-      // Never auto-recover hard quota_exhausted keys solely from elapsed time!
-      // They require explicit manual reset, provider reset signal, or successful live probe.
-      if (rec.status === 'quota_exhausted' && rec.requiresManualReset) {
+      // Fase 18: límite diario con hora de reset conocida se recupera solo
+      // al pasar esa hora, sin quedar pegado en «reset manual».
+      if (rec.status === 'quota_exhausted' && rec.requiresManualReset && !(rec.recoverAt && rec.recoverAt <= now)) {
         continue;
       }
       if (
@@ -1601,6 +1595,7 @@ export class KeyPoolManager {
         rec.recoverAt &&
         rec.recoverAt <= now &&
         (rec.status === 'rate_limited' ||
+          rec.status === 'quota_exhausted' ||
           rec.status === 'service_unavailable' ||
           rec.status === 'insufficient_permissions')
       ) {
@@ -1803,7 +1798,8 @@ export class KeyPoolManager {
       });
     }
 
-    // Never register or rotate backup keys for NVIDIA NIM / Ollama (§7)
+    // Fase 18: las llaves de respaldo rotan en todo proveedor con clave;
+    // solo los locales sin clave quedan fuera.
     if (!noKeyRotation) {
       (cfg.backupKeys || []).forEach((b, idx) => {
         registerCandidate(b.key, 'backup', idx, b);

@@ -114,7 +114,7 @@ export interface PublicProviderConfig {
   rawKeyFormat?: string;
   credentialState?: CredentialState;
   /** Fase 17: modelo/proveedor aislado (410 permanente o sin respuesta). */
-  isolatedKind?: 'permanente' | 'temporal';
+  isolatedKind?: 'permanente' | 'temporal' | 'clave_invalida';
   isolatedReason?: string;
   isolatedUntil?: number;
   legacyPendingRecovery?: boolean;
@@ -902,6 +902,7 @@ export interface UsageMetricRecord {
 }
 
 export interface UsageSummarySnapshot {
+  window?: { records: number; maxRecords: number; from: string | null; to: string | null; label: string };
   totals: {
     inputTokens: number;
     outputTokens: number;

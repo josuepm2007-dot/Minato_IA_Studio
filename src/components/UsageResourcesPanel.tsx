@@ -140,7 +140,7 @@ export function UsageResourcesPanel({
                     : 'text-slate-400 hover:text-slate-200'
                 }`}
               >
-                Por Proveedor y Cuotas ({usage?.byProvider.length || 0})
+                Por Proveedor y Cuotas ({usage?.byProvider.length || 0}){usage?.window ? <span className="block text-[11px] font-normal text-slate-400">{usage.window.label}</span> : null}
               </button>
               <button
                 type="button"
