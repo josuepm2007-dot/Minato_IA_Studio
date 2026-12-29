@@ -16,6 +16,11 @@ import type {
 } from './types.ts';
 import type { UsageTracker } from './usageTracker.ts';
 import { applyCodeQualityFloor } from './orchestrator/sharedRunPlan.ts';
+import {
+  classifyModelSpeed,
+  modelSpeedClassLabel,
+  type ModelSpeedClass,
+} from './modelClassification.ts';
 
 export interface ComplexityAnalysis {
   level: 'simple' | 'moderate' | 'complex';
@@ -31,6 +36,8 @@ interface CandidateScore {
   score: number;
   matchedCapabilities: ModelCapability[];
   reasons: string[];
+  /** Fase 14.9: rápido / probatorio / lento aislado / de paga intocable. */
+  speedClass: ModelSpeedClass;
 }
 
 export class SmartModelRouter {
@@ -251,7 +258,11 @@ export class SmartModelRouter {
     ownerUid = 'local'
   ): ModelCatalogEntry[] {
     const available = new Set(this.providers.availableProviders(ownerUid));
-    const catalog = this.providers.listModelCatalog(freeModeOnly && !allowPaid, ownerUid);
+    // Fase 14.9: de paga intocable. Sin autorización explícita de modelos
+    // de pago, el pool automático solo contiene modelos sin saldo de pago,
+    // haya o no «modo gratis» activo. Con autorización, entran y se
+    // clasifican por velocidad como los demás.
+    const catalog = this.providers.listModelCatalog(!allowPaid, ownerUid);
     const candidates: ModelCatalogEntry[] = [];
     const seen = new Set<string>();
 
@@ -281,7 +292,9 @@ export class SmartModelRouter {
         this.providers.checkFreeModeCompliance(
           provName,
           cfg.model,
-          freeModeOnly,
+          // Fase 14.9: sin autorización explícita, el modelo activo de
+          // paga tampoco entra al pool automático.
+          !allowPaid || freeModeOnly,
           allowPaid,
           ownerUid
         );
@@ -332,6 +345,8 @@ export class SmartModelRouter {
       requireStreaming?: boolean;
       isLocalReachable?: (providerName: string) => boolean;
       strictAvailabilityOnly?: boolean;
+      /** Fase 14.9: autorización explícita de modelos de pago. */
+      allowPaid?: boolean;
     }
   ): CandidateScore {
     let score = 50;
@@ -502,15 +517,44 @@ export class SmartModelRouter {
       reasons.push(`en pausa por ${cooldown.category}`);
     }
 
-    // Provider & model diversity across simultaneous agents
+    // Fase 14.9: clasificación viva por latencia real registrada para
+    // este rol/modelo. Sin historial = probatorio, sin castigo. El lento
+    // aislado además se excluye de la elección si hay rápidos (abajo).
+    const speedClass = classifyModelSpeed({
+      tier: candidate.tier,
+      freeModeAllowed: candidate.freeModeAllowed,
+      allowPaid: extra?.allowPaid,
+      avgLatencyMs: opStat?.avgLatencyMs,
+      samples: opStat ? opStat.successes + opStat.failures : 0,
+    });
+    if (speedClass === 'fast') {
+      score += 8;
+      reasons.push(
+        `${modelSpeedClassLabel(speedClass)} (${Math.round(opStat?.avgLatencyMs || 0)}ms promedio)`
+      );
+    } else if (speedClass === 'isolated_slow') {
+      score -= 30;
+      reasons.push(
+        `${modelSpeedClassLabel(speedClass)} (${Math.round(opStat?.avgLatencyMs || 0)}ms promedio)`
+      );
+    } else if (speedClass === 'paid_untouchable') {
+      score -= 2000;
+      reasons.push(modelSpeedClassLabel(speedClass));
+    }
+
+    // Provider & model diversity across simultaneous agents.
+    // Fase 14.9: reparto de carga — la penalización por repetir proveedor
+    // crece con cada agente extra, para no sobrecargar uno solo habiendo
+    // otros rápidos con cuota y llaves disponibles.
     const pairKey = `${candidate.providerName}::${candidate.id}`;
     const pairCount = usedPairs.get(pairKey) || 0;
     const provCount = usedProviders.get(candidate.providerName) || 0;
     if (pairCount > 0) {
-      score -= pairCount * 28;
+      score -= pairCount * 28 + Math.max(0, pairCount - 1) * 24;
     }
     if (provCount > 0) {
-      score -= provCount * 16;
+      score -= provCount * 16 + Math.max(0, provCount - 1) * 36;
+      reasons.push(`reparto de carga: ${candidate.providerName} ya lleva ${provCount} agente(s) en esta corrida`);
     }
 
     // Apply explicit routing profile preference
@@ -648,6 +692,7 @@ export class SmartModelRouter {
       score,
       matchedCapabilities,
       reasons,
+      speedClass,
     };
   }
 
@@ -753,10 +798,15 @@ export class SmartModelRouter {
               usedProviders,
               routingProfile,
               agent,
-              ownerUid
+              ownerUid,
+              { allowPaid: options.allowPaid }
             )
           )
-          .sort((a, b) => b.score - a.score)
+          .filter((f) => f.speedClass !== 'paid_untouchable')
+          .sort((a, b) => {
+            const rank = (s: CandidateScore) => (s.speedClass === 'isolated_slow' ? 1 : 0);
+            return rank(a) - rank(b) || b.score - a.score;
+          })
           .slice(0, 4)
           .map((f) => ({
             providerName: f.providerName,
@@ -800,7 +850,10 @@ export class SmartModelRouter {
             routingProfile,
             agent,
             ownerUid,
-            { strictAvailabilityOnly: options.strictAvailabilityOnly }
+            {
+              strictAvailabilityOnly: options.strictAvailabilityOnly,
+              allowPaid: options.allowPaid,
+            }
           );
           if (
             hasKeyedOrLocalProvider &&
@@ -821,9 +874,13 @@ export class SmartModelRouter {
         })
         .sort((a, b) => b.score - a.score);
 
-      const viable = options.strictAvailabilityOnly
+      const viableAll = options.strictAvailabilityOnly
         ? scored.filter((s) => s.score > -300)
         : scored.filter((s) => s.score > -700);
+      // Fase 14.9: lentos aislados solo si no hay ningún rápido/probatorio
+      // viable; de paga intocable ya quedó fuera del pool automático.
+      const nonIsolated = viableAll.filter((s) => s.speedClass !== 'isolated_slow');
+      const viable = nonIsolated.length > 0 ? nonIsolated : viableAll;
       // Fase 14: piso de calidad — la diversidad no empuja un modelo sin
       // capacidad code (o muy por debajo) en tareas de código.
       const floor = applyCodeQualityFloor({
@@ -831,10 +888,33 @@ export class SmartModelRouter {
         requiredCapabilities,
         usedProviders,
       });
-      const best =
-        floor.chosen || (!options.strictAvailabilityOnly ? scored[0] : undefined);
+      let best =
+        floor.chosen || (!options.strictAvailabilityOnly ? viable[0] : undefined);
       if (floor.floorApplied && floor.reason && best && !best.reasons.includes(floor.reason)) {
         best.reasons.push(floor.reason);
+      }
+      // Fase 14.9: reparto de carga. Si el ganador repite un proveedor que
+      // ya lleva 2+ agentes y hay otro proveedor libre, rápido/probatorio
+      // y a nivel de calidad comparable, se reparte en vez de sobrecargar.
+      if (best && (usedProviders.get(best.providerName) || 0) >= 2) {
+        const alternative = viable.find(
+          (s) =>
+            s.providerName !== best!.providerName &&
+            (usedProviders.get(s.providerName) || 0) === 0 &&
+            s.score >= best!.score - 25 &&
+            (!requiredCapabilities.includes('code') || s.capabilities.includes('code'))
+        );
+        if (alternative) {
+          alternative.reasons.push(
+            `reparto de carga Fase 14.9: ${best.providerName} ya lleva ${usedProviders.get(best.providerName)} agentes; se usa ${alternative.providerName} libre y comparable`
+          );
+          best = alternative;
+        }
+      }
+      if (best && best.speedClass === 'isolated_slow') {
+        best.reasons.push(
+          'modelo lento aislado usado solo porque no hay ningún rápido/probatorio disponible'
+        );
       }
       if (!best) {
         if (options.strictAvailabilityOnly) {
@@ -902,11 +982,24 @@ export class SmartModelRouter {
         requiredCapabilities,
         matchedCapabilities: best.matchedCapabilities,
         diversityApplied: hadOtherSame,
-        fallbackCandidates: scored.slice(1, 5).map((s) => ({
-          providerName: s.providerName,
-          modelId: s.modelId,
-          score: s.score,
-        })),
+        // Fase 14.9: fallbacks sin el elegido, rápidos/probatorios primero
+        // y lentos aislados al final; de paga intocable nunca aparece.
+        fallbackCandidates: scored
+          .filter(
+            (s) =>
+              !(s.providerName === best.providerName && s.modelId === best.modelId) &&
+              s.speedClass !== 'paid_untouchable'
+          )
+          .sort((a, b) => {
+            const rank = (s: CandidateScore) => (s.speedClass === 'isolated_slow' ? 1 : 0);
+            return rank(a) - rank(b) || b.score - a.score;
+          })
+          .slice(0, 4)
+          .map((s) => ({
+            providerName: s.providerName,
+            modelId: s.modelId,
+            score: s.score,
+          })),
       });
     }
 
@@ -934,8 +1027,10 @@ export class SmartModelRouter {
     const requiredCaps: ModelCapability[] = options.requiredCapabilities || ['chat'];
     const usedPairs = new Map<string, number>();
     const usedProviders = new Map<string, number>();
+    // Fase 14.9: de paga intocable sin autorización explícita, haya o no
+    // modo gratis. Con autorización entra y compite por velocidad/calidad.
     const eligible = options.candidates.filter((c) => {
-      if (options.freeModeOnly && !options.allowPaid && !c.freeModeAllowed && c.tier === 'paid') {
+      if (!options.allowPaid && !c.freeModeAllowed && c.tier === 'paid') {
         return false;
       }
       return true;
@@ -957,10 +1052,14 @@ export class SmartModelRouter {
             requireStreaming: options.requireStreaming,
             isLocalReachable: options.isLocalReachable,
             strictAvailabilityOnly: options.strictAvailabilityOnly,
+            allowPaid: options.allowPaid,
           }
         )
       )
       .sort((a, b) => {
+        // Fase 14.9: lentos aislados al final si hay rápidos/probatorios.
+        const rank = (s: CandidateScore) => (s.speedClass === 'isolated_slow' ? 1 : 0);
+        if (rank(a) !== rank(b)) return rank(a) - rank(b);
         if (b.score !== a.score) return b.score - a.score;
         return b.contextWindow - a.contextWindow;
       });

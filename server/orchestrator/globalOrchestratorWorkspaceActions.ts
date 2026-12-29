@@ -21,11 +21,14 @@ import {
   assessFullRewrite,
   checkLayerRestrictionWrite,
   convertRewriteToEdits,
+  decideFixScopeWrite,
   detectLayerRestriction,
   extractRewriteJustification,
   findUnknownSymbols,
   hasLayerRestriction,
+  parseImports,
 } from './minimalScopeGuards.ts';
+import { extractNamedInstructionPaths } from './autonomousDirector.ts';
 
 export abstract class GlobalOrchestratorWorkspaceActionsLayer extends GlobalOrchestratorToolchainsLayer {
   protected applyWorkspaceActionsForAgent(
@@ -352,6 +355,60 @@ export abstract class GlobalOrchestratorWorkspaceActionsLayer extends GlobalOrch
               summary: ownership.reason || `Archivo de otro dueño bloqueado: ${normItemPath}`,
             });
             continue;
+          }
+        }
+        // Fase 14.9: en modo Arreglar con archivos nombrados, nada de
+        // reescribir archivos que la tarea no nombra ni son necesarios
+        // (imports directos de los nombrados cuentan como necesarios).
+        if (incrementalOpts?.runMode === 'fix' && fileItem.action !== 'delete') {
+          const namedPaths = extractNamedInstructionPaths(incrementalOpts.instruction || '');
+          if (namedPaths.length > 0) {
+            const index = getProjectIndex();
+            const necessaryPaths: string[] = [];
+            for (const named of namedPaths) {
+              const content = index.contents[named];
+              if (!content) continue;
+              const fromDir = named.split('/').slice(0, -1);
+              for (const ref of parseImports(content)) {
+                if (!ref.spec.startsWith('.')) continue;
+                const parts = [...fromDir];
+                for (const seg of ref.spec.split('/')) {
+                  if (seg === '.' || seg === '') continue;
+                  if (seg === '..') parts.pop();
+                  else parts.push(seg);
+                }
+                const base = parts.join('/');
+                for (const cand of [
+                  base,
+                  `${base}.ts`, `${base}.tsx`, `${base}.js`, `${base}.jsx`,
+                  base.replace(/\.(?:js|mjs|cjs)$/i, '.ts'),
+                  base.replace(/\.(?:js|mjs|cjs)$/i, '.tsx'),
+                  `${base}/index.ts`, `${base}/index.tsx`,
+                ]) {
+                  if (index.files.includes(cand)) necessaryPaths.push(cand);
+                }
+              }
+            }
+            const fixScope = decideFixScopeWrite({
+              runMode: 'fix',
+              namedPaths,
+              necessaryPaths,
+              instruction: incrementalOpts.instruction,
+              relPath: normItemPath,
+            });
+            if (!fixScope.allowed) {
+              logs.push({
+                id: `tool-${crypto.randomUUID().slice(0, 8)}`,
+                timestamp: new Date().toISOString(),
+                agentId: agent.id,
+                agentName: agent.name,
+                tool: 'fix_scope_guard',
+                target: fileItem.path,
+                status: 'blocked',
+                summary: fixScope.reason || `Fuera del alcance nombrado: ${normItemPath}`,
+              });
+              continue;
+            }
           }
         }
         const preTarget = this.workspace.safePath(fileItem.path, projectPath, false, ownerUid);

@@ -837,6 +837,30 @@ protegido. Pruebas en `tests/fase14Scaffold.test.ts`. Sin rutas nuevas
 (inventario sigue en 384). Siguiente módulo en orden de menú: Agentes IA
 (5 de 17).
 
+## Fase 14.9 · Equipo correcto y modelos que se organizan solos (local, sin publicar, 2026-12-28)
+
+Correctiva tras MINATO BIBLIOTECA: la tarea nombraba al Database
+Engineer y `prisma/schema.prisma` pero reclutó Frontend + Backend; el
+Backend reescribió archivos no pedidos y la guarda de símbolos bloqueó
+imports `.js` válidos. Pedido de Josué: modelos rápidos primero, lentos
+aislados, de paga intocables, reparto entre proveedores y sistema
+preparado para crecer sin hardcodear sus 9 proveedores actuales. Ahora
+el reclutamiento trae al dueño de las rutas nombradas y al agente
+nombrado (mandan máximo/exacto del usuario, restricción de capa 14.3 y
+modos 14.5); un bloqueo por propiedad de archivo nombrado pasa la
+tarea al dueño una vez en la misma corrida (`ownership_handoff`). La
+clasificación viva (`server/modelClassification.ts`) lee el catálogo
+configurado/descubierto de cada corrida y aprende de la latencia real
+registrada: rápido / probatorio (sin historial) / lento aislado (solo
+si no hay rápidos) / de paga intocable sin autorización explícita. El
+reparto de carga penaliza repetir proveedor de forma creciente y
+reparte si uno ya lleva 2+ agentes habiendo otro libre comparable, con
+piso de calidad Fase 14 y resiliencia Fase 8 intactos. Guardas:
+imports `.js`→`.ts` válidos y, en modo Arreglar con archivos nombrados,
+solo lo nombrado o necesario (`fix_scope_guard`). Pruebas en
+`tests/fase14EquipoModelos.test.ts`. Sin rutas nuevas (inventario
+384). Siguiente módulo en orden de menú: Agentes IA (5 de 17).
+
 ## Fase 14.8 · Base de datos que arranca, errores que no tumban y completado verificado (local, sin publicar, 2026-12-28)
 
 Correctiva tras MINATO ACADEMY: Prisma postgresql sin DATABASE_URL

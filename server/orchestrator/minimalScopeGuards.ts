@@ -495,6 +495,20 @@ function resolveRelativeImport(
   for (const ext of exts) {
     if (existing.has(base + ext)) return base + ext;
   }
+  // Fase 14.9: en ESM/TypeScript el import lleva extensión .js/.mjs/.cjs
+  // pero el archivo en disco es .ts/.tsx/.mts/.cts (p. ej.
+  // «../db/prisma.js» → backend/src/db/prisma.ts). Eso resuelve: no es un
+  // símbolo inventado.
+  const jsExt = /\.(?:js|mjs|cjs|jsx)$/i.exec(base);
+  if (jsExt) {
+    const stem = base.slice(0, -jsExt[0].length);
+    for (const ext of ['.ts', '.tsx', '.mts', '.cts', '.js', '.mjs', '.cjs', '.jsx']) {
+      if (existing.has(stem + ext)) return stem + ext;
+    }
+    for (const ext of ['.ts', '.tsx', '.js', '.jsx']) {
+      if (existing.has(`${stem}/index${ext}`)) return `${stem}/index${ext}`;
+    }
+  }
   for (const ext of exts.slice(1)) {
     if (existing.has(`${base}/index${ext}`)) return `${base}/index${ext}`;
   }
@@ -1381,5 +1395,73 @@ export function decidePatchFormatRetry(input: {
     reason:
       `parche que no aplicó en ${input.failures.map((f) => f.path).join(', ')}: ` +
       `reintento único con ${candidate.providerName}/${candidate.modelId} recibiendo el motivo exacto.`,
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Fase 14.9 · Alcance en modo Arreglar/Corregir.
+// Prueba real 2026-12-28: la tarea nombraba prisma/schema.prisma y el
+// Backend reescribió types/loansRepository/loansService/controladores que
+// nadie pidió. En modo Arreglar, si la tarea nombra archivos concretos,
+// solo se escribe en ellos, en archivos necesarios para ese arreglo
+// (imports directos de los nombrados, mismo directorio, tests del
+// nombrado, package.json si la tarea habla de dependencias/scripts) —
+// lo demás se bloquea con motivo visible. Sin archivos nombrados la
+// guarda no actúa: una reparación legítima multi-archivo sigue igual.
+// ---------------------------------------------------------------------------
+
+export interface FixScopeDecision {
+  allowed: boolean;
+  reason?: string;
+}
+
+function normRelPath(p: string): string {
+  return p.replace(/\\/g, '/').replace(/^\/+/, '').replace(/^\.\//, '');
+}
+
+export function decideFixScopeWrite(input: {
+  runMode?: 'create' | 'fix' | 'continue';
+  /** Rutas concretas nombradas en la instrucción. */
+  namedPaths: string[];
+  /** Archivos necesarios para el arreglo (imports directos, etc.). */
+  necessaryPaths?: string[];
+  instruction?: string;
+  relPath: string;
+}): FixScopeDecision {
+  if (input.runMode !== 'fix') return { allowed: true };
+  const named = input.namedPaths.map(normRelPath).filter(Boolean);
+  if (named.length === 0) return { allowed: true };
+  const rel = normRelPath(input.relPath);
+  const lower = rel.toLowerCase();
+  if (named.some((p) => p.toLowerCase() === lower)) return { allowed: true };
+  const necessary = (input.necessaryPaths || []).map(normRelPath);
+  if (necessary.some((p) => p.toLowerCase() === lower)) return { allowed: true };
+  // Mismo directorio que un archivo nombrado: crear el hermano que falta
+  // (p. ej. repositories/loansRepository.ts junto a booksRepository.ts).
+  const dirOf = (p: string) => p.split('/').slice(0, -1).join('/').toLowerCase();
+  if (named.some((p) => dirOf(p) && dirOf(p) === dirOf(rel))) return { allowed: true };
+  // Tests del archivo nombrado.
+  const namedStems = named.map((p) =>
+    (p.split('/').pop() || '').replace(/\.[^.]+$/, '').toLowerCase()
+  );
+  if (
+    /(^|\/)(tests?|__tests__)(\/|$)/.test(lower) &&
+    namedStems.some((stem) => stem && lower.includes(stem))
+  ) {
+    return { allowed: true };
+  }
+  // package.json cuando la tarea habla de dependencias o scripts.
+  if (
+    lower === 'package.json' &&
+    /(dependencia|script|instala|declara|package\.json|npm)/i.test(input.instruction || '')
+  ) {
+    return { allowed: true };
+  }
+  return {
+    allowed: false,
+    reason:
+      `Modo Arreglar (Fase 14.9): la tarea nombra ${named.join(', ')} y «${rel}» ` +
+      `no es uno de esos archivos ni necesario para ese arreglo. Escritura bloqueada; ` +
+      `limítate a lo nombrado o declara por qué ese archivo es imprescindible.`,
   };
 }

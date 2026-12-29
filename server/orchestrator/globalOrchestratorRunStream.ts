@@ -22,7 +22,7 @@ import { inspectProjectDependencies } from '../capabilities/dependencyInspector.
 import { buildContinuationPrompt, inspectFileCompleteness, mergeContinuedContent, type ProjectBuildManifest, verifyCrossModuleCompatibility } from '../engineering/incrementalBuilder.ts';
 import type { ConsensusProposalInput, EngineeringPhase, EvidenceClassificationKind, RoutingProfile } from '../engineering/types.ts';
 import { RunChronometer, stageLabelFor } from '../telemetry/chronometry.ts';
-import { buildMultiWaveExecutionDag, buildStructuredExecutionPlan, evaluateMidRunAdaptation, formatStructuredPlanSummary, matchesDomainPathPattern, parseExplicitAgentCountRequest } from './autonomousDirector.ts';
+import { buildMultiWaveExecutionDag, buildStructuredExecutionPlan, evaluateMidRunAdaptation, extractNamedInstructionPaths, formatStructuredPlanSummary, matchesDomainPathPattern, ownerPatternsForRole, parseExplicitAgentCountRequest } from './autonomousDirector.ts';
 import { checkAgentBudgetExceeded, validateAgentActionPermission } from '../engineering/agents/catalog.ts';
 import { compactMessagesForBudget, resolveModelContextSpec } from '../contextBudgetManager.ts';
 import { classifyAiError, UsageTracker } from '../usageTracker.ts';
@@ -1769,6 +1769,8 @@ export abstract class GlobalOrchestratorRunStreamLayer extends GlobalOrchestrato
       // Fase 11: presupuesto de adaptación de la corrida.
       let adaptationRecruitedCount = 0;
       let liveNoteAdaptationCount = 0;
+      // Fase 14.9: pase al dueño, máximo una vez por corrida.
+      let ownershipHandoffCount = 0;
       const explicitAgentCount = parseExplicitAgentCountRequest(input.instruction);
       // Reparación simple de un archivo: 1 agente, sin reclutar adaptación.
       const maxAdaptationsThisRun =
@@ -4649,10 +4651,28 @@ REGLA DE HONESTIDAD: NUNCA afirmes que "los archivos fueron creados" o "guardado
                       n.content
                     )
                   ),
+                  // Fase 14.9: pase al dueño si un bloqueo por propiedad
+                  // cae sobre un archivo nombrado en la tarea.
+                  ownershipBlocks: [
+                    ...(structuredPlan?.sharedPlan?.ownershipBlocks || []).map((b) => ({
+                      path: b.path,
+                      agentId: b.agentId,
+                    })),
+                    ...completedNow.flatMap((e) =>
+                      (e.toolLogs || [])
+                        .filter((tl) => tl.tool === 'file_ownership_guard' && tl.status === 'blocked' && tl.target)
+                        .map((tl) => ({ path: tl.target!, agentId: e.agentId }))
+                    ),
+                  ],
+                  instructionNamedPaths: extractNamedInstructionPaths(input.instruction),
+                  alreadyOwnershipHandoffs: ownershipHandoffCount,
                 });
                 adaptationRecruitedCount += adaptation.recruit.length;
                 liveNoteAdaptationCount += adaptation.recruit.filter(
                   (r) => r.source === 'live_note'
+                ).length;
+                ownershipHandoffCount += adaptation.recruit.filter(
+                  (r) => r.source === 'ownership_handoff'
                 ).length;
 
                 for (const ret of adaptation.retireAgentIds) {
@@ -4756,7 +4776,40 @@ REGLA DE HONESTIDAD: NUNCA afirmes que "los archivos fueron creados" o "guardado
                       dependsOnAgentIds: priorCompletedIds,
                       responsibility: taskAssignments[newAg.id],
                       dynamicallyAdded: true,
+                      // Fase 14.9: el dueño reclutado por pase entra con
+                      // su propiedad, para que la guarda no lo bloquee a él.
+                      ...(item.source === 'ownership_handoff'
+                        ? {
+                            ownedPathPatterns: ownerPatternsForRole(
+                              String(newAg.specializedRole || '')
+                            ),
+                            authorizedPaths: item.handoffPath ? [item.handoffPath] : [],
+                          }
+                        : {}),
                     });
+                    if (
+                      item.source === 'ownership_handoff' &&
+                      structuredPlan?.sharedPlan &&
+                      !structuredPlan.sharedPlan.tasks.some((t) => t.agentId === newAg.id)
+                    ) {
+                      structuredPlan.sharedPlan.tasks.push({
+                        agentId: newAg.id,
+                        agentName: newAg.name,
+                        specializedRole: newAg.specializedRole,
+                        waveIndex: targetWaveIdx,
+                        responsibility: taskAssignments[newAg.id],
+                        ownedPaths: [
+                          ...ownerPatternsForRole(String(newAg.specializedRole || '')),
+                          ...(item.handoffPath ? [item.handoffPath] : []),
+                        ],
+                        proposalOnlyPaths: [],
+                        dependsOnAgentIds: priorCompletedIds,
+                        produces: `Pase al dueño (Fase 14.9): ${item.handoffPath || 'archivo nombrado'} queda en su propiedad.`,
+                        expects: 'Sin dependencias previas: puede empezar en su ola.',
+                        status: 'pendiente',
+                        evidence: [item.reason],
+                      });
+                    }
                     targetWave.agentIds.push(newAg.id);
                     nodeMap.set(newAg.id, { agent: newAg, waveIndex: targetWaveIdx });
                     const na = assignmentByAgent.get(newAg.id);

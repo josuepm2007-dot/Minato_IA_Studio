@@ -1063,6 +1063,155 @@ export function parseExplicitAgentCountRequest(instruction: string): ExplicitAge
   return { exact, max, all };
 }
 
+// ---------------------------------------------------------------------------
+// Fase 14.9 — reclutamiento por dueño de archivo y agente nombrado.
+// Prueba real 2026-12-28 (MINATO BIBLIOTECA): «Tarea de base de datos para
+// el Database Engineer: corrige prisma/schema.prisma…» reclutó Frontend +
+// Backend y nadie dueño del schema; el Frontend se bloqueó honestamente y
+// el Backend reescribió archivos que nadie pidió. Si la instrucción nombra
+// rutas concretas, viene su dueño según los patrones de propiedad de la
+// Fase 14; si nombra un agente del catálogo, ese agente entra.
+// ---------------------------------------------------------------------------
+
+const NAMED_PATH_EXTENSIONS =
+  'tsx?|jsx?|mjs|cjs|mts|cts|prisma|sql|json|jsonc|css|scss|html?|md|ya?ml|toml|env|example|sample|template|py|rs|go|java|kt|swift|php|rb|sh|lock';
+
+/** Rutas concretas nombradas en la instrucción (p. ej. prisma/schema.prisma). */
+export function extractNamedInstructionPaths(instruction: string): string[] {
+  const clean = stripCheckpointAndPastedNoise(instruction);
+  const found: string[] = [];
+  const seen = new Set<string>();
+  const add = (raw: string) => {
+    const p = raw
+      .replace(/\\/g, '/')
+      .replace(/^\/+/, '')
+      .replace(/^\.\//, '')
+      .replace(/[.,;:)\]]+$/, '');
+    if (!p || seen.has(p.toLowerCase())) return;
+    if (/^(?:https?|www\.)/i.test(p)) return;
+    seen.add(p.toLowerCase());
+    found.push(p);
+  };
+  const pathRx = new RegExp(
+    `(?<![\\w@./-])((?:[A-Za-z0-9_.-]+\\/)+[A-Za-z0-9_.-]+\\.(?:${NAMED_PATH_EXTENSIONS}))(?![\\w/-])`,
+    'gi'
+  );
+  for (const m of clean.matchAll(pathRx)) add(m[1]);
+  // Archivos raíz conocidos sin carpeta.
+  const rootRx =
+    /(?<![\w@./-])((?:package\.json|tsconfig(?:\.[A-Za-z0-9_-]+)?\.json|index\.html|\.env(?:\.(?:example|sample|template|local|production))?|vite\.config\.[A-Za-z]+|tailwind\.config\.[A-Za-z]+|README\.md|CHANGELOG\.md|Dockerfile))(?![\w/-])/gi;
+  for (const m of clean.matchAll(rootRx)) add(m[1]);
+  return found;
+}
+
+/** Roles dueños de una ruta, en orden, según los patrones de propiedad Fase 14. */
+export function ownerRolesForPath(relPath: string): string[] {
+  const p = relPath.replace(/\\/g, '/').replace(/^\/+/, '').replace(/^\.\//, '');
+  const lower = p.toLowerCase();
+  if (
+    /(^|\/)(prisma|drizzle|migrations?|db)(\/|$)/.test(lower) ||
+    /\.sql$/.test(lower) ||
+    /(^|\/)schema\.prisma$/.test(lower)
+  ) {
+    return ['database_engineer'];
+  }
+  if (/(^|\/)(tests?|__tests__|e2e)(\/|$)/.test(lower) || /\.(test|spec)\.[tj]sx?$/.test(lower)) {
+    return ['testing_specialist', 'qa_engineer'];
+  }
+  if (
+    /^(package\.json|tsconfig(\.[a-z0-9_-]+)?\.json|vite\.config\.|tailwind\.config\.|postcss\.config\.|dockerfile|\.github\/)/.test(
+      lower
+    )
+  ) {
+    return ['devops_engineer', 'build_fixer'];
+  }
+  if (/(^|\/)(backend|server|api|routes?|controllers?|middlewares?|services?|repositories)(\/|$)/.test(lower)) {
+    // backend/src/... es backend aunque contenga src/ (Fase 14.1).
+    if (/(^|\/)(frontend|client|web)\//.test(lower) && !/(^|\/)backend\//.test(lower)) {
+      return ['frontend_developer'];
+    }
+    return ['backend_developer', 'api_developer'];
+  }
+  if (
+    /(^|\/)(frontend|client|web|src|components?|pages?|views?|hooks?|styles?)(\/|$)/.test(lower) ||
+    /\.(tsx|jsx|css|scss|html)$/.test(lower) ||
+    lower === 'index.html'
+  ) {
+    return ['frontend_developer'];
+  }
+  if (/\.md$/.test(lower)) return ['documentation_agent'];
+  return [];
+}
+
+/** Patrones de propiedad por rol (mismos que assignCentralizedFileOwnership). */
+export function ownerPatternsForRole(specializedRole: string): string[] {
+  switch (specializedRole) {
+    case 'database_engineer':
+      return ['db/**', 'backend/db/**', 'backend/prisma/**', 'prisma/**', 'drizzle/**', 'migrations/**', 'backend/migrations/**', '*.sql'];
+    case 'backend_developer':
+    case 'api_developer':
+      return ['backend/**', 'server/**', 'api/**', 'routes/**', 'controllers/**', 'middleware/**', 'middlewares/**'];
+    case 'frontend_developer':
+      return ['frontend/**', 'client/**', 'web/**', 'index.html', 'src/**'];
+    case 'testing_specialist':
+    case 'e2e_automation_engineer':
+      return ['tests/**', 'test/**', '*.test.*', '*.spec.*'];
+    case 'devops_engineer':
+    case 'build_fixer':
+      return ['package.json', 'tsconfig.json', 'tsconfig.*.json', 'vite.config.*', 'tailwind.config.*', 'postcss.config.*'];
+    default:
+      return [];
+  }
+}
+
+function escapeRegExpText(text: string): string {
+  return text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+/**
+ * Agentes nombrados explícitamente en la instrucción, por nombre del
+ * catálogo («Database Engineer»), id o rol especializado («database_engineer»
+ * / «database engineer»). Nombres de una sola palabra genérica («Auditor»)
+ * solo cuentan con su capitalización exacta, para no reclutar por menciones
+ * comunes («el arquitecto de la casa»).
+ */
+export function findNamedCatalogAgents(
+  instruction: string,
+  agents: AgentProfile[]
+): AgentProfile[] {
+  const clean = stripCheckpointAndPastedNoise(instruction);
+  const lower = clean.toLowerCase();
+  const named: AgentProfile[] = [];
+  for (const agent of agents) {
+    const name = String(agent.name || '').trim();
+    const spec = String(agent.specializedRole || '').trim().toLowerCase();
+    const specPhrase = spec.replace(/_/g, ' ');
+    let hit = false;
+    // Bordes Unicode: «Auditor» no debe calzar dentro de «Auditoría».
+    if (name.includes(' ')) {
+      hit = new RegExp(
+        `(?<![\\p{L}\\p{N}_])${escapeRegExpText(name.toLowerCase())}(?![\\p{L}\\p{N}_])`,
+        'u'
+      ).test(lower);
+    } else if (name.length >= 4) {
+      hit = new RegExp(
+        `(?<![\\p{L}\\p{N}_])${escapeRegExpText(name)}(?![\\p{L}\\p{N}_])`,
+        'u'
+      ).test(clean);
+    }
+    if (!hit && agent.id && lower.includes(agent.id.toLowerCase())) hit = true;
+    if (!hit && specPhrase.includes(' ')) {
+      hit = new RegExp(
+        `(?<![\\p{L}\\p{N}_])${escapeRegExpText(specPhrase)}(?![\\p{L}\\p{N}_])`,
+        'u'
+      ).test(lower);
+    }
+    if (!hit && spec.includes('_') && lower.includes(spec)) hit = true;
+    if (hit) named.push(agent);
+  }
+  return named;
+}
+
 const META_SPECIALIZED_ROLES = new Set<string>([
   'learning_agent',
   'evaluation_agent',
@@ -1789,6 +1938,67 @@ export function selectAutonomousTeam(options: {
     clusterCounts.set(cluster, (clusterCounts.get(cluster) || 0) + 1);
   };
 
+  // Fase 14.9: dueños de las rutas nombradas + agentes nombrados entran
+  // primero y mandan sobre las ranuras genéricas. La restricción de capa
+  // (14.3) sigue mandando: un dueño de la capa prohibida no se recluta.
+  // El techo explícito del usuario (máximo/exacto) también manda: los
+  // obligatorios ocupan los primeros lugares dentro de ese techo.
+  const namedPaths = extractNamedInstructionPaths(options.instruction);
+  const mandatoryReasons = new Map<string, string>();
+  const layerBlocksRole = (spec: string): boolean => {
+    if (!hasLayerRestriction(analysis.layerRestriction)) return false;
+    const only = analysis.layerRestriction!.onlyLayer;
+    if (spec === 'fullstack_developer') return true;
+    if (only === 'frontend' && ['backend_developer', 'api_developer', 'database_engineer'].includes(spec)) return true;
+    if (only === 'backend' && spec === 'frontend_developer') return true;
+    return false;
+  };
+  for (const namedPath of namedPaths) {
+    for (const role of ownerRolesForPath(namedPath)) {
+      if (layerBlocksRole(role)) continue;
+      const cand = scored.find((c) => c.entry.specializedRole === role);
+      if (cand && !mandatoryReasons.has(cand.entry.agent.id)) {
+        mandatoryReasons.set(
+          cand.entry.agent.id,
+          `dueño de ${namedPath} nombrado en la tarea (Fase 14.9)`
+        );
+      }
+      if (cand) break;
+    }
+  }
+  for (const namedAgent of findNamedCatalogAgents(options.instruction, fullPool)) {
+    const cand = scored.find((c) => c.entry.agent.id === namedAgent.id);
+    if (!cand || layerBlocksRole(cand.entry.specializedRole)) continue;
+    if (!mandatoryReasons.has(cand.entry.agent.id)) {
+      mandatoryReasons.set(
+        cand.entry.agent.id,
+        `nombrado explícitamente en la tarea (Fase 14.9)`
+      );
+    }
+  }
+  const mandatoryCandidates = scored.filter((c) => mandatoryReasons.has(c.entry.agent.id));
+  if (
+    mandatoryCandidates.length > 0 &&
+    explicitCount.max === undefined &&
+    explicitCount.exact === undefined &&
+    !explicitCount.all
+  ) {
+    teamCap = Math.max(teamCap, mandatoryCandidates.length);
+    // Tarea acotada que nombra archivos concretos: el equipo son sus
+    // dueños, sin ranuras genéricas de relleno (así entró el Frontend en
+    // la tarea del schema). Construcción amplia (fullstack/enterprise/
+    // 3D/auditoría) y número exacto conservan su equipo normal.
+    if (
+      namedPaths.length > 0 &&
+      !analysis.crossLayerFeature &&
+      ['bugfix_build', 'focused_analysis', 'specific_technical', 'simple_question'].includes(
+        analysis.requestKind
+      )
+    ) {
+      teamCap = mandatoryCandidates.length;
+    }
+  }
+
   interface TeamSlot {
     roles?: string[];
     any?: boolean;
@@ -2007,6 +2217,13 @@ export function selectAutonomousTeam(options: {
     // Petición explícita afirmativa: todo el pool habilitado, sin recorte.
     for (const cand of scored) addCandidate(cand);
   } else {
+    // Fase 14.9: primero los dueños/nombrados, con su motivo visible.
+    for (const cand of mandatoryCandidates) {
+      if (selectedScored.length >= teamCap) break;
+      if (selectedIdSet.has(cand.entry.agent.id)) continue;
+      cand.reason = `${mandatoryReasons.get(cand.entry.agent.id)} · ${cand.reason}`;
+      addCandidate(cand);
+    }
     for (const slot of buildSlots()) {
       if (selectedScored.length >= teamCap) break;
       pickSlot(slot);
@@ -2534,17 +2751,43 @@ export function evaluateMidRunAdaptation(options: {
   maxRecruitmentsThisRun?: number;
   /** El usuario amplió explícitamente el alcance en una nota en vivo. */
   explicitScopeExpansion?: boolean;
+  /** Fase 14.9: bloqueos por propiedad registrados en la corrida. */
+  ownershipBlocks?: Array<{ path: string; agentId?: string }>;
+  /** Fase 14.9: rutas concretas nombradas en la instrucción original. */
+  instructionNamedPaths?: string[];
+  /** Fase 14.9: pases al dueño ya hechos en esta corrida (máximo 1). */
+  alreadyOwnershipHandoffs?: number;
 }): {
-  recruit: Array<{ agent: AgentProfile; reason: string; source: 'evidence' | 'live_note' }>;
+  recruit: Array<{
+    agent: AgentProfile;
+    reason: string;
+    source: 'evidence' | 'live_note' | 'ownership_handoff';
+    handoffPath?: string;
+  }>;
   retireAgentIds: Array<{ agentId: string; reason: string }>;
   events: TeamAdaptationEvent[];
 } {
-  const recruit: Array<{ agent: AgentProfile; reason: string; source: 'evidence' | 'live_note' }> = [];
+  const recruit: Array<{
+    agent: AgentProfile;
+    reason: string;
+    source: 'evidence' | 'live_note' | 'ownership_handoff';
+    handoffPath?: string;
+  }> = [];
   const retireAgentIds: Array<{ agentId: string; reason: string }> = [];
   const events: TeamAdaptationEvent[] = [];
 
+  // Fase 14.9: un bloqueo por propiedad sobre un archivo nombrado en la
+  // tarea no es «sin novedad»: el pase al dueño debe evaluarse igual.
+  const ownershipHandoffPending =
+    (options.alreadyOwnershipHandoffs ?? 0) < 1 &&
+    (options.ownershipBlocks || []).some((b) =>
+      (options.instructionNamedPaths || []).some(
+        (p) => p.toLowerCase() === b.path.replace(/\\/g, '/').replace(/^\.\//, '').toLowerCase()
+      )
+    );
   if (
     options.incrementalMode &&
+    !ownershipHandoffPending &&
     !options.hadAuditorErrors &&
     options.contradictions.length === 0 &&
     options.liveNotes.length === 0 &&
@@ -2610,15 +2853,16 @@ export function evaluateMidRunAdaptation(options: {
   const tryRecruit = (
     agent: AgentProfile | undefined,
     reason: string,
-    source: 'evidence' | 'live_note'
+    source: 'evidence' | 'live_note' | 'ownership_handoff',
+    opts: { bypassClusterAndCap?: boolean; handoffPath?: string } = {}
   ): boolean => {
     if (!agent || recruit.length >= 1) return false;
-    if (alreadyRecruited + recruit.length >= maxThisRun) return false;
+    if (!opts.bypassClusterAndCap && alreadyRecruited + recruit.length >= maxThisRun) return false;
     if (options.activeAgentIds.has(agent.id) || !agent.enabled) return false;
     const cluster = agentClusterKey(agent);
-    if (occupiedClusters.has(cluster)) return false;
+    if (!opts.bypassClusterAndCap && occupiedClusters.has(cluster)) return false;
     occupiedClusters.add(cluster);
-    recruit.push({ agent, reason, source });
+    recruit.push({ agent, reason, source, handoffPath: opts.handoffPath });
     events.push({
       id: `adapt-${crypto.randomUUID().slice(0, 8)}`,
       timestamp: new Date().toISOString(),
@@ -2635,7 +2879,36 @@ export function evaluateMidRunAdaptation(options: {
   };
   const byId = (id: string) => options.allAgents.find((a) => a.id === id && a.enabled);
 
-  if (hasBuildOrSyntaxSignal) {
+  // Fase 14.9: pase al dueño. Si un agente quedó bloqueado por propiedad
+  // de un archivo que la tarea nombra y el dueño no está en el equipo, el
+  // dueño entra en la misma corrida (una vez) en vez de morir bloqueada.
+  if (ownershipHandoffPending) {
+    for (const block of options.ownershipBlocks || []) {
+      const named = (options.instructionNamedPaths || []).find(
+        (p) => p.toLowerCase() === block.path.replace(/\\/g, '/').replace(/^\.\//, '').toLowerCase()
+      );
+      if (!named) continue;
+      for (const role of ownerRolesForPath(named)) {
+        const owner = options.allAgents.find(
+          (a) => a.enabled && String(a.specializedRole || '').toLowerCase() === role
+        );
+        if (
+          owner &&
+          tryRecruit(
+            owner,
+            `Pase al dueño (Fase 14.9): un agente quedó bloqueado por propiedad de ${named}, archivo nombrado en la tarea; entra su dueño (${owner.name}) en la misma corrida.`,
+            'ownership_handoff',
+            { bypassClusterAndCap: true, handoffPath: named }
+          )
+        ) {
+          break;
+        }
+      }
+      if (recruit.length > 0) break;
+    }
+  }
+
+  if (recruit.length === 0 && hasBuildOrSyntaxSignal) {
     tryRecruit(
       byId('agent-build-fixer'),
       'Error real de compilación/validación detectado durante la ejecución; reclutado para reparación quirúrgica.',
