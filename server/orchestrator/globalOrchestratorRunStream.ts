@@ -8320,6 +8320,8 @@ REGLA DE HONESTIDAD: NUNCA afirmes que "los archivos fueron creados" o "guardado
         finishedAt: run.finishedAt,
         durationMs: finalTelemetry.project.durationMs,
         resultSummary: `${anyFailed ? '[Parcial] ' : ''}${run.finalSynthesis.slice(0, 220)}`,
+        // Fase 23: parcial declarado en meta, sin insignia verde plena.
+        meta: { ...(taskRecord.meta || {}), partial: anyFailed },
       });
 
       if (run.status === 'completed' && run.finalSynthesis.trim()) {

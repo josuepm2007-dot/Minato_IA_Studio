@@ -53,6 +53,9 @@ export const MEDIA_GALLERY_MAX = 150;
 // Fase 21: topes visibles de la biblioteca de documentos (global, todos
 // los dueños, como la galería de imágenes). Antes eran silenciosos.
 export const DOCUMENTS_MAX = 180;
+// Fase 23: tope visible de tareas guardadas (global, todos los dueños).
+// Debe coincidir con TASKS_MAX en src/utils/taskStatus.ts (test lo fija).
+export const TASKS_MAX = 200;
 export const DOCUMENT_VERSIONS_MAX = 40;
 
 export function documentTextStatus(doc: {
@@ -121,6 +124,9 @@ export class StudioStore {
   private sessionsPath: string;
   private memoryPath: string;
   private tasksPath: string;
+  private tasksMetaPath: string;
+  private tasksEvictedTotal = 0;
+  private tasksLastEvictedTitle = '';
   private mediaPath: string;
   private docsPath: string;
   private reposPath: string;
@@ -151,6 +157,10 @@ export class StudioStore {
     this.sessionsPath = path.join(this.dataRoot, 'global-sessions.json');
     this.memoryPath = path.join(this.dataRoot, 'memory.json');
     this.tasksPath = path.join(this.dataRoot, 'tasks.json');
+    this.tasksMetaPath = path.join(this.dataRoot, 'tasks-meta.json');
+    const tasksMeta = readJsonFile<{ evictedTotal?: number; lastEvictedTitle?: string }>(this.tasksMetaPath, {});
+    this.tasksEvictedTotal = Number(tasksMeta.evictedTotal) || 0;
+    this.tasksLastEvictedTitle = String(tasksMeta.lastEvictedTitle || '');
     this.mediaPath = path.join(this.dataRoot, 'media.json');
     this.docsPath = path.join(this.dataRoot, 'documents.json');
     this.reposPath = path.join(this.dataRoot, 'repos.json');
@@ -214,16 +224,32 @@ export class StudioStore {
     this.userAgents = readJsonFile<Record<string, AgentProfile[]>>(this.userAgentsPath, {});
     this.sessions = readJsonFile<GlobalSession[]>(this.sessionsPath, []);
     this.memory = readJsonFile<MemoryItem[]>(this.memoryPath, []);
-    this.tasks = readJsonFile<TaskRecord[]>(this.tasksPath, []).map((t) =>
-      t.status === 'running' || t.status === 'queued'
-        ? {
-            ...t,
-            status: 'cancelled',
-            finishedAt: new Date().toISOString(),
-            error: 'Interrumpida al reiniciar el servidor.',
-          }
-        : t
-    );
+    // Fase 23: al reiniciar no hay motor detrás de ninguna tarea activa o
+    // pausada; quedan «requiere intervención» (interrumpidas), no
+    // fantasma en curso ni pausada sin trabajo. Se persiste el cambio.
+    let tasksInterruptedOnLoad = false;
+    this.tasks = readJsonFile<TaskRecord[]>(this.tasksPath, []).map((t) => {
+      if (
+        t.status === 'running' ||
+        t.status === 'queued' ||
+        t.status === 'pending' ||
+        t.status === 'planned' ||
+        t.status === 'paused'
+      ) {
+        tasksInterruptedOnLoad = true;
+        return {
+          ...t,
+          status: 'needs_intervention' as const,
+          finishedAt: new Date().toISOString(),
+          error: 'Interrumpida al reiniciar el servidor: no hay ejecución viva detrás.',
+          meta: { ...(t.meta || {}), interrupted: true },
+        };
+      }
+      return t;
+    });
+    if (tasksInterruptedOnLoad) {
+      atomicWriteJson(this.tasksPath, this.tasks);
+    }
     this.media = readJsonFile<MediaAsset[]>(this.mediaPath, []);
     this.documents = readJsonFile<StoredDocumentItem[]>(this.docsPath, []);
     this.repos = readJsonFile<RepoSource[]>(this.reposPath, []);
@@ -1024,6 +1050,16 @@ export class StudioStore {
   }
 
   // --- Tasks ---
+  /** Fase 23: total guardado y expulsiones por tope, para la pantalla. */
+  tasksMeta(ownerUid?: string): { total: number; max: number; evictedTotal: number; lastEvictedTitle: string } {
+    return {
+      total: this.tasks.filter((t) => matchesOwner(t.ownerUid, ownerUid)).length,
+      max: TASKS_MAX,
+      evictedTotal: this.tasksEvictedTotal,
+      lastEvictedTitle: this.tasksLastEvictedTitle,
+    };
+  }
+
   listTasks(limit = 100, ownerUid?: string): TaskRecord[] {
     return this.tasks
       .filter((t) => matchesOwner(t.ownerUid, ownerUid))
@@ -1050,7 +1086,17 @@ export class StudioStore {
       this.tasks[idx] = normalized;
     } else {
       this.tasks.unshift(normalized);
-      this.tasks = this.tasks.slice(0, 200);
+      // Fase 23: expulsión por tope contada y visible, nunca silenciosa.
+      const evicted = this.tasks.slice(TASKS_MAX);
+      if (evicted.length > 0) {
+        this.tasks = this.tasks.slice(0, TASKS_MAX);
+        this.tasksEvictedTotal += evicted.length;
+        this.tasksLastEvictedTitle = evicted[0].title;
+        atomicWriteJson(this.tasksMetaPath, {
+          evictedTotal: this.tasksEvictedTotal,
+          lastEvictedTitle: this.tasksLastEvictedTitle,
+        });
+      }
     }
     atomicWriteJson(this.tasksPath, this.tasks);
     return normalized;

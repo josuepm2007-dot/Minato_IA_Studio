@@ -152,7 +152,7 @@ export async function generateMediaImage(
     agentIds: [],
     dependsOn: [],
     startedAt,
-    meta: { providerName, modelId, aspectRatio: input.aspectRatio },
+    meta: { providerName, modelId, aspectRatio: input.aspectRatio, prompt: input.prompt, allowPaid },
   };
   studioStore.upsertTask(task);
 

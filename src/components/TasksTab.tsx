@@ -13,11 +13,20 @@ import {
   Square,
   XCircle,
 } from 'lucide-react';
-import type { TaskRecord, TaskStatus, TaskType } from '../types';
+import type { TaskRecord, TaskStatus, TaskType, TasksMeta } from '../types';
+import {
+  TASKS_MAX,
+  TASKS_WARN_AT,
+  countTasks,
+  isPartialTask,
+  taskHasLiveRun,
+  taskRetryKind,
+} from '../utils/taskStatus';
 import { apiFetch, readJsonResponse } from '../utils/http';
 
 interface TasksTabProps {
   tasks: TaskRecord[];
+  tasksMeta?: TasksMeta | null;
   onRefreshTasks: () => Promise<void>;
   onAlert: (title: string, message: string) => Promise<void>;
 }
@@ -90,7 +99,7 @@ function computeRealProgress(task: TaskRecord): number {
   return Math.max(0, Math.min(100, Number(task.progress || 0)));
 }
 
-export function TasksTab({ tasks, onRefreshTasks, onAlert }: TasksTabProps) {
+export function TasksTab({ tasks, tasksMeta, onRefreshTasks, onAlert }: TasksTabProps) {
   const [statusFilter, setStatusFilter] = useState<TaskStatus | 'all'>('all');
   const [typeFilter, setTypeFilter] = useState<TaskType | 'all'>('all');
   const [search, setSearch] = useState('');
@@ -110,30 +119,7 @@ export function TasksTab({ tasks, onRefreshTasks, onAlert }: TasksTabProps) {
     return () => window.clearInterval(timer);
   }, [hasActive, onRefreshTasks]);
 
-  const counts = useMemo(() => {
-    const map = {
-      total: tasks.length,
-      active: 0,
-      completed: 0,
-      failed: 0,
-      paused: 0,
-      intervention: 0,
-    };
-    for (const t of tasks) {
-      if (t.status === 'running' || t.status === 'queued' || t.status === 'pending' || t.status === 'planned') {
-        map.active += 1;
-      } else if (t.status === 'completed') {
-        map.completed += 1;
-      } else if (t.status === 'failed') {
-        map.failed += 1;
-      } else if (t.status === 'paused') {
-        map.paused += 1;
-      } else if (t.status === 'needs_intervention') {
-        map.intervention += 1;
-      }
-    }
-    return map;
-  }, [tasks]);
+  const counts = useMemo(() => countTasks(tasks), [tasks]);
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -164,11 +150,21 @@ export function TasksTab({ tasks, onRefreshTasks, onAlert }: TasksTabProps) {
   ) => {
     setBusyTaskId(task.id);
     try {
+      const confirmPaid =
+        action === 'retry' && task.meta?.allowPaid === true
+          ? window.confirm('Este reintento regenera la imagen con un motor de paga. ¿Confirmas el pago?')
+          : undefined;
+      if (confirmPaid === false) return;
       const res = await apiFetch(
         `/api/tasks/${encodeURIComponent(task.id)}/${action}`,
-        { method: 'POST' }
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(confirmPaid ? { confirmPaid: true } : {}),
+        }
       );
-      await readJsonResponse(res, errorTitle);
+      const data = await readJsonResponse<{ notice?: string }>(res, errorTitle);
+      if (data.notice) await onAlert('Centro de tareas', data.notice);
       await onRefreshTasks();
     } catch (err: unknown) {
       await onAlert('Centro de tareas', err instanceof Error ? err.message : String(err));
@@ -184,10 +180,13 @@ export function TasksTab({ tasks, onRefreshTasks, onAlert }: TasksTabProps) {
           <Activity size={17} className="text-orange-400" />
           <div>
             <h2 className="text-[14px] font-semibold text-slate-100">
-              Centro de Tareas y Coordinación
+              Centro de Tareas y Coordinación{' '}
+              <span className="font-mono text-[12px] text-slate-400">
+                {tasksMeta?.total ?? tasks.length}/{tasksMeta?.max ?? TASKS_MAX}
+              </span>
             </h2>
             <p className="text-[12px] text-slate-400">
-              Ejecuciones reales, dependencias, agentes asignados, Skills y control operativo con trazabilidad en Historial
+              Chat Global, imágenes e importación de repos · botones que actúan sobre la ejecución real
             </p>
           </div>
         </div>
@@ -230,8 +229,6 @@ export function TasksTab({ tasks, onRefreshTasks, onAlert }: TasksTabProps) {
             <option value="global_chat">Chat Global</option>
             <option value="image_gen">Imágenes</option>
             <option value="repo_import">Repositorios</option>
-            <option value="doc_analysis">Documentos</option>
-            <option value="agent_task">Agentes</option>
           </select>
 
           <button
@@ -246,14 +243,15 @@ export function TasksTab({ tasks, onRefreshTasks, onAlert }: TasksTabProps) {
       </div>
 
       {/* Real derived summary strip */}
-      <div className="grid grid-cols-2 gap-2.5 border-b border-[var(--border-hairline)] px-6 py-3 sm:grid-cols-3 lg:grid-cols-6">
+      <div className="grid grid-cols-2 gap-2.5 border-b border-[var(--border-hairline)] px-6 py-3 sm:grid-cols-3 lg:grid-cols-7">
         {[
           { label: 'Total', value: counts.total, cls: 'text-slate-100' },
           { label: 'Activas / Plan', value: counts.active, cls: 'text-sky-300' },
           { label: 'Completadas', value: counts.completed, cls: 'text-emerald-300' },
+          { label: 'Parciales', value: counts.partial, cls: 'text-amber-300' },
           { label: 'Pausadas', value: counts.paused, cls: 'text-amber-300' },
           { label: 'Fallidas', value: counts.failed, cls: 'text-rose-300' },
-          { label: 'Intervención', value: counts.intervention, cls: 'text-fuchsia-300' },
+          { label: 'Intervención', value: counts.intervention + counts.cancelled, cls: 'text-fuchsia-300' },
         ].map((card) => (
           <div
             key={card.label}
@@ -266,6 +264,15 @@ export function TasksTab({ tasks, onRefreshTasks, onAlert }: TasksTabProps) {
           </div>
         ))}
       </div>
+
+      {((tasksMeta?.total ?? tasks.length) >= TASKS_WARN_AT || (tasksMeta?.evictedTotal ?? 0) > 0) && (
+        <div className="border-b border-amber-500/30 bg-amber-500/10 px-6 py-2 text-[12px] text-amber-200">
+          {(tasksMeta?.total ?? tasks.length) >= TASKS_WARN_AT &&
+            `Cerca del tope: ${tasksMeta?.total ?? tasks.length}/${tasksMeta?.max ?? TASKS_MAX} tareas guardadas; al llegar al tope la más vieja saldrá de la lista. `}
+          {(tasksMeta?.evictedTotal ?? 0) > 0 &&
+            `Ya salieron ${tasksMeta?.evictedTotal} tarea(s) viejas por el tope${tasksMeta?.lastEvictedTitle ? ` (última: «${tasksMeta.lastEvictedTitle}»)` : ''}.`}
+        </div>
+      )}
 
       <div className="min-h-0 flex-1 overflow-y-auto px-6 py-5">
         {filtered.length === 0 ? (
@@ -302,6 +309,16 @@ export function TasksTab({ tasks, onRefreshTasks, onAlert }: TasksTabProps) {
                           )}
                           {st.label}
                         </span>
+                        {isPartialTask(task) && (
+                          <span className="rounded border border-amber-500/40 bg-amber-500/15 px-1.5 py-0.5 text-[10.5px] font-semibold text-amber-200">
+                            Parcial
+                          </span>
+                        )}
+                        {task.meta?.interrupted === true && (
+                          <span className="rounded border border-fuchsia-500/40 bg-fuchsia-500/15 px-1.5 py-0.5 text-[10.5px] font-semibold text-fuchsia-200">
+                            Interrumpida al reiniciar
+                          </span>
+                        )}
                         {task.priority && task.priority !== 'normal' && (
                           <span className="rounded border border-orange-500/30 bg-orange-500/10 px-1.5 py-0.5 font-mono text-[10px] uppercase text-orange-200">
                             {task.priority}
@@ -358,7 +375,7 @@ export function TasksTab({ tasks, onRefreshTasks, onAlert }: TasksTabProps) {
                     </div>
 
                     <div className="flex flex-wrap items-center gap-1.5">
-                      {(task.status === 'running' || task.status === 'queued' || task.status === 'pending') && (
+                      {task.status === 'running' && taskHasLiveRun(task) && (
                         <button
                           type="button"
                           disabled={isBusy}
@@ -369,7 +386,7 @@ export function TasksTab({ tasks, onRefreshTasks, onAlert }: TasksTabProps) {
                           Pausar
                         </button>
                       )}
-                      {task.status === 'paused' && (
+                      {task.status === 'paused' && taskHasLiveRun(task) && (
                         <button
                           type="button"
                           disabled={isBusy}
@@ -380,7 +397,7 @@ export function TasksTab({ tasks, onRefreshTasks, onAlert }: TasksTabProps) {
                           Reanudar
                         </button>
                       )}
-                      {(task.status === 'failed' || task.status === 'cancelled' || task.status === 'needs_intervention') && (
+                      {taskRetryKind(task) && (
                         <button
                           type="button"
                           disabled={isBusy}
@@ -388,7 +405,7 @@ export function TasksTab({ tasks, onRefreshTasks, onAlert }: TasksTabProps) {
                           className="btn-base px-2.5 py-1 text-[11px] text-emerald-200"
                         >
                           <RotateCcw size={11} />
-                          Reintentar
+                          Reintentar (tarea nueva)
                         </button>
                       )}
                       {(task.status === 'running' || task.status === 'queued' || task.status === 'pending' || task.status === 'paused') && (
@@ -409,7 +426,7 @@ export function TasksTab({ tasks, onRefreshTasks, onAlert }: TasksTabProps) {
                   <div className="space-y-1">
                     <div className="flex items-center justify-between text-[11px] text-slate-400">
                       <span>
-                        Progreso verificable
+                        {task.subtasks && task.subtasks.length > 0 ? 'Progreso por subtareas' : 'Progreso registrado'}
                         {task.subtasks && task.subtasks.length > 0
                           ? ` (${task.subtasks.filter((s) => s.status === 'completed').length}/${task.subtasks.length} subtareas)`
                           : ''}

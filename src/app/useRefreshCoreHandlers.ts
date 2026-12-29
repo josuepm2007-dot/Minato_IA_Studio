@@ -30,6 +30,7 @@ export interface RefreshCoreHandlersDeps {
   setAgents: Dispatch<SetStateAction<AgentProfile[]>>;
   setGlobalSessions: Dispatch<SetStateAction<GlobalSession[]>>;
   setTasks: Dispatch<SetStateAction<TaskRecord[]>>;
+  setTasksMeta?: Dispatch<SetStateAction<import('../types').TasksMeta | null>>;
   setMediaAssets: Dispatch<SetStateAction<MediaAsset[]>>;
   setDocuments: Dispatch<SetStateAction<StoredDocumentItem[]>>;
   setRepos: Dispatch<SetStateAction<RepoSource[]>>;
@@ -44,7 +45,7 @@ export interface RefreshCoreHandlersDeps {
 export function useRefreshCoreHandlers(deps: RefreshCoreHandlersDeps) {
   const {
     setSystemStatus, setStudioSettings, setAgents,
-    setGlobalSessions, setTasks, setMediaAssets,
+    setGlobalSessions, setTasks, setTasksMeta, setMediaAssets,
     setDocuments, setRepos, setModelCatalog,
     activeOwnerUidRef, providersSyncedRef, lastSyncedSignatureRef,
     syncPromiseRef, syncInFlightSigRef,
@@ -88,11 +89,20 @@ export function useRefreshCoreHandlers(deps: RefreshCoreHandlersDeps) {
   const refreshTasks = useCallback(async () => {
     const res = await apiFetch('/api/tasks');
     if (res.ok) {
-      const data = await readJsonResponse<{ tasks?: TaskRecord[] }>(
-        res,
-        'Error cargando tareas.'
-      );
+      const data = await readJsonResponse<{
+        tasks?: TaskRecord[];
+        total?: number;
+        max?: number;
+        evictedTotal?: number;
+        lastEvictedTitle?: string;
+      }>(res, 'Error cargando tareas.');
       setTasks(data.tasks || []);
+      setTasksMeta?.({
+        total: data.total ?? (data.tasks || []).length,
+        max: data.max ?? 200,
+        evictedTotal: data.evictedTotal ?? 0,
+        lastEvictedTitle: data.lastEvictedTitle || '',
+      });
     }
   }, []);
 

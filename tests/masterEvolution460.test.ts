@@ -367,6 +367,7 @@ describe('MINATO 4.6.0 — Master Evolution Suite (40 Agents, 25 Skills, Journal
       source: 'global_chat',
       status: 'running',
       progress: 40,
+      meta: { runId: 'run-evo-1' },
       agentIds: ['agent-technical-planner'],
       dependsOn: [],
       startedAt: new Date().toISOString(),
@@ -385,7 +386,12 @@ describe('MINATO 4.6.0 — Master Evolution Suite (40 Agents, 25 Skills, Journal
       '/api',
       createStudioRouter(
         studioStore,
-        {} as never,
+        {
+          // Fase 23: pausar/reanudar exigen corrida viva en el motor.
+          pauseRun: () => true,
+          resumePausedRun: () => true,
+          cancelRun: () => true,
+        } as never,
         undefined,
         undefined,
         undefined,
@@ -428,15 +434,17 @@ describe('MINATO 4.6.0 — Master Evolution Suite (40 Agents, 25 Skills, Journal
         'agent-release-manager',
       ]);
 
+      // Fase 23: reintentar una tarea viva / sin datos de re-ejecución es
+      // 409 honesto, ya no encola una tarea zombi.
       const retryRes = await fetch(`${base}/api/tasks/${task.id}/retry`, { method: 'POST' });
-      expect(retryRes.status).toBe(200);
+      expect(retryRes.status).toBe(409);
 
       const exportRes = await fetch(`${base}/api/intelligence/executions/export?format=json&source=tasks`);
       expect(exportRes.status).toBe(200);
       const exportPayload = (await exportRes.json()) as { eventCount: number; content: string };
-      expect(exportPayload.eventCount).toBeGreaterThanOrEqual(4);
+      expect(exportPayload.eventCount).toBeGreaterThanOrEqual(3);
       const parsed = JSON.parse(exportPayload.content);
-      expect(parsed.events.length).toBeGreaterThanOrEqual(4);
+      expect(parsed.events.length).toBeGreaterThanOrEqual(3);
     } finally {
       await new Promise<void>((resolve) => server.close(() => resolve()));
     }

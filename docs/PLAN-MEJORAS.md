@@ -992,3 +992,7 @@ Arreglo del CI en rojo (corrida 52573754300): dos mediciones en el mismo miliseg
 ## Fase 22 · Repositorios, módulo 10 de 17 (local, sin publicar, 2026-12-29)
 
 - Token temporal solo a su proveedor y host exacto; sensibles sin importar mayúsculas (.ENV, ID_RSA, .npmrc, service-account.json). Reimportar con respaldo completo previo y limpieza; importar declara foto sin historial Git ni pull. Seguridad honesta: clean solo si OSV respondió, diagnóstico revisados/total, rate limit como error claro. Extra: comparar antes de importar, aviso de licencia en simple, importar como proyecto nuevo sin pisar el activo, traer solo un archivo con aprobación/respaldo, favoritos e historial local. Rutas 390. Pruebas `tests/fase22Repositorios.test.ts` (11). Siguiente módulo: Centro de tareas (11 de 17).
+
+## Fase 23 · Centro de tareas, módulo 11 de 17 (local, sin publicar, 2026-12-29)
+
+Botones contra el motor real (pausar/reanudar/cancelar con corrida viva o 409 sin tocar la etiqueta), reintento que re-ejecuta como tarea nueva declarada donde hay datos (imagen con prompt, repo con URL) y 409 honesto en Chat Global/sin datos, interrumpidas al reiniciar persistidas, contadores únicos con parcial aparte y tope 200 visible con expulsiones contadas. Pruebas `tests/fase23Tareas.test.ts` (7). Siguiente módulo: System Intelligence (12 de 17).

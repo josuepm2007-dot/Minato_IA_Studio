@@ -817,7 +817,7 @@ app.post('/api/live-studio/journal', (req, res) => {
 
 app.use(
   '/api',
-  createStudioRouter(studioStore, orchestrator, providers, communityQuota, knowledgeIndex, executionHistory)
+  createStudioRouter(studioStore, orchestrator, providers, communityQuota, knowledgeIndex, executionHistory, workspace)
 );
 app.use(
   '/api',

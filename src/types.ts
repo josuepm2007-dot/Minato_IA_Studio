@@ -1968,6 +1968,13 @@ export interface TaskRecord {
   meta?: Record<string, string | number | boolean>;
 }
 
+export interface TasksMeta {
+  total: number;
+  max: number;
+  evictedTotal: number;
+  lastEvictedTitle: string;
+}
+
 export interface MediaAsset {
   id: string;
   prompt: string;

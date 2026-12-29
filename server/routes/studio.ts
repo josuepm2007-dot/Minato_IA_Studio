@@ -12,6 +12,9 @@ import {
 } from '../providers/adapters.ts';
 import { resolveOwnerUid } from '../security.ts';
 import fs from 'node:fs';
+import { generateMediaImage } from '../media.ts';
+import { importGitHubRepository } from '../repos.ts';
+import type { WorkspaceManager } from '../workspace.ts';
 import {
   DOCUMENTS_MAX,
   DOCUMENT_VERSIONS_MAX,
@@ -64,7 +67,8 @@ export function createStudioRouter(
   providers?: ProviderRegistry,
   communityQuota?: CommunityQuotaManager,
   knowledgeIndex?: KnowledgeIndex,
-  executionHistory?: ExecutionHistoryStore
+  executionHistory?: ExecutionHistoryStore,
+  workspace?: WorkspaceManager
 ): Router {
   const router = Router();
 
@@ -489,10 +493,19 @@ export function createStudioRouter(
   });
 
   // --- Tasks Center ---
+  // Fase 23: botones que cumplen. Pausar/reanudar/cancelar hablan con el
+  // motor real (orchestrator); si no hay ejecución viva detrás, 409 claro
+  // en vez de cambiar solo la etiqueta. Reintentar re-ejecuta de verdad
+  // donde quedan datos (imagen con prompt, repo con URL) creando una
+  // tarea nueva declarada; sin datos, 409 honesto, nada de cola zombi.
   router.get('/tasks', (req, res) => {
     const ownerUid = resolveOwnerUid(req);
-    res.json({ tasks: studioStore.listTasks(100, ownerUid) });
+    const meta = studioStore.tasksMeta(ownerUid);
+    res.json({ tasks: studioStore.listTasks(meta.max, ownerUid), ...meta });
   });
+
+  const taskRunId = (task: { meta?: Record<string, unknown> }): string =>
+    typeof task.meta?.runId === 'string' ? task.meta.runId : '';
 
   router.post('/tasks/:id/cancel', (req, res) => {
     const ownerUid = resolveOwnerUid(req);
@@ -501,17 +514,21 @@ export function createStudioRouter(
       res.status(404).json({ error: 'Tarea no encontrada.' });
       return;
     }
-    const runId = typeof task.meta?.runId === 'string' ? task.meta.runId : '';
-    if (runId) {
-      orchestrator.cancelRun(runId);
+    if (['completed', 'failed', 'cancelled'].includes(task.status)) {
+      res.status(409).json({ error: `La tarea ya terminó (${task.status}); no hay nada que cancelar.` });
+      return;
     }
+    const runId = taskRunId(task);
+    const stoppedLive = runId ? orchestrator.cancelRun(runId, undefined, true, ownerUid) : false;
     const updated = studioStore.upsertTask({
       ...task,
       ownerUid,
       status: 'cancelled',
       finishedAt: new Date().toISOString(),
       durationMs: Math.max(0, Date.now() - Date.parse(task.startedAt)),
-      error: 'Cancelada desde el Centro de Tareas.',
+      error: stoppedLive
+        ? 'Cancelada desde el Centro de Tareas: la ejecución viva se detuvo.'
+        : 'Cancelada desde el Centro de Tareas: no había ejecución viva detrás.',
     });
     executionHistory?.record({
       ownerUid,
@@ -524,7 +541,7 @@ export function createStudioRouter(
       status: 'cancelled',
       severity: 'warning',
     });
-    res.json({ task: updated });
+    res.json({ task: updated, stoppedLive });
   });
 
   router.post('/tasks/:id/pause', (req, res) => {
@@ -534,23 +551,28 @@ export function createStudioRouter(
       res.status(404).json({ error: 'Tarea no encontrada.' });
       return;
     }
-    const updated = studioStore.upsertTask({
-      ...task,
-      ownerUid,
-      status: 'paused',
-    });
+    const runId = taskRunId(task);
+    const pausedLive = runId ? orchestrator.pauseRun(runId, ownerUid) : false;
+    if (!pausedLive) {
+      res.status(409).json({
+        error:
+          'No se puede pausar: no hay una ejecución viva de Chat Global detrás de esta tarea. La etiqueta no se cambió.',
+      });
+      return;
+    }
+    const updated = studioStore.upsertTask({ ...task, ownerUid, status: 'paused' });
     executionHistory?.record({
       ownerUid,
       source: 'tasks',
       taskId: updated.id,
       agentName: 'Centro de Tareas',
-      operation: `Tarea pausada: ${updated.title}`,
+      operation: `Tarea pausada (motor detenido): ${updated.title}`,
       providerName: 'local',
       modelId: 'task-coordinator',
       status: 'pending',
       severity: 'info',
     });
-    res.json({ task: updated });
+    res.json({ task: updated, pausedLive });
   });
 
   router.post('/tasks/:id/resume', (req, res) => {
@@ -560,6 +582,15 @@ export function createStudioRouter(
       res.status(404).json({ error: 'Tarea no encontrada.' });
       return;
     }
+    const runId = taskRunId(task);
+    const resumedLive = runId ? orchestrator.resumePausedRun(runId, ownerUid) : false;
+    if (!resumedLive) {
+      res.status(409).json({
+        error:
+          'No se puede reanudar: no hay una ejecución pausada viva detrás (pudo interrumpirse al reiniciar). En Chat Global usa «Terminar lo pendiente» si la sesión lo ofrece.',
+      });
+      return;
+    }
     const updated = studioStore.upsertTask({
       ...task,
       ownerUid,
@@ -571,46 +602,84 @@ export function createStudioRouter(
       source: 'tasks',
       taskId: updated.id,
       agentName: 'Centro de Tareas',
-      operation: `Tarea reanudada: ${updated.title}`,
+      operation: `Tarea reanudada (motor en marcha): ${updated.title}`,
       providerName: 'local',
       modelId: 'task-coordinator',
       status: 'running',
       severity: 'info',
     });
-    res.json({ task: updated });
+    res.json({ task: updated, resumedLive });
   });
 
-  router.post('/tasks/:id/retry', (req, res) => {
+  router.post('/tasks/:id/retry', async (req, res) => {
     const ownerUid = resolveOwnerUid(req);
     const task = studioStore.getTask(req.params.id, ownerUid);
     if (!task) {
       res.status(404).json({ error: 'Tarea no encontrada.' });
       return;
     }
-    const nowIso = new Date().toISOString();
-    const updated = studioStore.upsertTask({
-      ...task,
-      ownerUid,
-      status: 'queued',
-      progress: 0,
-      startedAt: nowIso,
-      finishedAt: undefined,
-      durationMs: undefined,
-      error: undefined,
-      resultSummary: 'Reencolada manualmente para reintento.',
-    });
-    executionHistory?.record({
-      ownerUid,
-      source: 'tasks',
-      taskId: updated.id,
-      agentName: 'Centro de Tareas',
-      operation: `Tarea reintentada: ${updated.title}`,
-      providerName: 'local',
-      modelId: 'task-coordinator',
-      status: 'retrying',
-      severity: 'info',
-    });
-    res.json({ task: updated });
+    if (!['failed', 'cancelled', 'needs_intervention'].includes(task.status)) {
+      res.status(409).json({ error: `Solo se reintenta una tarea fallida, cancelada o interrumpida (esta está ${task.status}).` });
+      return;
+    }
+    try {
+      // Reintento = tarea NUEVA que re-ejecuta de verdad; la original
+      // queda como historial. Se declara en la respuesta y en pantalla.
+      if (task.type === 'image_gen' && typeof task.meta?.prompt === 'string' && task.meta.prompt) {
+        if (!providers) {
+          res.status(409).json({ error: 'Proveedores no disponibles para regenerar la imagen.' });
+          return;
+        }
+        const allowPaid = Boolean((req.body as { confirmPaid?: unknown })?.confirmPaid);
+        const result = await generateMediaImage(
+          {
+            prompt: task.meta.prompt,
+            providerName: String(task.meta.providerName || 'Pollinations'),
+            modelId: String(task.meta.modelId || 'flux'),
+            aspectRatio: String(task.meta.aspectRatio || '1:1'),
+            width: 0,
+            height: 0,
+            allowPaid,
+            ownerUid,
+          },
+          providers,
+          studioStore
+        );
+        res.json({
+          task: result.task,
+          retriedFrom: task.id,
+          notice: 'Reintento ejecutado como tarea nueva de imagen; la original queda en el historial.',
+        });
+        return;
+      }
+      if (task.type === 'repo_import' && typeof task.meta?.url === 'string' && task.meta.url) {
+        if (!workspace) {
+          res.status(409).json({ error: 'Espacio de trabajo no disponible para reimportar.' });
+          return;
+        }
+        const result = await importGitHubRepository(
+          { url: task.meta.url, ownerUid, asNew: true },
+          studioStore,
+          workspace
+        );
+        res.json({
+          task: result.task,
+          retriedFrom: task.id,
+          notice: 'Reintento ejecutado como tarea nueva: repo reimportado como proyecto nuevo, sin pisar el activo.',
+        });
+        return;
+      }
+      res.status(409).json({
+        error:
+          task.type === 'global_chat'
+            ? 'Una corrida de Chat Global no se reintenta desde aquí: reanúdala en su sesión con «Terminar lo pendiente» o lanza la instrucción de nuevo en Chat Global.'
+            : 'Esta tarea no guarda los datos para re-ejecutarse (prompt/URL); no se encola nada en falso.',
+      });
+    } catch (err: unknown) {
+      res.status(400).json({
+        error: redactSecrets(err instanceof Error ? err.message : String(err)),
+      });
+    }
   });
 
   router.post('/tasks/:id/reassign', (req, res) => {
@@ -620,6 +689,12 @@ export function createStudioRouter(
       const task = studioStore.getTask(req.params.id, ownerUid);
       if (!task) {
         res.status(404).json({ error: 'Tarea no encontrada.' });
+        return;
+      }
+      if (['completed', 'failed', 'cancelled'].includes(task.status)) {
+        res.status(409).json({
+          error: 'Reasignar agentes solo tiene efecto en una tarea viva; esta ya terminó.',
+        });
         return;
       }
       const updated = studioStore.upsertTask({

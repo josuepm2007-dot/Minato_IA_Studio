@@ -237,6 +237,7 @@ export function App() {
   const [agents, setAgents] = useState<AgentProfile[]>([]);
   const [globalSessions, setGlobalSessions] = useState<GlobalSession[]>([]);
   const [tasks, setTasks] = useState<TaskRecord[]>([]);
+  const [tasksMeta, setTasksMeta] = useState<import('./types').TasksMeta | null>(null);
   const [mediaAssets, setMediaAssets] = useState<MediaAsset[]>([]);
   const [documents, setDocuments] = useState<StoredDocumentItem[]>([]);
   const [repos, setRepos] = useState<RepoSource[]>([]);
@@ -374,7 +375,7 @@ export function App() {
     refreshRepos, refreshCatalog, pushProvidersToServer,
   } = useRefreshCoreHandlers({
     setSystemStatus, setStudioSettings, setAgents,
-    setGlobalSessions, setTasks, setMediaAssets,
+    setGlobalSessions, setTasks, setTasksMeta, setMediaAssets,
     setDocuments, setRepos, setModelCatalog,
     activeOwnerUidRef, providersSyncedRef, lastSyncedSignatureRef,
     syncPromiseRef, syncInFlightSigRef,
@@ -1398,6 +1399,7 @@ export function App() {
           {activeTab === 'tasks' && (
             <TasksTab
               tasks={tasks}
+              tasksMeta={tasksMeta}
               onRefreshTasks={refreshTasks}
               onAlert={showAlert}
             />

@@ -3,21 +3,9 @@
  * sus pruebas. Cada contador declara qué cuenta; nada de verdes sin evidencia.
  */
 
-/** Misma definición de tarea activa que Centro de tareas (TasksTab). */
-export const ACTIVE_TASK_STATUSES = [
-  'running',
-  'queued',
-  'pending',
-  'planned',
-] as const;
-
-export function countActiveTasks(
-  tasks: ReadonlyArray<{ status: string }>
-): number {
-  return tasks.filter((t) =>
-    (ACTIVE_TASK_STATUSES as readonly string[]).includes(t.status)
-  ).length;
-}
+// Fase 23: definición única en src/utils/taskStatus.ts (Centro de
+// tareas, Dashboard y pruebas cuentan lo mismo).
+export { ACTIVE_TASK_STATUSES, countActiveTasks, countTasks } from '../../utils/taskStatus';
 
 export interface RunSuccessSummary {
   /** Porcentaje sobre corridas finalizadas (completadas + fallidas). */
