@@ -988,3 +988,7 @@ Arreglo del CI en rojo (corrida 52573754300): dos mediciones en el mismo miliseg
 ## Fase 21 · Documentos, módulo 9 de 17 (local, sin publicar, 2026-12-29)
 
 - Original subido guardado en disco y descargable tal cual (PDF→PDF); sin original se declara. Crear/editar/restaurar reindexa RAG solo; sin texto sale del índice. Topes visibles 180 documentos (expulsión con aviso, fuera de RAG y original borrado), 80.000 caracteres con insignia de truncado, 30 fragmentos RAG con aviso de resto fuera. PDF escaneado: «Sin texto · no se puede buscar en RAG». Subir desde Documentos guarda con original (antes no guardaba tras Fase 15); adjunto en Chat Global no guarda/indexa y lo avisa; botón Chat Global adjunta de verdad. Pruebas `tests/fase21Documentos.test.ts` (8). Siguiente módulo: Repositorios (10 de 17).
+
+## Fase 22 · Repositorios, módulo 10 de 17 (local, sin publicar, 2026-12-29)
+
+- Token temporal solo a su proveedor y host exacto; sensibles sin importar mayúsculas (.ENV, ID_RSA, .npmrc, service-account.json). Reimportar con respaldo completo previo y limpieza; importar declara foto sin historial Git ni pull. Seguridad honesta: clean solo si OSV respondió, diagnóstico revisados/total, rate limit como error claro. Extra: comparar antes de importar, aviso de licencia en simple, importar como proyecto nuevo sin pisar el activo, traer solo un archivo con aprobación/respaldo, favoritos e historial local. Rutas 390. Pruebas `tests/fase22Repositorios.test.ts` (11). Siguiente módulo: Centro de tareas (11 de 17).

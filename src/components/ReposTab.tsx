@@ -14,6 +14,9 @@ import {
   Search,
   ShieldAlert,
   ShieldCheck,
+  Star,
+  History,
+  Download,
   Stethoscope,
   Trash2,
 } from 'lucide-react';
@@ -31,6 +34,30 @@ import {
   requestServerApproval,
 } from '../utils/http';
 import { MarkdownView } from './MarkdownView';
+import {
+  isRepoFavorite,
+  licenseNoticeText,
+  listRepoFavorites,
+  listRepoHistory,
+  recordRepoHistory,
+  toggleRepoFavorite,
+  type RepoLibraryEntry,
+} from '../utils/repoLibrary';
+
+interface RepoComparison {
+  destExists: boolean;
+  totalIncoming: number;
+  added: string[];
+  changed: string[];
+  unchangedCount: number;
+  removedIfReimport: string[];
+  sensitiveSkipped: string[];
+  truncatedLists: boolean;
+  branch: string;
+  license?: string;
+  licenseNotice: { kind: string; message: string };
+  snapshotNote: string;
+}
 
 function safeExternalUrl(raw?: string): string {
   return raw && /^https?:\/\//i.test(raw.trim()) ? raw.trim() : '';
@@ -72,6 +99,17 @@ export function ReposTab({
     repoName: string;
     report: string;
   } | null>(null);
+  const [asNew, setAsNew] = useState(false);
+  const [comparing, setComparing] = useState(false);
+  const [comparison, setComparison] = useState<RepoComparison | null>(null);
+  const [tokenPlatform, setTokenPlatform] = useState<'github' | 'gitlab'>('github');
+  const [favorites, setFavorites] = useState<RepoLibraryEntry[]>(() => listRepoFavorites());
+  const [history, setHistory] = useState<RepoLibraryEntry[]>(() => listRepoHistory());
+  const [searchWarnings, setSearchWarnings] = useState<string[]>([]);
+  const authPayload = () => ({
+    authToken: transientToken.trim() || undefined,
+    tokenPlatform: transientToken.trim() ? tokenPlatform : undefined,
+  });
 
   // Universal Repo & Ecosystem Research state
   const [ecoQuery, setEcoQuery] = useState('');
@@ -110,8 +148,12 @@ export function ReposTab({
     }
     const ok = await onConfirm(
       'Importar repositorio desde GitHub',
-      `Se descargará de forma segura el snapshot ZIP de:\n${cleanUrl}\n\nNo se ejecutará ningún script automático (postinstall/build). ¿Continuar?`,
-      'info'
+      `Se descargará la foto ZIP de:\n${cleanUrl}\n\nEs una foto de la rama: sin historial Git y sin pull. No se ejecutará ningún script automático (postinstall/build).${
+        comparison?.destExists && !asNew
+          ? `\n\nLa carpeta destino ya existe: se hará respaldo completo antes y se sobrescribirán ${comparison.changed.length} archivo(s) cambiados; ${comparison.removedIfReimport.length} dejarían de estar.`
+          : ''
+      }${comparison ? `\n\n${comparison.licenseNotice.message}` : ''}\n\n¿Continuar?`,
+      comparison?.destExists && !asNew ? 'warning' : 'info'
     );
     if (!ok) return;
 
@@ -129,10 +171,11 @@ export function ReposTab({
           url: cleanUrl,
           branch: branch.trim() || undefined,
           name: name.trim() || undefined,
+          asNew,
           approvalToken,
         }),
       });
-      const data = await readJsonResponse<{ repo: RepoSource }>(
+      const data = await readJsonResponse<{ repo: RepoSource; backupPath?: string; sensitiveSkipped?: string[] }>(
         res,
         'No se pudo importar el repositorio.'
       );
@@ -142,8 +185,9 @@ export function ReposTab({
       await onRefreshRepos();
       await onRefreshWorkspace();
       onStatusMessage(
-        `Repositorio importado y activado: ${data.repo.name} (${data.repo.fileCount} archivos)`
+        `Repositorio importado${asNew ? ' como proyecto nuevo (el activo no cambió)' : ' y activado'}: ${data.repo.name} (${data.repo.fileCount} archivos)${data.backupPath ? ' · respaldo previo guardado' : ''}${data.sensitiveSkipped?.length ? ` · ${data.sensitiveSkipped.length} sensible(s) omitido(s)` : ''}`
       );
+      setComparison(null);
     } catch (err: unknown) {
       await onAlert(
         'Importar repositorio',
@@ -180,13 +224,19 @@ export function ReposTab({
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ localPath: repo.localPath }),
       });
-      const data = await readJsonResponse<{ report: string }>(
-        res,
-        'Error ejecutando diagnóstico estático.'
-      );
+      const data = await readJsonResponse<{
+        report: { checked_files: number; issues: Array<{ file: string; line: number; message: string }> };
+        securityNote?: string;
+      }>(res, 'Error ejecutando diagnóstico estático.');
+      const issues = data.report?.issues || [];
       setDiagnosisOutput({
         repoName: repo.name,
-        report: data.report,
+        report: [
+          data.securityNote || '',
+          issues.length === 0
+            ? 'Sin hallazgos en los archivos revisados (no significa limpio en todo el proyecto).'
+            : issues.map((i) => `${i.file}:${i.line} ${i.message}`).join('\n'),
+        ].filter(Boolean).join('\n\n'),
       });
     } catch (err: unknown) {
       await onAlert('Diagnóstico', err instanceof Error ? err.message : String(err));
@@ -227,11 +277,12 @@ export function ReposTab({
         body: JSON.stringify({
           query: q,
           platform: ecoPlatform,
-          authToken: transientToken.trim() || undefined,
+          ...authPayload(),
         }),
       });
       const data = await readJsonResponse<{
         results?: RepoSearchResult[];
+        warnings?: string[];
         packages?: PackageRegistryReport[];
         codeMatches?: Array<{
           repository: string;
@@ -240,6 +291,7 @@ export function ReposTab({
           preview: string;
         }>;
       }>(res, 'Error buscando en repositorios.');
+      setSearchWarnings(data.warnings || []);
       setEcoResults(data.results || []);
       setEcoPackages(data.packages || []);
       setEcoCodeMatches(data.codeMatches || []);
@@ -274,7 +326,7 @@ export function ReposTab({
           target: clean,
           platform:
             platformHint === 'sourcegraph' ? 'github' : platformHint,
-          authToken: transientToken.trim() || undefined,
+          ...authPayload(),
         }),
       });
       const data = await readJsonResponse<{
@@ -288,6 +340,12 @@ export function ReposTab({
       } else if (data.report) {
         setInspectedRepo(data.report);
         setInspectedPkg(null);
+        setHistory(recordRepoHistory({
+          platform: data.report.platform,
+          fullName: data.report.fullName,
+          url: data.report.url,
+          license: data.report.license,
+        }));
       }
       onStatusMessage(`Inspección completada: ${clean}`);
     } catch (err: unknown) {
@@ -313,7 +371,7 @@ export function ReposTab({
           target,
           filePath,
           platform: inspectedRepo?.platform === 'gitlab' ? 'gitlab' : 'github',
-          authToken: transientToken.trim() || undefined,
+          ...authPayload(),
         }),
       });
       const data = await readJsonResponse<{ path?: string; content?: string }>(
@@ -346,7 +404,7 @@ export function ReposTab({
         body: JSON.stringify({
           target: clean,
           projectPath: activeProjectPath || undefined,
-          authToken: transientToken.trim() || undefined,
+          ...authPayload(),
         }),
       });
       const data = await readJsonResponse<{
@@ -364,6 +422,64 @@ export function ReposTab({
     } finally {
       setEvaluatingEco(false);
     }
+  };
+
+  const handleCompare = async () => {
+    const cleanUrl = url.trim();
+    if (!cleanUrl) {
+      await onAlert('Repositorios', 'Ingresa la URL HTTPS del repositorio en GitHub.');
+      return;
+    }
+    setComparing(true);
+    try {
+      const res = await apiFetch('/api/repos/compare', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ url: cleanUrl, branch: branch.trim() || undefined, name: name.trim() || undefined }),
+      });
+      const data = await readJsonResponse<{ comparison: RepoComparison }>(res, 'No se pudo comparar.');
+      setComparison(data.comparison);
+    } catch (err: unknown) {
+      await onAlert('Comparar antes de importar', err instanceof Error ? err.message : String(err));
+    } finally {
+      setComparing(false);
+    }
+  };
+
+  const handleFetchFileToProject = async () => {
+    const target = inspectedRepo?.fullName || inspectTarget.trim();
+    const filePath = remoteFilePath.trim();
+    if (!target || !filePath) return;
+    const ok = await onConfirm(
+      'Traer archivo al proyecto activo',
+      `Se traerá solo «${filePath}» de ${target} al proyecto activo, sin importar todo el repositorio. Si ya existe, se guarda respaldo antes de sobrescribir.`,
+      'info'
+    );
+    if (!ok) return;
+    try {
+      const approvalToken = await requestServerApproval('repo_fetch_file', { target, filePath, destPath: filePath });
+      const res = await apiFetch('/api/repos/fetch-file', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          target,
+          filePath,
+          destPath: filePath,
+          platform: inspectedRepo?.platform === 'gitlab' ? 'gitlab' : 'github',
+          ...authPayload(),
+          approvalToken,
+        }),
+      });
+      const data = await readJsonResponse<{ destPath: string; backup?: string }>(res, 'No se pudo traer el archivo.');
+      await onRefreshWorkspace();
+      onStatusMessage(`Archivo traído al proyecto: ${data.destPath}${data.backup ? ' (respaldo del anterior guardado)' : ''}`);
+    } catch (err: unknown) {
+      await onAlert('Traer archivo', err instanceof Error ? err.message : String(err));
+    }
+  };
+
+  const toggleFavorite = (entry: Omit<RepoLibraryEntry, 'at'>) => {
+    setFavorites(toggleRepoFavorite(entry));
   };
 
   return (
@@ -403,7 +519,7 @@ export function ReposTab({
 
             <form
               onSubmit={handleEcoSearch}
-              className="grid grid-cols-1 gap-2.5 md:grid-cols-[2fr_1fr_1fr_auto]"
+              className="grid grid-cols-1 gap-2.5 md:grid-cols-[2fr_1fr_1fr_1fr_auto]"
             >
               <input
                 type="text"
@@ -434,11 +550,20 @@ export function ReposTab({
                 <option value="npm">npm</option>
                 <option value="pypi">PyPI</option>
               </select>
+              <select
+                value={tokenPlatform}
+                onChange={(e) => setTokenPlatform(e.target.value as 'github' | 'gitlab')}
+                className="field-input text-[12px]"
+                title="El token solo se manda a este proveedor"
+              >
+                <option value="github">Token de GitHub</option>
+                <option value="gitlab">Token de GitLab</option>
+              </select>
               <input
                 type="password"
                 value={transientToken}
                 onChange={(e) => setTransientToken(e.target.value)}
-                placeholder="Token temporal (solo repos privados)"
+                placeholder="Token temporal (solo viaja a su proveedor)"
                 autoComplete="off"
                 className="field-input font-mono text-[12px]"
                 title="Solo permanece en memoria durante esta pestaña; nunca se guarda en disco ni logs."
@@ -456,6 +581,42 @@ export function ReposTab({
                 Investigar
               </button>
             </form>
+
+            {searchWarnings.length > 0 && (
+              <div className="rounded border border-amber-500/40 bg-amber-500/10 p-2.5 text-[11.5px] text-amber-200">
+                {searchWarnings.map((w, i) => <div key={i}>⚠️ {w}</div>)}
+              </div>
+            )}
+
+            {(favorites.length > 0 || history.length > 0) && (
+              <div className="grid grid-cols-1 gap-2.5 border-t border-[var(--border-hairline)] pt-3 md:grid-cols-2">
+                <div>
+                  <div className="mb-1 flex items-center gap-1.5 text-[11.5px] font-semibold text-slate-300">
+                    <Star size={12} className="text-amber-300" /> Favoritos ({favorites.length})
+                  </div>
+                  {favorites.slice(0, 6).map((f) => (
+                    <button key={`${f.platform}-${f.fullName}`} type="button"
+                      onClick={() => handleEcoInspect(f.fullName, f.platform as RepoPlatform)}
+                      className="block truncate font-mono text-[11px] text-sky-300 hover:text-sky-200">
+                      {f.platform}: {f.fullName}{f.license ? ` · ${f.license}` : ''}
+                    </button>
+                  ))}
+                  {favorites.length === 0 && <div className="text-[11px] text-slate-500">Sin favoritos todavía.</div>}
+                </div>
+                <div>
+                  <div className="mb-1 flex items-center gap-1.5 text-[11.5px] font-semibold text-slate-300">
+                    <History size={12} className="text-cyan-300" /> Revisados hace poco ({history.length})
+                  </div>
+                  {history.slice(0, 6).map((h) => (
+                    <button key={`${h.platform}-${h.fullName}`} type="button"
+                      onClick={() => handleEcoInspect(h.fullName, h.platform as RepoPlatform)}
+                      className="block truncate font-mono text-[11px] text-slate-300 hover:text-sky-200">
+                      {h.platform}: {h.fullName} · {h.at.slice(0, 10)}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
 
             <div className="flex flex-wrap items-center gap-2 border-t border-[var(--border-hairline)] pt-3">
               <input
@@ -523,6 +684,7 @@ export function ReposTab({
                               <p className="mt-1 line-clamp-2 text-[11.5px] text-slate-400">
                                 {item.description || 'Sin descripción.'}
                               </p>
+                              <p className="mt-1 text-[10.5px] text-slate-400">{licenseNoticeText(item.license)}</p>
                               <div className="mt-1 flex flex-wrap gap-2 font-mono text-[10.5px] text-slate-500">
                                 {typeof item.stars === 'number' && (
                                   <span>★ {item.stars}</span>
@@ -551,6 +713,13 @@ export function ReposTab({
                               className="btn-base px-2 py-1 text-[11px] text-emerald-300"
                             >
                               Evaluar integración
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => toggleFavorite({ platform: item.platform, fullName: item.fullName, url: item.url, license: item.license })}
+                              className="btn-base px-2 py-1 text-[11px] text-amber-300"
+                            >
+                              <Star size={11} /> {isRepoFavorite(item.platform, item.fullName) ? 'Favorito ✓' : 'Favorito'}
                             </button>
                             {item.platform === 'github' && safeHref && (
                               <button
@@ -704,6 +873,14 @@ export function ReposTab({
                 {inspectedRepo.description && (
                   <p className="text-slate-300">{inspectedRepo.description}</p>
                 )}
+                <p className="text-[11.5px] text-slate-400">{licenseNoticeText(inspectedRepo.license)}</p>
+                <button
+                  type="button"
+                  onClick={() => toggleFavorite({ platform: inspectedRepo.platform, fullName: inspectedRepo.fullName, url: inspectedRepo.url, license: inspectedRepo.license })}
+                  className="btn-base px-2 py-1 text-[11px] text-amber-300"
+                >
+                  <Star size={11} /> {isRepoFavorite(inspectedRepo.platform, inspectedRepo.fullName) ? 'Favorito ✓' : 'Marcar favorito'}
+                </button>
 
                 {inspectedRepo.vulnerabilities &&
                   inspectedRepo.vulnerabilities.length > 0 && (
@@ -770,6 +947,15 @@ export function ReposTab({
                   >
                     {readingRemoteFile ? 'Leyendo...' : 'Leer archivo'}
                   </button>
+                  <button
+                    type="button"
+                    disabled={!remoteFilePath.trim()}
+                    onClick={handleFetchFileToProject}
+                    className="btn-base px-2.5 py-1 text-[11.5px] text-emerald-300"
+                    title="Traer solo este archivo al proyecto activo"
+                  >
+                    <Download size={12} /> Traer al proyecto
+                  </button>
                 </div>
 
                 {remoteFileOutput && (
@@ -803,7 +989,11 @@ export function ReposTab({
                     )}
                     Evaluación Open Source: {evaluationReport.target} (
                     {evaluationReport.maintenanceStatus} ·{' '}
-                    {evaluationReport.securityStatus})
+                    {evaluationReport.securityStatus === 'clean'
+                      ? 'sin vulnerabilidades conocidas en OSV'
+                      : evaluationReport.securityStatus === 'vulnerabilities_found'
+                        ? 'vulnerabilidades encontradas'
+                        : 'seguridad no verificada'})
                   </div>
                   <button
                     type="button"
@@ -813,6 +1003,12 @@ export function ReposTab({
                     Cerrar
                   </button>
                 </div>
+                {evaluationReport.securityNote && (
+                  <p className="text-[11.5px] text-slate-400">{evaluationReport.securityNote}</p>
+                )}
+                {evaluationReport.licenseNotice && (
+                  <p className="text-[11.5px] text-slate-400">{evaluationReport.licenseNotice.message}</p>
+                )}
                 <div className="max-h-64 overflow-y-auto rounded border border-slate-800 bg-[var(--bg-input)] p-3">
                   <MarkdownView content={evaluationReport.summaryMarkdown} />
                 </div>
@@ -856,8 +1052,20 @@ export function ReposTab({
 
             <div className="flex flex-wrap items-center justify-between gap-3">
               <span className="text-[12px] text-slate-400">
-                Descarga protegida contra zip-bombs, traversal y archivos secretos (.env, claves).
+                Foto de la rama sin historial Git ni pull. Descarga protegida contra zip-bombs, traversal y archivos secretos (.env, claves, sin importar mayúsculas). Reimportar hace respaldo completo antes de sobrescribir.
               </span>
+              <label className="flex items-center gap-1.5 text-[12px] text-slate-300">
+                <input type="checkbox" checked={asNew} onChange={(e) => setAsNew(e.target.checked)} />
+                Importar como proyecto nuevo (no pisa el activo)
+              </label>
+              <button
+                type="button"
+                disabled={comparing || !url.trim()}
+                onClick={handleCompare}
+                className="btn-base text-[12.5px] text-sky-300"
+              >
+                {comparing ? 'Comparando...' : 'Comparar antes de importar'}
+              </button>
               <button
                 type="submit"
                 disabled={importing}
@@ -876,6 +1084,20 @@ export function ReposTab({
                 )}
               </button>
             </div>
+            {comparison && (
+              <div className="space-y-1.5 rounded-lg border border-sky-500/35 bg-slate-950/70 p-3 text-[12px] text-slate-300">
+                <div className="font-semibold text-sky-200">
+                  Comparación (rama {comparison.branch}): {comparison.totalIncoming} archivos entrantes
+                  {comparison.destExists ? ' sobre la carpeta destino existente' : ' en carpeta nueva'}
+                </div>
+                <div>Nuevos: {comparison.added.length} · Cambian: {comparison.changed.length} · Iguales: {comparison.unchangedCount} · Dejarían de estar al reimportar: {comparison.removedIfReimport.length} · Sensibles omitidos: {comparison.sensitiveSkipped.length}{comparison.truncatedLists ? ' (listas recortadas a 100)' : ''}</div>
+                {comparison.changed.slice(0, 8).map((f) => <div key={f} className="truncate font-mono text-[11px] text-amber-200">~ {f}</div>)}
+                {comparison.added.slice(0, 8).map((f) => <div key={f} className="truncate font-mono text-[11px] text-emerald-200">+ {f}</div>)}
+                {comparison.removedIfReimport.slice(0, 8).map((f) => <div key={f} className="truncate font-mono text-[11px] text-rose-200">- {f}</div>)}
+                <p className="text-slate-400">{comparison.licenseNotice.message}</p>
+                <p className="text-slate-400">{comparison.snapshotNote}</p>
+              </div>
+            )}
           </form>
 
           {/* Diagnosis Report Panel */}

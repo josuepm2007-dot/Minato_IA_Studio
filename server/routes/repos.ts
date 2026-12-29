@@ -11,14 +11,24 @@ import {
   readGitLabFile,
   searchGitHubRepos,
   searchGitLabProjects,
+  RepoRateLimitError,
   searchSourcegraphCode,
 } from '../capabilities/repoResearch.ts';
 import { redactSecrets } from '../cryptoVault.ts';
-import { importGitHubRepository } from '../repos.ts';
+import { compareGitHubRepository, importGitHubRepository } from '../repos.ts';
 import { hashPayload, resolveOwnerUid, verifyApprovalToken } from '../security.ts';
 import type { StudioStore } from '../studioStore.ts';
 import type { RepoSource } from '../types.ts';
 import { parseWithSchema, repoImportSchema } from '../validation.ts';
+import { isSensitiveFilename } from '../workspace.ts';
+
+function authFromBody(body: { authToken?: string; tokenPlatform?: string; tokenHost?: string }) {
+  const token = body.authToken?.trim();
+  if (!token) return undefined;
+  const platform = body.tokenPlatform === 'gitlab' ? 'gitlab' : body.tokenPlatform === 'github' ? 'github' : undefined;
+  // Fase 22: sin plataforma declarada el token no viaja a ningún lado.
+  return { token, platform, host: body.tokenHost?.trim() || undefined } as const;
+}
 import type { WorkspaceManager } from '../workspace.ts';
 
 export function createReposRouter(
@@ -66,6 +76,8 @@ export function createReposRouter(
         query?: string;
         platform?: 'all' | 'github' | 'gitlab' | 'sourcegraph' | 'npm' | 'pypi';
         authToken?: string;
+        tokenPlatform?: string;
+        tokenHost?: string;
       };
       const query = String(body.query || '').trim();
       if (!query) {
@@ -73,14 +85,21 @@ export function createReposRouter(
         return;
       }
       const platform = body.platform || 'all';
-      const auth = body.authToken?.trim() ? { token: body.authToken.trim() } : undefined;
+      const auth = authFromBody(body);
+      const warnings: string[] = [];
+      const guard = async <T,>(label: string, run: () => Promise<T>, fallback: T): Promise<T> => {
+        try { return await run(); } catch (err) {
+          warnings.push(err instanceof Error ? err.message : `${label}: error`);
+          return fallback;
+        }
+      };
 
       const [github, gitlab, sourcegraph, npmPkg, pypiPkg] = await Promise.all([
         platform === 'all' || platform === 'github'
-          ? searchGitHubRepos(query, { maxResults: 6, auth })
+          ? guard('GitHub', () => searchGitHubRepos(query, { maxResults: 6, auth, throwOnRateLimit: true }), [])
           : Promise.resolve([]),
         platform === 'all' || platform === 'gitlab'
-          ? searchGitLabProjects(query, { maxResults: 5, auth })
+          ? guard('GitLab', () => searchGitLabProjects(query, { maxResults: 5, auth, throwOnRateLimit: true }), [])
           : Promise.resolve([]),
         platform === 'all' || platform === 'sourcegraph'
           ? searchSourcegraphCode(query, { maxResults: 5 })
@@ -99,6 +118,7 @@ export function createReposRouter(
         results: [...github, ...gitlab],
         codeMatches: sourcegraph,
         packages: [npmPkg, pypiPkg].filter(Boolean),
+        warnings,
       });
     } catch (err: unknown) {
       res.status(400).json({
@@ -113,13 +133,15 @@ export function createReposRouter(
         target?: string;
         platform?: 'github' | 'gitlab' | 'npm' | 'pypi';
         authToken?: string;
+        tokenPlatform?: string;
+        tokenHost?: string;
       };
       const target = String(body.target || '').trim();
       if (!target) {
         res.status(400).json({ error: 'Indica un repositorio o paquete a inspeccionar.' });
         return;
       }
-      const auth = body.authToken?.trim() ? { token: body.authToken.trim() } : undefined;
+      const auth = authFromBody(body);
       const parsed = parseRepoReference(target);
 
       if (body.platform === 'npm') {
@@ -145,6 +167,7 @@ export function createReposRouter(
         const report = await inspectGitLabProject(parsed?.fullName || target, {
           host: parsed?.host,
           auth,
+          throwOnRateLimit: true,
         });
         if (!report) {
           res.status(404).json({ error: `Proyecto GitLab "${target}" no accesible.` });
@@ -154,14 +177,14 @@ export function createReposRouter(
         return;
       }
 
-      const ghReport = await inspectGitHubRepo(parsed?.fullName || target, { auth });
+      const ghReport = await inspectGitHubRepo(parsed?.fullName || target, { auth, throwOnRateLimit: true });
       if (!ghReport) {
         res.status(404).json({ error: `Repositorio GitHub "${target}" no encontrado o requiere autorización.` });
         return;
       }
       res.json({ ok: true, kind: 'repo', report: ghReport });
     } catch (err: unknown) {
-      res.status(400).json({
+      res.status(err instanceof RepoRateLimitError ? 429 : 400).json({
         error: redactSecrets(err instanceof Error ? err.message : String(err)),
       });
     }
@@ -175,6 +198,8 @@ export function createReposRouter(
         ref?: string;
         platform?: 'github' | 'gitlab';
         authToken?: string;
+        tokenPlatform?: string;
+        tokenHost?: string;
       };
       const target = String(body.target || '').trim();
       const filePath = String(body.filePath || '').trim();
@@ -182,7 +207,7 @@ export function createReposRouter(
         res.status(400).json({ error: 'target y filePath son obligatorios.' });
         return;
       }
-      const auth = body.authToken?.trim() ? { token: body.authToken.trim() } : undefined;
+      const auth = authFromBody(body);
       const parsed = parseRepoReference(target);
 
       const fileRes =
@@ -214,6 +239,8 @@ export function createReposRouter(
         target?: string;
         projectPath?: string;
         authToken?: string;
+        tokenPlatform?: string;
+        tokenHost?: string;
       };
       const target = String(body.target || '').trim();
       if (!target) {
@@ -225,7 +252,7 @@ export function createReposRouter(
         workspace,
         projectPath:
           body.projectPath?.trim() || workspace.getActivePath(ownerUid) || undefined,
-        auth: body.authToken?.trim() ? { token: body.authToken.trim() } : undefined,
+        auth: authFromBody(body),
       });
       res.json({ ok: true, evaluation });
     } catch (err: unknown) {
@@ -256,6 +283,7 @@ export function createReposRouter(
           branch: parsed.branch,
           name: parsed.name,
           ownerUid,
+          asNew: Boolean((req.body as { asNew?: boolean })?.asNew),
         },
         studioStore,
         workspace
@@ -273,6 +301,73 @@ export function createReposRouter(
       res.status(400).json({
         error: err instanceof Error ? err.message : String(err),
       });
+    }
+  });
+
+  router.post('/compare', async (req, res) => {
+    try {
+      const body = (req.body || {}) as { url?: string; branch?: string; name?: string };
+      const url = String(body.url || '').trim();
+      if (!url) { res.status(400).json({ error: 'Ingresa la URL del repositorio.' }); return; }
+      const ownerUid = resolveOwnerUid(req);
+      const comparison = await compareGitHubRepository(
+        { url, branch: body.branch, name: body.name, ownerUid },
+        workspace
+      );
+      res.json({ ok: true, comparison });
+    } catch (err: unknown) {
+      res.status(400).json({ error: redactSecrets(err instanceof Error ? err.message : String(err)) });
+    }
+  });
+
+  router.post('/fetch-file', async (req, res) => {
+    try {
+      const body = (req.body || {}) as {
+        target?: string; filePath?: string; destPath?: string; ref?: string;
+        platform?: 'github' | 'gitlab'; authToken?: string; tokenPlatform?: string; tokenHost?: string;
+        approvalToken?: string;
+      };
+      const target = String(body.target || '').trim();
+      const filePath = String(body.filePath || '').trim();
+      const destPath = String(body.destPath || filePath).trim();
+      if (!target || !filePath) { res.status(400).json({ error: 'target y filePath son obligatorios.' }); return; }
+      const base = destPath.split('/').pop() || destPath;
+      if (isSensitiveFilename(base)) {
+        res.status(400).json({ error: `Archivo sensible protegido, no se trae: ${base}` });
+        return;
+      }
+      const valid = verifyApprovalToken(
+        String(body.approvalToken || ''),
+        'repo_fetch_file',
+        hashPayload({ target, filePath, destPath })
+      );
+      if (!valid) { res.status(403).json({ error: 'Aprobación de servidor inválida o expirada para traer el archivo.' }); return; }
+      const ownerUid = resolveOwnerUid(req);
+      const parsed = parseRepoReference(target);
+      const auth = authFromBody(body);
+      const fileRes =
+        body.platform === 'gitlab' || parsed?.platform === 'gitlab'
+          ? await readGitLabFile(parsed?.fullName || target, filePath, { host: parsed?.host, ref: body.ref, auth, maxChars: 40_000 })
+          : await readGitHubFile(parsed?.fullName || target, filePath, { ref: body.ref, auth, maxChars: 40_000 });
+      if (!fileRes.ok) { res.status(404).json({ error: fileRes.error || 'Archivo no encontrado.' }); return; }
+      if (fileRes.truncated) {
+        res.status(400).json({ error: 'El archivo supera 40.000 caracteres; impórtalo con el repositorio completo o elige uno menor.' });
+        return;
+      }
+      const activePath = workspace.getActivePath(ownerUid);
+      let saved: string;
+      let backup: string | undefined;
+      try {
+        saved = workspace.createFile(destPath, fileRes.content, true, activePath, undefined, ownerUid);
+      } catch {
+        const result = workspace.saveFile(destPath, fileRes.content, true, activePath, undefined, ownerUid);
+        saved = result.saved;
+        backup = result.backup;
+      }
+      workspace.recordOperation('repo_fetch_file', destPath, `Traído de ${target}:${filePath}`, 'ok', activePath, ownerUid);
+      res.json({ ok: true, saved, backup, destPath, bytes: Buffer.byteLength(fileRes.content) });
+    } catch (err: unknown) {
+      res.status(400).json({ error: redactSecrets(err instanceof Error ? err.message : String(err)) });
     }
   });
 
@@ -302,10 +397,15 @@ export function createReposRouter(
       const validated = workspace.validateProjectDir(targetPath, ownerUid);
       const tools = new AgentTools(validated, ownerUid);
       const report = await tools.analyzeCode(workspace, ownerUid);
-      const files = workspace.listFiles('', validated, 300, ownerUid);
+      const totalFiles = workspace.listFiles('', validated, 100_000, ownerUid).length;
+      const checkedFiles = report.checked_files;
       res.json({
         localPath: validated,
-        fileCount: files.length,
+        fileCount: totalFiles,
+        checkedFiles,
+        totalFiles,
+        truncated: totalFiles > 300,
+        securityNote: `Diagnóstico estático sobre ${checkedFiles} de ${totalFiles} archivos (máx. 300 listados). Sin hallazgos en lo revisado no significa limpio en todo el proyecto.`,
         report,
       });
     } catch (err: unknown) {

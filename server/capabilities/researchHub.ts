@@ -459,11 +459,11 @@ export class ResearchHub {
           repoRef.platform === 'gitlab'
             ? await inspectGitLabProject(repoRef.fullName, {
                 host: repoRef.host,
-                auth: params.repoAuthToken ? { token: params.repoAuthToken } : undefined,
+                auth: params.repoAuthToken ? { token: params.repoAuthToken, platform: repoRef.platform, host: repoRef.host } : undefined,
                 signal: params.signal,
               })
             : await inspectGitHubRepo(repoRef.fullName, {
-                auth: params.repoAuthToken ? { token: params.repoAuthToken } : undefined,
+                auth: params.repoAuthToken ? { token: params.repoAuthToken, platform: repoRef.platform, host: repoRef.host } : undefined,
                 signal: params.signal,
               });
         if (report) {

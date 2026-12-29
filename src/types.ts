@@ -3379,6 +3379,7 @@ export interface RepoInspectionReport {
   dependencies?: Record<string, string>;
   devDependencies?: Record<string, string>;
   vulnerabilities?: RepoVulnerabilityInfo[];
+  vulnerabilitiesChecked?: boolean;
   fetchedAt: string;
 }
 
@@ -3393,6 +3394,7 @@ export interface PackageRegistryReport {
   publishedAt?: string;
   dependencies?: Record<string, string>;
   vulnerabilities?: RepoVulnerabilityInfo[];
+  vulnerabilitiesChecked?: boolean;
   fetchedAt: string;
 }
 
@@ -3403,6 +3405,9 @@ export interface OpenSourceEvaluationReport {
   license?: string;
   maintenanceStatus: 'active' | 'moderate' | 'stale' | 'archived' | 'unknown';
   securityStatus: 'clean' | 'vulnerabilities_found' | 'unchecked';
+  securityChecked?: boolean;
+  securityNote?: string;
+  licenseNotice?: { kind: string; message: string };
   vulnerabilities: RepoVulnerabilityInfo[];
   projectCompatibility?: {
     hasActivePackageJson: boolean;

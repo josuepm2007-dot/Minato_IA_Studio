@@ -79,6 +79,7 @@ export interface RepoInspectionReport {
   dependencies?: Record<string, string>;
   devDependencies?: Record<string, string>;
   vulnerabilities?: RepoVulnerabilityInfo[];
+  vulnerabilitiesChecked?: boolean;
   fetchedAt: string;
   untrustedPromptBlock?: string;
 }
@@ -94,6 +95,7 @@ export interface PackageRegistryReport {
   publishedAt?: string;
   dependencies?: Record<string, string>;
   vulnerabilities?: RepoVulnerabilityInfo[];
+  vulnerabilitiesChecked?: boolean;
   fetchedAt: string;
 }
 
@@ -104,6 +106,9 @@ export interface OpenSourceEvaluationReport {
   license?: string;
   maintenanceStatus: 'active' | 'moderate' | 'stale' | 'archived' | 'unknown';
   securityStatus: 'clean' | 'vulnerabilities_found' | 'unchecked';
+  securityChecked?: boolean;
+  securityNote?: string;
+  licenseNotice?: { kind: string; message: string };
   vulnerabilities: RepoVulnerabilityInfo[];
   projectCompatibility?: {
     hasActivePackageJson: boolean;
@@ -117,6 +122,55 @@ export interface OpenSourceEvaluationReport {
 export interface RepoAuthContext {
   /** Optional short-lived bearer token explicitly provided by user for private repo access (never stored/logged). */
   token?: string;
+  /** Fase 22: el token solo viaja a su proveedor y host exacto. Sin platform, no viaja. */
+  platform?: 'github' | 'gitlab';
+  host?: string;
+}
+
+export function tokenForPlatform(
+  auth: RepoAuthContext | undefined,
+  platform: 'github' | 'gitlab',
+  host?: string
+): string | undefined {
+  if (!auth?.token?.trim() || auth.platform !== platform) return undefined;
+  if (platform === 'github') return auth.token.trim();
+  const targetHost = (host || 'gitlab.com').toLowerCase();
+  const authHost = (auth.host || 'gitlab.com').toLowerCase();
+  return targetHost === authHost ? auth.token.trim() : undefined;
+}
+
+export class RepoRateLimitError extends Error {
+  readonly rateLimited = true;
+  constructor(platform: string) {
+    super(
+      `Límite de consultas de ${platform} alcanzado (rate limit). No es que el repositorio no exista: espera unos minutos o usa un token temporal de ${platform}.`
+    );
+    this.name = 'RepoRateLimitError';
+  }
+}
+
+export function isRateLimitResponse(status: number, text?: string, remaining?: string | null): boolean {
+  if (status === 429) return true;
+  if (status !== 403) return false;
+  return remaining === '0' || /rate limit/i.test(text || '');
+}
+
+/** Fase 22: aviso de licencia en simple, antes de importar o copiar. */
+export function licenseNotice(license?: string | null): {
+  kind: 'permissive' | 'copyleft' | 'none' | 'unknown';
+  message: string;
+} {
+  const lic = String(license || '').trim();
+  if (!lic || /^(noassertion|none|no especificada|n\/d)$/i.test(lic)) {
+    return { kind: 'none', message: 'Sin licencia declarada: no copies su código; solo puedes mirarlo.' };
+  }
+  if (/agpl|gpl|lgpl|mpl|epl|copyleft/i.test(lic)) {
+    return { kind: 'copyleft', message: `Licencia copyleft (${lic}): si usas su código, tu proyecto puede tener que abrirse con la misma licencia. Revísala antes de importar.` };
+  }
+  if (/mit|apache|bsd|isc|unlicense|cc0|zlib/i.test(lic)) {
+    return { kind: 'permissive', message: `Licencia permisiva (${lic}): puedes usarlo conservando el aviso de copyright.` };
+  }
+  return { kind: 'unknown', message: `Licencia ${lic}: revísala antes de copiar código.` };
 }
 
 function buildHeaders(accept: string, authToken?: string): Record<string, string> {
@@ -141,7 +195,7 @@ async function fetchJsonSafe<T>(
     timeoutMs?: number;
     signal?: AbortSignal;
   }
-): Promise<{ ok: boolean; status: number; data?: T; text?: string; error?: string }> {
+): Promise<{ ok: boolean; status: number; data?: T; text?: string; error?: string; rateLimited?: boolean }> {
   try {
     await assertSafeOutboundUrl(rawUrl, false);
   } catch (err: unknown) {
@@ -177,11 +231,19 @@ async function fetchJsonSafe<T>(
     );
     const raw = await res.text();
     if (!res.ok) {
+      const rateLimited = isRateLimitResponse(
+        res.status,
+        raw,
+        res.headers.get('x-ratelimit-remaining')
+      );
       return {
         ok: false,
         status: res.status,
         text: raw.slice(0, 600),
-        error: `HTTP ${res.status} (${rawUrl.split('?')[0]})`,
+        rateLimited,
+        error: rateLimited
+          ? new RepoRateLimitError(rawUrl.includes('gitlab') ? 'GitLab' : 'GitHub').message
+          : `HTTP ${res.status} (${rawUrl.split('?')[0]})`,
       };
     }
     try {
@@ -219,7 +281,7 @@ export function parseRepoReference(
       if (host === 'github.com' || host === 'www.github.com') {
         return { platform: 'github', host: 'github.com', fullName: `${parts[0]}/${parts[1]}` };
       }
-      if (host === 'gitlab.com' || host.includes('gitlab')) {
+      if (host === 'gitlab.com' || host.startsWith('gitlab.')) {
         const stopIdx = parts.findIndex((p) => p === '-');
         const repoParts = stopIdx > 1 ? parts.slice(0, stopIdx) : parts;
         return { platform: 'gitlab', host, fullName: repoParts.join('/') };
@@ -236,7 +298,7 @@ export function parseRepoReference(
 
 export async function searchGitHubRepos(
   query: string,
-  options?: { maxResults?: number; auth?: RepoAuthContext; signal?: AbortSignal }
+  options?: { maxResults?: number; auth?: RepoAuthContext; signal?: AbortSignal; throwOnRateLimit?: boolean }
 ): Promise<RepoSearchResult[]> {
   const maxResults = Math.max(1, Math.min(12, options?.maxResults ?? 6));
   const url = `https://api.github.com/search/repositories?q=${encodeURIComponent(
@@ -255,10 +317,13 @@ export async function searchGitHubRepos(
     }>;
   }>(url, {
     accept: 'application/vnd.github+json',
-    authToken: options?.auth?.token,
+    authToken: tokenForPlatform(options?.auth, 'github'),
     signal: options?.signal,
   });
-  if (!res.ok || !res.data?.items) return [];
+  if (!res.ok || !res.data?.items) {
+    if (res.rateLimited && options?.throwOnRateLimit) throw new RepoRateLimitError('GitHub');
+    return [];
+  }
   return res.data.items.slice(0, maxResults).map((r) => ({
     platform: 'github',
     fullName: r.full_name,
@@ -274,7 +339,7 @@ export async function searchGitHubRepos(
 
 export async function searchGitLabProjects(
   query: string,
-  options?: { maxResults?: number; host?: string; auth?: RepoAuthContext; signal?: AbortSignal }
+  options?: { maxResults?: number; host?: string; auth?: RepoAuthContext; signal?: AbortSignal; throwOnRateLimit?: boolean }
 ): Promise<RepoSearchResult[]> {
   const host = (options?.host || 'gitlab.com').replace(/[^a-z0-9.-]/gi, '');
   const maxResults = Math.max(1, Math.min(10, options?.maxResults ?? 5));
@@ -291,10 +356,13 @@ export async function searchGitLabProjects(
       archived?: boolean;
     }>
   >(url, {
-    authToken: options?.auth?.token,
+    authToken: tokenForPlatform(options?.auth, 'gitlab', host),
     signal: options?.signal,
   });
-  if (!res.ok || !Array.isArray(res.data)) return [];
+  if (!res.ok || !Array.isArray(res.data)) {
+    if (res.rateLimited && options?.throwOnRateLimit) throw new RepoRateLimitError('GitLab');
+    return [];
+  }
   return res.data.slice(0, maxResults).map((p) => ({
     platform: 'gitlab',
     fullName: p.path_with_namespace,
@@ -374,7 +442,7 @@ export async function readGitHubFile(
   const apiUrl = `https://api.github.com/repos/${fullName}/contents/${encodedPath}${refQuery}`;
   const res = await fetchJsonSafe<{ content?: string; encoding?: string } | string>(apiUrl, {
     accept: 'application/vnd.github+json',
-    authToken: options?.auth?.token,
+    authToken: tokenForPlatform(options?.auth, 'github'),
     signal: options?.signal,
   });
   if (!res.ok) {
@@ -417,7 +485,7 @@ export async function readGitLabFile(
   )}/repository/files/${encodeURIComponent(cleanFile)}/raw?ref=${encodeURIComponent(ref)}`;
   const res = await fetchJsonSafe<string>(rawUrl, {
     accept: 'text/plain',
-    authToken: options?.auth?.token,
+    authToken: tokenForPlatform(options?.auth, 'gitlab', host),
     signal: options?.signal,
   });
   if (!res.ok) {
@@ -438,12 +506,12 @@ export async function readGitLabFile(
   };
 }
 
-export async function queryOsvVulnerabilities(
+export async function queryOsvVulnerabilitiesDetailed(
   ecosystem: 'npm' | 'PyPI',
   packageName: string,
   version?: string,
   signal?: AbortSignal
-): Promise<RepoVulnerabilityInfo[]> {
+): Promise<{ vulnerabilities: RepoVulnerabilityInfo[]; checked: boolean }> {
   const payload: Record<string, unknown> = {
     package: { name: packageName, ecosystem },
   };
@@ -468,8 +536,8 @@ export async function queryOsvVulnerabilities(
     signal,
     timeoutMs: 6_500,
   });
-  if (!res.ok || !res.data?.vulns) return [];
-  return res.data.vulns.slice(0, 8).map((v) => {
+  if (!res.ok || !res.data || !Array.isArray(res.data.vulns)) return { vulnerabilities: [], checked: false };
+  return { checked: true, vulnerabilities: res.data.vulns.slice(0, 8).map((v) => {
     const fixed = v.affected?.[0]?.ranges?.[0]?.events?.find((e) => e.fixed)?.fixed;
     return {
       id: v.id,
@@ -478,7 +546,16 @@ export async function queryOsvVulnerabilities(
       aliases: v.aliases?.slice(0, 4),
       fixedIn: fixed,
     };
-  });
+  }) };
+}
+
+export async function queryOsvVulnerabilities(
+  ecosystem: 'npm' | 'PyPI',
+  packageName: string,
+  version?: string,
+  signal?: AbortSignal
+): Promise<RepoVulnerabilityInfo[]> {
+  return (await queryOsvVulnerabilitiesDetailed(ecosystem, packageName, version, signal)).vulnerabilities;
 }
 
 export async function inspectNpmPackage(
@@ -514,10 +591,11 @@ export async function inspectNpmPackage(
     typeof res.data.repository === 'string'
       ? res.data.repository
       : res.data.repository?.url;
-  const vulnerabilities =
+  const osv =
     options?.includeVulns !== false
-      ? await queryOsvVulnerabilities('npm', res.data.name, latest, options?.signal)
-      : [];
+      ? await queryOsvVulnerabilitiesDetailed('npm', res.data.name, latest, options?.signal)
+      : { vulnerabilities: [] as RepoVulnerabilityInfo[], checked: false };
+  const vulnerabilities = osv.vulnerabilities;
 
   return {
     registry: 'npm',
@@ -530,6 +608,7 @@ export async function inspectNpmPackage(
     publishedAt: res.data.time?.[latest] || res.data.time?.modified,
     dependencies: verObj?.dependencies,
     vulnerabilities,
+    vulnerabilitiesChecked: osv.checked,
     fetchedAt: new Date().toISOString(),
   };
 }
@@ -563,10 +642,11 @@ export async function inspectPyPiPackage(
     const parts = clean.split(/[\s(>=<!~]+/);
     if (parts[0]) deps[parts[0]] = clean.slice(parts[0].length).trim() || '*';
   }
-  const vulnerabilities =
+  const osv =
     options?.includeVulns !== false
-      ? await queryOsvVulnerabilities('PyPI', pkgName, latest, options?.signal)
-      : [];
+      ? await queryOsvVulnerabilitiesDetailed('PyPI', pkgName, latest, options?.signal)
+      : { vulnerabilities: [] as RepoVulnerabilityInfo[], checked: false };
+  const vulnerabilities = osv.vulnerabilities;
 
   return {
     registry: 'pypi',
@@ -579,13 +659,14 @@ export async function inspectPyPiPackage(
     publishedAt: releaseFiles[0]?.upload_time_iso_8601,
     dependencies: deps,
     vulnerabilities,
+    vulnerabilitiesChecked: osv.checked,
     fetchedAt: new Date().toISOString(),
   };
 }
 
 export async function inspectGitHubRepo(
   fullName: string,
-  options?: { auth?: RepoAuthContext; signal?: AbortSignal }
+  options?: { auth?: RepoAuthContext; signal?: AbortSignal; throwOnRateLimit?: boolean }
 ): Promise<RepoInspectionReport | null> {
   const fetchedAt = new Date().toISOString();
   const baseUrl = `https://api.github.com/repos/${fullName}`;
@@ -605,11 +686,14 @@ export async function inspectGitHubRepo(
     pushed_at?: string;
   }>(baseUrl, {
     accept: 'application/vnd.github+json',
-    authToken: options?.auth?.token,
+    authToken: tokenForPlatform(options?.auth, 'github'),
     signal: options?.signal,
   });
 
-  if (!metaRes.ok || !metaRes.data) return null;
+  if (!metaRes.ok || !metaRes.data) {
+    if (metaRes.rateLimited && options?.throwOnRateLimit) throw new RepoRateLimitError('GitHub');
+    return null;
+  }
   const meta = metaRes.data;
   const branch = meta.default_branch || 'main';
 
@@ -626,12 +710,12 @@ export async function inspectGitHubRepo(
         }>
       >(`${baseUrl}/releases?per_page=5`, {
         accept: 'application/vnd.github+json',
-        authToken: options?.auth?.token,
+        authToken: tokenForPlatform(options?.auth, 'github'),
         signal: options?.signal,
       }),
       fetchJsonSafe<Array<{ name: string }>>(`${baseUrl}/tags?per_page=8`, {
         accept: 'application/vnd.github+json',
-        authToken: options?.auth?.token,
+        authToken: tokenForPlatform(options?.auth, 'github'),
         signal: options?.signal,
       }),
       fetchJsonSafe<
@@ -642,7 +726,7 @@ export async function inspectGitHubRepo(
         }>
       >(`${baseUrl}/commits?per_page=8`, {
         accept: 'application/vnd.github+json',
-        authToken: options?.auth?.token,
+        authToken: tokenForPlatform(options?.auth, 'github'),
         signal: options?.signal,
       }),
       fetchJsonSafe<
@@ -656,14 +740,14 @@ export async function inspectGitHubRepo(
         }>
       >(`${baseUrl}/issues?state=open&per_page=10`, {
         accept: 'application/vnd.github+json',
-        authToken: options?.auth?.token,
+        authToken: tokenForPlatform(options?.auth, 'github'),
         signal: options?.signal,
       }),
       fetchJsonSafe<{
         tree?: Array<{ path: string; type: 'blob' | 'tree' }>;
       }>(`${baseUrl}/git/trees/${encodeURIComponent(branch)}?recursive=1`, {
         accept: 'application/vnd.github+json',
-        authToken: options?.auth?.token,
+        authToken: tokenForPlatform(options?.auth, 'github'),
         signal: options?.signal,
       }),
       readGitHubFile(meta.full_name, 'README.md', {
@@ -704,9 +788,10 @@ export async function inspectGitHubRepo(
     }
   }
 
-  const vulnerabilities = npmPackageName
-    ? await queryOsvVulnerabilities('npm', npmPackageName, undefined, options?.signal)
-    : [];
+  const osv = npmPackageName
+    ? await queryOsvVulnerabilitiesDetailed('npm', npmPackageName, undefined, options?.signal)
+    : { vulnerabilities: [] as RepoVulnerabilityInfo[], checked: false };
+  const vulnerabilities = osv.vulnerabilities;
 
   const treeEntries = (treeRes.data?.tree || []).slice(0, 140);
   const configFilesFound = treeEntries
@@ -793,6 +878,7 @@ export async function inspectGitHubRepo(
     dependencies,
     devDependencies,
     vulnerabilities,
+    vulnerabilitiesChecked: osv.checked,
     fetchedAt,
     untrustedPromptBlock: wrapUntrustedExternalContent({
       sourceLabel: `GitHub:${meta.full_name}`,
@@ -806,7 +892,7 @@ export async function inspectGitHubRepo(
 
 export async function inspectGitLabProject(
   projectPath: string,
-  options?: { host?: string; auth?: RepoAuthContext; signal?: AbortSignal }
+  options?: { host?: string; auth?: RepoAuthContext; signal?: AbortSignal; throwOnRateLimit?: boolean }
 ): Promise<RepoInspectionReport | null> {
   const host = (options?.host || 'gitlab.com').replace(/[^a-z0-9.-]/gi, '');
   const encodedId = encodeURIComponent(projectPath);
@@ -824,9 +910,12 @@ export async function inspectGitLabProject(
     topics?: string[];
     archived?: boolean;
     last_activity_at?: string;
-  }>(baseUrl, { authToken: options?.auth?.token, signal: options?.signal });
+  }>(baseUrl, { authToken: tokenForPlatform(options?.auth, 'gitlab', host), signal: options?.signal });
 
-  if (!metaRes.ok || !metaRes.data) return null;
+  if (!metaRes.ok || !metaRes.data) {
+    if (metaRes.rateLimited && options?.throwOnRateLimit) throw new RepoRateLimitError('GitLab');
+    return null;
+  }
   const meta = metaRes.data;
   const branch = meta.default_branch || 'main';
 
@@ -834,24 +923,24 @@ export async function inspectGitLabProject(
     fetchJsonSafe<
       Array<{ tag_name: string; name?: string; released_at?: string; description?: string }>
     >(`${baseUrl}/releases?per_page=5`, {
-      authToken: options?.auth?.token,
+      authToken: tokenForPlatform(options?.auth, 'gitlab', host),
       signal: options?.signal,
     }),
     fetchJsonSafe<
       Array<{ short_id: string; title: string; author_name?: string; created_at?: string; web_url?: string }>
     >(`${baseUrl}/repository/commits?per_page=8`, {
-      authToken: options?.auth?.token,
+      authToken: tokenForPlatform(options?.auth, 'gitlab', host),
       signal: options?.signal,
     }),
     fetchJsonSafe<
       Array<{ iid: number; title: string; state: string; updated_at?: string; web_url?: string }>
     >(`${baseUrl}/issues?state=opened&per_page=8`, {
-      authToken: options?.auth?.token,
+      authToken: tokenForPlatform(options?.auth, 'gitlab', host),
       signal: options?.signal,
     }),
     fetchJsonSafe<Array<{ path: string; type: 'blob' | 'tree' }>>(
       `${baseUrl}/repository/tree?per_page=100&recursive=true`,
-      { authToken: options?.auth?.token, signal: options?.signal }
+      { authToken: tokenForPlatform(options?.auth, 'gitlab', host), signal: options?.signal }
     ),
     readGitLabFile(projectPath, 'README.md', {
       host,
@@ -931,6 +1020,7 @@ export async function evaluateOpenSourceLibrary(
   let updatedAt: string | undefined;
   let archived = false;
   let vulnerabilities: RepoVulnerabilityInfo[] = [];
+  let securityChecked = false;
   let description = '';
 
   if (parsedRepo?.platform === 'github') {
@@ -941,6 +1031,7 @@ export async function evaluateOpenSourceLibrary(
       updatedAt = repo.pushedAt || repo.updatedAt;
       archived = Boolean(repo.archived);
       vulnerabilities = repo.vulnerabilities || [];
+      securityChecked = Boolean(repo.vulnerabilitiesChecked);
       description = repo.description || '';
     }
   } else if (parsedRepo?.platform === 'gitlab') {
@@ -959,6 +1050,7 @@ export async function evaluateOpenSourceLibrary(
       license = npm.license;
       updatedAt = npm.publishedAt;
       vulnerabilities = npm.vulnerabilities || [];
+      securityChecked = Boolean(npm.vulnerabilitiesChecked);
       description = npm.description || '';
     } else {
       const pypi = await inspectPyPiPackage(cleanTarget, { signal: options?.signal });
@@ -968,6 +1060,7 @@ export async function evaluateOpenSourceLibrary(
         license = pypi.license;
         updatedAt = pypi.publishedAt;
         vulnerabilities = pypi.vulnerabilities || [];
+        securityChecked = Boolean(pypi.vulnerabilitiesChecked);
         description = pypi.description || '';
       }
     }
@@ -981,8 +1074,12 @@ export async function evaluateOpenSourceLibrary(
     maintenanceStatus = ageDays <= 180 ? 'active' : ageDays <= 540 ? 'moderate' : 'stale';
   }
 
+  // Fase 22: 'clean' solo si OSV respondió de verdad; si no, unchecked.
   const securityStatus: OpenSourceEvaluationReport['securityStatus'] =
-    vulnerabilities.length > 0 ? 'vulnerabilities_found' : latestVersion ? 'clean' : 'unchecked';
+    vulnerabilities.length > 0 ? 'vulnerabilities_found' : securityChecked ? 'clean' : 'unchecked';
+  const securityNote = securityChecked
+    ? 'OSV consultado para el paquete/versión inspeccionado.'
+    : 'Seguridad no verificada: OSV no respondió o no hay paquete identificable. No significa que esté limpio.';
 
   let projectCompatibility: OpenSourceEvaluationReport['projectCompatibility'];
   const activePath = options?.projectPath || options?.workspace?.getActivePath();
@@ -1032,7 +1129,7 @@ export async function evaluateOpenSourceLibrary(
             .join(', ')}`
         : securityStatus === 'clean'
           ? 'Sin vulnerabilidades conocidas en OSV para la versión inspeccionada.'
-          : 'No verificado.'
+          : 'No verificado (OSV no respondió o sin paquete identificable); no significa limpio.'
     }`,
     description ? `- **Resumen**: ${description}` : '',
     projectCompatibility?.notes.length
@@ -1049,6 +1146,9 @@ export async function evaluateOpenSourceLibrary(
     license,
     maintenanceStatus,
     securityStatus,
+    securityChecked,
+    securityNote,
+    licenseNotice: licenseNotice(license),
     vulnerabilities,
     projectCompatibility,
     summaryMarkdown,

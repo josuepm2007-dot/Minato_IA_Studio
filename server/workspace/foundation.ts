@@ -275,6 +275,13 @@ export const SENSITIVE_FILENAMES = new Set([
   'credentials.json',
   'id_rsa',
   'id_ed25519',
+  'id_ecdsa',
+  'id_dsa',
+  '.npmrc',
+  '.pypirc',
+  '.netrc',
+  'service-account.json',
+  'service_account.json',
 ]);
 
 export const SENSITIVE_SUFFIXES = ['.pem', '.key'];
@@ -289,11 +296,14 @@ export const SAFE_ENV_TEMPLATE_FILENAMES = new Set([
 ]);
 
 export function isSensitiveFilename(filename: string): boolean {
+  // Fase 22: sin importar mayúsculas (.ENV, ID_RSA, .NPMRC…).
   const lower = filename.toLowerCase();
   if (SAFE_ENV_TEMPLATE_FILENAMES.has(lower)) return false;
   return (
-    SENSITIVE_FILENAMES.has(filename) ||
+    SENSITIVE_FILENAMES.has(lower) ||
     lower.startsWith('.env.') ||
+    (lower.includes('service-account') && lower.endsWith('.json')) ||
+    (lower.includes('service_account') && lower.endsWith('.json')) ||
     SENSITIVE_SUFFIXES.some((suffix) => lower.endsWith(suffix))
   );
 }

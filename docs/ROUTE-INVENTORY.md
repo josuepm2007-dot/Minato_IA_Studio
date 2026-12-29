@@ -4,8 +4,8 @@ Generado por `node scripts/route-inventory.mjs` (Fase 3, 2026-12-27). No editar 
 
 ## Resumen
 
-- Rutas declaradas: **388** (DELETE 20, GET 142, PATCH 8, POST 216, PUT 2).
-- autenticada: **376**
+- Rutas declaradas: **390** (DELETE 20, GET 142, PATCH 8, POST 218, PUT 2).
+- autenticada: **378**
 - pública: **9**
 - token: **3**
 - Middleware con token propio fuera del conteo: `ALL /live-preview/*` (token de vista previa firmado, TTL 2 h, aislamiento por proyecto; `createLivePreviewMiddleware` en `server/routes/liveStudio.ts`).
@@ -322,15 +322,17 @@ Generado por `node scripts/route-inventory.mjs` (Fase 3, 2026-12-27). No editar 
 | POST | `/api/providers/rotate-key` | autenticada | server/routes/providers.ts:664 |
 | POST | `/api/providers/sync` | autenticada | server/routes/providers.ts:621 |
 | POST | `/api/providers/test` | autenticada | server/routes/providers.ts:803 |
-| GET | `/api/repos` | autenticada | server/routes/repos.ts:30 |
-| DELETE | `/api/repos/:id` | autenticada | server/routes/repos.ts:318 |
-| POST | `/api/repos/activate` | autenticada | server/routes/repos.ts:279 |
-| POST | `/api/repos/diagnose` | autenticada | server/routes/repos.ts:296 |
-| POST | `/api/repos/evaluate` | autenticada | server/routes/repos.ts:211 |
-| POST | `/api/repos/file` | autenticada | server/routes/repos.ts:170 |
-| POST | `/api/repos/import` | autenticada | server/routes/repos.ts:238 |
-| POST | `/api/repos/inspect` | autenticada | server/routes/repos.ts:110 |
-| POST | `/api/repos/search` | autenticada | server/routes/repos.ts:63 |
+| GET | `/api/repos` | autenticada | server/routes/repos.ts:40 |
+| DELETE | `/api/repos/:id` | autenticada | server/routes/repos.ts:418 |
+| POST | `/api/repos/activate` | autenticada | server/routes/repos.ts:374 |
+| POST | `/api/repos/compare` | autenticada | server/routes/repos.ts:307 |
+| POST | `/api/repos/diagnose` | autenticada | server/routes/repos.ts:391 |
+| POST | `/api/repos/evaluate` | autenticada | server/routes/repos.ts:236 |
+| POST | `/api/repos/fetch-file` | autenticada | server/routes/repos.ts:323 |
+| POST | `/api/repos/file` | autenticada | server/routes/repos.ts:193 |
+| POST | `/api/repos/import` | autenticada | server/routes/repos.ts:265 |
+| POST | `/api/repos/inspect` | autenticada | server/routes/repos.ts:130 |
+| POST | `/api/repos/search` | autenticada | server/routes/repos.ts:73 |
 | POST | `/api/research/cache/clear` | autenticada | server/routes/research.ts:316 |
 | POST | `/api/research/deep` | autenticada | server/routes/research.ts:141 |
 | GET | `/api/research/engines` | autenticada | server/routes/research.ts:49 |

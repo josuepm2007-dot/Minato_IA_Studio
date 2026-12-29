@@ -350,6 +350,7 @@ export const approvalConfirmSchema = z.object({
     'backup_restore',
     'media_save_to_project',
     'repo_import',
+    'repo_fetch_file',
     'intelligence_repair',
     'intelligence_rollback',
     'db_migration_apply',
