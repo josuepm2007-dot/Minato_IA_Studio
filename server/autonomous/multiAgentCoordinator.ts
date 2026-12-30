@@ -33,6 +33,8 @@ import type {
   ToolDispatchResult,
 } from './types.ts';
 import { isToolReadOnlySafe, type UniversalExecutionDispatcher } from './universalDispatcher.ts';
+import { selectFreeRetryCandidates } from '../freeRetryPolicy.ts';
+import { classifyModelPricing } from '../modelClassification.ts';
 
 function estimateTokens(text: string): number {
   return Math.ceil(String(text || '').length / 4);
@@ -1419,13 +1421,62 @@ export class MultiAgentCoordinator {
                         : typeof this.providerRegistry.get === 'function'
                           ? this.providerRegistry.get(primaryId, options.ownerUid)?.model || 'default'
                           : 'default';
-                    const fallbackCandidates = availableIds.filter((pid) => pid !== primaryId).map((pid, idx) => ({
-                      providerId: pid,
-                      modelId:
-                        typeof this.providerRegistry?.get === 'function'
-                          ? this.providerRegistry.get(pid, options.ownerUid)?.model || 'default'
-                          : 'default',
+                    // Fase 31: reservas solo Gratis confirmado/Local verificado
+                    // de otro proveedor, máx. 3 (antes entraba todo proveedor).
+                    const registry31 = this.providerRegistry;
+                    const catalog31 =
+                      registry31 && typeof registry31.listModelCatalog === 'function'
+                        ? registry31.listModelCatalog(false, options.ownerUid)
+                        : null;
+                    const fallbackCandidates = selectFreeRetryCandidates(
+                      availableIds
+                        .filter((pid) => pid !== primaryId)
+                        .map((pid) => {
+                          const modelId =
+                            typeof registry31?.get === 'function'
+                              ? registry31.get(pid, options.ownerUid)?.model || 'default'
+                              : 'default';
+                          const cfg = registry31?.get?.(pid, options.ownerUid);
+                          const isLocal =
+                            cfg?.type === 'ollama' ||
+                            cfg?.type === 'lm_studio' ||
+                            /(ollama|lm[\s_-]?studio)/i.test(pid);
+                          const manual =
+                            registry31 && typeof registry31.getModelPricingClass === 'function'
+                              ? registry31.getModelPricingClass(pid, modelId, options.ownerUid)
+                              : null;
+                          const cat = catalog31?.find(
+                            (m) => m.providerName === pid && m.id === modelId
+                          );
+                          return {
+                            providerName: pid,
+                            modelId,
+                            pricingClass: manual
+                              ? manual
+                              : isLocal
+                                ? ('local' as const)
+                                : cat
+                                  ? classifyModelPricing({
+                                      modelId,
+                                      tier: cat.tier,
+                                      freeModeAllowed: cat.freeModeAllowed,
+                                    })
+                                  : classifyModelPricing({ modelId }),
+                            speedClass: 'probation' as const,
+                            isLocal,
+                            // Sin verificación local en este camino: no entra.
+                            localVerified: false,
+                            isolated: Boolean(
+                              registry31?.isModelIsolated?.(pid, modelId, options.ownerUid)
+                            ),
+                          };
+                        }),
+                      { failedProvider: primaryId, failedModel: primaryModel }
+                    ).map((c, idx) => ({
+                      providerId: c.providerName,
+                      modelId: c.modelId,
                       capabilities: ['chat'] as Array<'chat'>,
+                      isFree: true,
                       priority: 20 + idx,
                     }));
                     const managed = await this.retryManager.executeWithRetry<

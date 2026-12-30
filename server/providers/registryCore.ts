@@ -1030,6 +1030,11 @@ export abstract class ProviderRegistryCoreLayer {
   isModelIsolated(providerName: string, modelId?: string, ownerUid?: string) {
     return this.usageTracker?.getIsolation(providerName, modelId, ownerUid) ?? null;
   }
+
+  /** Fase 31: clase manual Gratis/Paga/Inválido sincronizada al servidor. */
+  getModelPricingClass(providerName: string, modelId: string, ownerUid?: string) {
+    return this.usageTracker?.getModelPricingClass(providerName, modelId, ownerUid) ?? null;
+  }
   abstract listAvailableModels(name: string, config: {
       type: ProviderType;
       url: string;

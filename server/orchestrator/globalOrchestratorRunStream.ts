@@ -3168,9 +3168,14 @@ REGLA DE HONESTIDAD: NUNCA afirmes que "los archivos fueron creados" o "guardado
                   firstErr.haltedByCancellation ||
                   firstErr.haltedByIdempotency ||
                   (firstErr.nonRecoverable && !hasPartialOutput));
+              // Fase 31: si ya probó el inicial + máx. 3 candidatos gratis
+              // de otro proveedor y todos cayeron, no se quema otra ronda
+              // (anti-bucle); solo continuación parcial/contexto reintenta.
+              const freeRetryExhausted = /Reintento automático Fase 31/.test(firstMsg);
               const shouldRetryCompactOrSwitch =
                 !userStopped &&
                 !managedBlockedRetry &&
+                !(freeRetryExhausted && !hasPartialOutput && firstCategory !== 'context_too_large') &&
                 (hasPartialOutput ||
                   (firstCategory === 'context_too_large' && !isManagedHaltedError(firstErr)) ||
                   (!isManagedHaltedError(firstErr) &&
@@ -3495,8 +3500,10 @@ REGLA DE HONESTIDAD: NUNCA afirmes que "los archivos fueron creados" o "guardado
                       modelOverride: placeholderDecision.candidate.modelId,
                       freeModeOnly,
                       allowPaid,
-                      allowProviderFallback: false,
-                      candidateOrder: [placeholderDecision.candidate],
+                      // Fase 31: si este candidato cae por cuota/saturación/
+                      // timeout, salta a otro gratis de otro proveedor.
+                      allowProviderFallback: allowFallback,
+                      candidateOrder: assignment?.fallbackCandidates ?? [placeholderDecision.candidate],
                       signal: agentAbort.signal,
                       scope: {
                         ownerUid,
@@ -3661,8 +3668,10 @@ REGLA DE HONESTIDAD: NUNCA afirmes que "los archivos fueron creados" o "guardado
                       modelOverride: rewriteDecision.candidate.modelId,
                       freeModeOnly,
                       allowPaid,
-                      allowProviderFallback: false,
-                      candidateOrder: [rewriteDecision.candidate],
+                      // Fase 31: si este candidato cae por cuota/saturación/
+                      // timeout, salta a otro gratis de otro proveedor.
+                      allowProviderFallback: allowFallback,
+                      candidateOrder: assignment?.fallbackCandidates ?? [rewriteDecision.candidate],
                       signal: agentAbort.signal,
                       scope: {
                         ownerUid,
@@ -3817,8 +3826,8 @@ REGLA DE HONESTIDAD: NUNCA afirmes que "los archivos fueron creados" o "guardado
                       modelOverride: metaCandidate?.modelId || execObj.modelId || assignedModel,
                       freeModeOnly,
                       allowPaid,
-                      allowProviderFallback: false,
-                      ...(metaCandidate ? { candidateOrder: [metaCandidate] } : {}),
+                      allowProviderFallback: allowFallback,
+                      candidateOrder: assignment?.fallbackCandidates ?? (metaCandidate ? [metaCandidate] : undefined),
                       signal: agentAbort.signal,
                       scope: {
                         ownerUid,
@@ -3965,8 +3974,10 @@ REGLA DE HONESTIDAD: NUNCA afirmes que "los archivos fueron creados" o "guardado
                       modelOverride: patchDecision.candidate.modelId,
                       freeModeOnly,
                       allowPaid,
-                      allowProviderFallback: false,
-                      candidateOrder: [patchDecision.candidate],
+                      // Fase 31: si este candidato cae por cuota/saturación/
+                      // timeout, salta a otro gratis de otro proveedor.
+                      allowProviderFallback: allowFallback,
+                      candidateOrder: assignment?.fallbackCandidates ?? [patchDecision.candidate],
                       signal: agentAbort.signal,
                       scope: {
                         ownerUid,
@@ -4138,8 +4149,10 @@ REGLA DE HONESTIDAD: NUNCA afirmes que "los archivos fueron creados" o "guardado
                       modelOverride: requestedDecision.candidate.modelId,
                       freeModeOnly,
                       allowPaid,
-                      allowProviderFallback: false,
-                      candidateOrder: [requestedDecision.candidate],
+                      // Fase 31: si este candidato cae por cuota/saturación/
+                      // timeout, salta a otro gratis de otro proveedor.
+                      allowProviderFallback: allowFallback,
+                      candidateOrder: assignment?.fallbackCandidates ?? [requestedDecision.candidate],
                       signal: agentAbort.signal,
                       scope: {
                         ownerUid,
@@ -4293,8 +4306,10 @@ REGLA DE HONESTIDAD: NUNCA afirmes que "los archivos fueron creados" o "guardado
                       modelOverride: heartbeat.candidate.modelId,
                       freeModeOnly,
                       allowPaid,
-                      allowProviderFallback: false,
-                      candidateOrder: [heartbeat.candidate],
+                      // Fase 31: si este candidato cae por cuota/saturación/
+                      // timeout, salta a otro gratis de otro proveedor.
+                      allowProviderFallback: allowFallback,
+                      candidateOrder: assignment?.fallbackCandidates ?? [heartbeat.candidate],
                       signal: agentAbort.signal,
                       scope: {
                         ownerUid,
@@ -7146,7 +7161,7 @@ REGLA DE HONESTIDAD: NUNCA afirmes que "los archivos fueron creados" o "guardado
           );
           const blocks = previousRoundExecutions.map((e) => {
             if (e.status !== 'completed') {
-              return `### ${e.agentName} (${e.specializedRole || e.role}) — ESTADO: ${e.status.toUpperCase()}\nError/Motivo: ${compactTextForBudget(e.error || 'Sin respuesta', 220)}`;
+              return `### ${e.agentName} (${e.specializedRole || e.role}) — ESTADO: ${e.status.toUpperCase()}\nError/Motivo: ${compactTextForBudget(e.error || 'Sin respuesta', 700)}`;
             }
             const toolSummary =
               e.toolLogs && e.toolLogs.length > 0

@@ -1041,3 +1041,7 @@ Una sola fuente de ajustes (`shared/studioSettings.ts`): valores por defecto y r
 ## Fase 30 · Confianza (local, sin publicar, 2026-12-30)
 
 Blocked aplicable con diff, limpiar ERROR en Live Studio, deduplicación, contador único y progreso honesto. Rutas 401.
+
+## Fase 31 · Reintento automático con otro modelo gratis (local, sin publicar, 2026-12-30)
+
+Cuota 429/saturación 503/timeout/proveedor caído saltan ya a otro modelo gratis confirmado y rápido de otro proveedor (`server/freeRetryPolicy.ts`, máx. 3 candidatos alternativos por llamada, anti-bucle declarado; UNLIMITED sin tope de tokens). Nunca paga/desconocido/inválido/aislado; locales solo verificados; probatorios solo sin rápido confirmado y lentos nunca. Clasificación manual Gratis/Paga/Inválido persistida en servidor por la ruta existente (sin rutas nuevas, 401). Solo bloquea si todos fallan, con reporte de probados y causas en tarjeta/síntesis. Pruebas `tests/fase31ReintentoGratis.test.ts` (9).

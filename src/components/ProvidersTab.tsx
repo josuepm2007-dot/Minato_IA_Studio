@@ -625,7 +625,7 @@ export function ProvidersTab({
       apply: (m, cls, outcome) => {
         // Fase 26.1: Local no se guarda como clase manual; manda el endpoint.
         writeOverride(PRICING_OVERRIDES_KEY, providerKey, m, cls === 'local' ? null : cls);
-        void apiFetch('/api/studio/invalid-models', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ providerName: providerKey, modelId: m, invalid: cls === 'invalido' }) }).catch(() => {});
+        void apiFetch('/api/studio/invalid-models', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ providerName: providerKey, modelId: m, invalid: cls === 'invalido', pricingClass: cls === 'local' ? null : cls }) }).catch(() => {});
         if (typeof outcome.latencyMs === 'number') {
           if (outcome.ok && !outcome.substituteKind) setLastTestFailed((prev) => { const next = { ...prev }; delete next[modelKey(providerKey, m)]; return next; });
           else setLastTestFailed((prev) => ({ ...prev, [modelKey(providerKey, m)]: outcome.latencyMs! }));
@@ -677,7 +677,7 @@ export function ProvidersTab({
       apply: (m, cls, outcome) => {
         // Fase 26.1: Local no se guarda como clase manual; manda el endpoint.
         writeOverride(PRICING_OVERRIDES_KEY, providerKey, m, cls === 'local' ? null : cls);
-        void apiFetch('/api/studio/invalid-models', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ providerName: providerKey, modelId: m, invalid: cls === 'invalido' }) }).catch(() => {});
+        void apiFetch('/api/studio/invalid-models', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ providerName: providerKey, modelId: m, invalid: cls === 'invalido', pricingClass: cls === 'local' ? null : cls }) }).catch(() => {});
         if (typeof outcome.latencyMs === 'number') {
           if (outcome.ok && !outcome.substituteKind) setLastTestFailed((prev) => { const next = { ...prev }; delete next[modelKey(providerKey, m)]; return next; });
           else setLastTestFailed((prev) => ({ ...prev, [modelKey(providerKey, m)]: outcome.latencyMs! }));
@@ -1892,7 +1892,7 @@ export function ProvidersTab({
                             <div className="flex flex-wrap items-center gap-2">
                               <span className="font-semibold text-slate-300">Clasificación manual «{model}»:</span>
                               {currentIsLocal && <span className="rounded border border-teal-300/70 bg-teal-400/15 px-2 py-0.5 font-semibold text-teal-200">Local · gratis en tu máquina</span>}
-                              {(currentIsLocal ? (['invalido'] as const) : (['gratis', 'paga', 'invalido'] as const)).map((g) => <button key={g} type="button" className={`rounded border px-2 py-0.5 font-semibold ${PRICING_META[g].badge}`} onClick={() => { writeOverride(PRICING_OVERRIDES_KEY, name, model, g); apiFetch('/api/studio/invalid-models', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ providerName: name, modelId: model, invalid: g === 'invalido' }) }).catch(() => {}); setModelSearch((v) => v); }}>{g === 'invalido' ? 'Inválido' : g === 'gratis' ? 'Gratis' : 'Paga'}</button>)}
+                              {(currentIsLocal ? (['invalido'] as const) : (['gratis', 'paga', 'invalido'] as const)).map((g) => <button key={g} type="button" className={`rounded border px-2 py-0.5 font-semibold ${PRICING_META[g].badge}`} onClick={() => { writeOverride(PRICING_OVERRIDES_KEY, name, model, g); apiFetch('/api/studio/invalid-models', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ providerName: name, modelId: model, invalid: g === 'invalido', pricingClass: g }) }).catch(() => {}); setModelSearch((v) => v); }}>{g === 'invalido' ? 'Inválido' : g === 'gratis' ? 'Gratis' : 'Paga'}</button>)}
                             </div>
                             <hr className="border-slate-700/80" />
                             <div className="flex flex-wrap items-center gap-2">

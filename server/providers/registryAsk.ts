@@ -17,6 +17,8 @@ import { callProviderChat, callProviderStream } from './providerChat.ts';
 import type { ResolvedModelRef, SubstituteCause } from './substituteCause.ts';
 import { CURATED_CATALOG_MODELS } from './catalog.ts';
 import { extractModelPriceSignal, trustsModelPriceSignal, type ModelPriceSignal } from './modelPricing.ts';
+import { MAX_FREE_RETRY_CANDIDATES, selectFreeRetryCandidates } from '../freeRetryPolicy.ts';
+import { classifyModelPricing } from '../modelClassification.ts';
 import type { CallTelemetryCapture, GeminiInteractionsOptions } from './gemini.ts';
 
 export class ProviderRegistry extends ProviderRegistryKeysLayer {
@@ -883,7 +885,68 @@ export class ProviderRegistry extends ProviderRegistryKeysLayer {
     if (list.length === 0 && primaryProv) {
       list.push({ provider: primaryProv, modelOverride: modelOverride?.trim() || undefined });
     }
-    return list.slice(0, MAX_FALLBACK_TARGETS);
+    if (!allowProviderFallback || list.length <= 1) return list;
+    // Fase 31: reservas máx. 3, de otro proveedor, solo Gratis confirmado
+    // o Local (la sonda local de ask/askStream lo verifica antes de usarlo;
+    // si no responde se salta sin gastar el intento). Paga/desconocido/
+    // inválido/aislado nunca en automático; con allowPaid explícito del
+    // usuario se respeta su autorización, con el mismo tope anti-bucle.
+    const [head, ...rest] = list;
+    const catalog = this.listModelCatalog(false, ownerUid);
+    const raw = rest.map((t, idx) => {
+      const cfg = this.get(t.provider, ownerUid);
+      const modelId = t.modelOverride?.trim() || cfg?.model || '';
+      const isLocal =
+        cfg?.type === 'ollama' ||
+        cfg?.type === 'lm_studio' ||
+        /(ollama|lm[\s_-]?studio)/i.test(t.provider) ||
+        Boolean(cfg?.url && isLocalLoopbackUrl(cfg.url));
+      const manual = this.usageTracker?.getModelPricingClass(t.provider, modelId, ownerUid);
+      const cat = catalog.find((m) => m.providerName === t.provider && m.id === modelId);
+      return {
+        providerName: t.provider,
+        modelId,
+        score: rest.length - idx,
+        pricingClass: manual
+          ? manual
+          : isLocal
+            ? ('local' as const)
+            : cat
+              ? classifyModelPricing({
+                  modelId,
+                  tier: cat.tier,
+                  freeModeAllowed: cat.freeModeAllowed,
+                })
+              : classifyModelPricing({ modelId }),
+        speedClass: 'probation' as const,
+        isLocal,
+        localVerified: isLocal,
+        isolated: Boolean(this.usageTracker?.getIsolation(t.provider, modelId, ownerUid)),
+      };
+    });
+    const selected = allowPaid
+      ? raw
+          .filter(
+            (c) =>
+              c.providerName.toLowerCase() !== (primaryProv || '').toLowerCase() &&
+              c.pricingClass !== 'invalido' &&
+              !c.isolated
+          )
+          .filter(
+            (c, i, arr) =>
+              arr.findIndex(
+                (x) => x.providerName.toLowerCase() === c.providerName.toLowerCase()
+              ) === i
+          )
+          .slice(0, MAX_FREE_RETRY_CANDIDATES)
+      : selectFreeRetryCandidates(raw, {
+          failedProvider: primaryProv,
+          failedModel: modelOverride,
+        });
+    return [
+      head,
+      ...selected.map((c) => ({ provider: c.providerName, modelOverride: c.modelId })),
+    ];
   }
 
   async embedTexts(
@@ -1572,7 +1635,7 @@ export class ProviderRegistry extends ProviderRegistryKeysLayer {
       }
       throw new Error(lastSingleError);
     }
-    throw new Error(`Todos los proveedores fallaron:\n${errors.join('\n')}`);
+    throw new Error(`Todos los proveedores fallaron (reintento automático Fase 31, máx. ${MAX_FREE_RETRY_CANDIDATES} candidatos gratis de otro proveedor; probó y por qué):\n${errors.join('\n')}`);
   }
 
   async *askStream(
@@ -2327,5 +2390,5 @@ export class ProviderRegistry extends ProviderRegistryKeysLayer {
       }
       throw new Error(lastSingleError);
     }
-    throw new Error(`Todos los proveedores fallaron:\n${errors.join('\n')}`);
+    throw new Error(`Todos los proveedores fallaron (reintento automático Fase 31, máx. ${MAX_FREE_RETRY_CANDIDATES} candidatos gratis de otro proveedor; probó y por qué):\n${errors.join('\n')}`);
   }}

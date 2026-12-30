@@ -1146,7 +1146,16 @@ export interface RoutingAssignment {
   requiredCapabilities: ModelCapability[];
   matchedCapabilities: ModelCapability[];
   diversityApplied: boolean;
-  fallbackCandidates: Array<{ providerName: string; modelId: string; score: number }>;
+  fallbackCandidates: Array<{
+    providerName: string;
+    modelId: string;
+    score: number;
+    /** Fase 31: clase/velocidad para el reintento gratis de otro proveedor. */
+    pricingClass?: 'local' | 'gratis' | 'paga' | 'desconocido' | 'invalido';
+    speedClass?: 'fast' | 'probation' | 'isolated_slow' | 'paid_untouchable';
+    isLocal?: boolean;
+    localVerified?: boolean;
+  }>;
 }
 
 export interface ManualAgentOverride {

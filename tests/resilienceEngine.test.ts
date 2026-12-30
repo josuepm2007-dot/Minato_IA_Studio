@@ -387,7 +387,7 @@ describe('MINATO AI RESILIENCE ENGINE — Verification Suite (Tests A–W)', () 
           { role: 'user', content: 'Continúa la tarea' },
         ],
         'Groq',
-        { allowProviderFallback: true, freeModeOnly: false }
+        { allowProviderFallback: true, freeModeOnly: false, allowPaid: true }
       );
       expect(res2.provider).toBe('Cerebras');
       expect(res2.response).toContain('Cerebras');

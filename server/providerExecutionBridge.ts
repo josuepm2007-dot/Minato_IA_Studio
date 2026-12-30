@@ -15,6 +15,13 @@ import type {
 } from './autonomous/providerRetryManager.ts';
 import { classifyProviderError } from './autonomous/providerRetryManager.ts';
 import { redactSecrets } from './cryptoVault.ts';
+import {
+  selectFreeRetryCandidates,
+  type FreeRetryCandidate,
+  type FreeRetryPricingClass,
+  type FreeRetrySpeedClass,
+} from './freeRetryPolicy.ts';
+import { classifyModelPricing } from './modelClassification.ts';
 import { estimateMessagesTokens, compactMessagesForBudget } from './contextBudgetManager.ts';
 import type {
   ProviderRegistry,
@@ -93,7 +100,15 @@ export interface ManagedCallOptions {
   freeModeOnly?: boolean;
   allowPaid?: boolean;
   allowProviderFallback?: boolean;
-  candidateOrder?: Array<{ providerName: string; modelId?: string }>;
+  candidateOrder?: Array<{
+    providerName: string;
+    modelId?: string;
+    score?: number;
+    pricingClass?: FreeRetryPricingClass;
+    speedClass?: FreeRetrySpeedClass;
+    isLocal?: boolean;
+    localVerified?: boolean;
+  }>;
   requiredCapabilities?: ProviderCapability[];
   estimatedTokens?: number;
   signal?: AbortSignal;
@@ -349,7 +364,15 @@ export class ProviderExecutionBridge {
     freeModeOnly: boolean;
     allowPaid: boolean;
     allowProviderFallback: boolean;
-    candidateOrder?: Array<{ providerName: string; modelId?: string }>;
+    candidateOrder?: Array<{
+      providerName: string;
+      modelId?: string;
+      score?: number;
+      pricingClass?: FreeRetryPricingClass;
+      speedClass?: FreeRetrySpeedClass;
+      isLocal?: boolean;
+      localVerified?: boolean;
+    }>;
     requiredCapabilities: ProviderCapability[];
   }): { initial: ProviderCandidateSpec; fallbacks: ProviderCandidateSpec[] } {
     const primaryCfg = this.providers.get(params.primaryProvider, params.ownerUid);
@@ -367,15 +390,34 @@ export class ProviderExecutionBridge {
       return { initial, fallbacks: [] };
     }
 
+    // Fase 31: reservas de reintento con política única — máx. 3, de otro
+    // proveedor, solo Gratis confirmado o Local verificado, rápidos
+    // primero. Antes entraba cualquier proveedor disponible (también de
+    // paga/desconocido/local sin verificar si el modo gratis estaba
+    // apagado) y sin tope declarado.
     const available = this.providers.availableProviders(params.ownerUid);
-    const seen = new Set<string>([`${initial.providerId}::${initial.modelId}`]);
-    const fallbacks: ProviderCandidateSpec[] = [];
-    let priority = 10;
+    const catalog =
+      typeof this.providers.listModelCatalog === 'function'
+        ? this.providers.listModelCatalog(false, params.ownerUid)
+        : null;
+    const raw: FreeRetryCandidate[] = [];
+    const seen = new Set<string>();
 
-    const tryPush = (providerId: string, modelOverride?: string) => {
+    const consider = (
+      providerId: string,
+      modelOverride?: string,
+      hint?: {
+        score?: number;
+        pricingClass?: FreeRetryPricingClass;
+        speedClass?: FreeRetrySpeedClass;
+        isLocal?: boolean;
+        localVerified?: boolean;
+      }
+    ) => {
       if (!available.includes(providerId)) return;
-      if (this.providerManager) {
-        const pState = this.providerManager.getProviderState(providerId, params.ownerUid);
+      const entry = this.providerManager?.getProviderEntry(providerId, params.ownerUid);
+      if (entry) {
+        const pState = entry.state;
         if (
           pState === 'DISABLED' ||
           pState === 'AUTH_REQUIRED' ||
@@ -391,40 +433,84 @@ export class ProviderExecutionBridge {
       if (!cfg) return;
       const modelId = modelOverride?.trim() || cfg.model;
       if (!modelId) return;
-      // Fase 17: aislados (410 permanente / sin respuesta) jamás como fallback.
-      if (this.providers.isModelIsolated?.(providerId, modelId, params.ownerUid)) return;
       const key = `${providerId}::${modelId}`;
       if (seen.has(key)) return;
-      try {
-        this.providers.checkFreeModeCompliance(
-          providerId,
-          modelId,
-          params.freeModeOnly,
-          params.allowPaid,
-          params.ownerUid
-        );
-      } catch {
-        return;
-      }
       seen.add(key);
-      fallbacks.push({
-        providerId,
+      // Fase 17: aislados (410 permanente / sin respuesta) jamás como fallback.
+      const isolated = Boolean(
+        this.providers.isModelIsolated?.(providerId, modelId, params.ownerUid)
+      );
+      const isLocal =
+        Boolean(hint?.isLocal) ||
+        Boolean(entry?.isLocal) ||
+        cfg.type === 'ollama' ||
+        cfg.type === 'lm_studio' ||
+        /(ollama|lm[\s_-]?studio)/i.test(providerId);
+      const localVerified =
+        Boolean(hint?.localVerified) ||
+        Boolean(
+          entry?.verification?.verified &&
+            (entry.state === 'AVAILABLE' || entry.state === 'RECOVERING')
+        );
+      const manualClass =
+        typeof this.providers.getModelPricingClass === 'function'
+          ? this.providers.getModelPricingClass(providerId, modelId, params.ownerUid)
+          : null;
+      let pricingClass: FreeRetryPricingClass;
+      if (manualClass) {
+        pricingClass = manualClass;
+      } else if (hint?.pricingClass) {
+        pricingClass = hint.pricingClass;
+      } else if (isLocal) {
+        pricingClass = 'local';
+      } else if (catalog) {
+        const cat = catalog.find(
+          (m) => m.providerName === providerId && m.id === modelId
+        );
+        pricingClass = cat
+          ? classifyModelPricing({
+              modelId,
+              tier: cat.tier,
+              freeModeAllowed: cat.freeModeAllowed,
+            })
+          : classifyModelPricing({ modelId });
+      } else {
+        // Sin catálogo (dobles de prueba): manda la guarda de modo gratis.
+        pricingClass = this.isFreeCandidate(providerId, modelId, params.ownerUid)
+          ? 'gratis'
+          : 'desconocido';
+      }
+      raw.push({
+        providerName: providerId,
         modelId,
-        capabilities: [...params.requiredCapabilities],
-        isFree: this.isFreeCandidate(providerId, modelId, params.ownerUid),
-        priority,
+        score: hint?.score,
+        pricingClass,
+        speedClass: hint?.speedClass ?? 'probation',
+        isLocal,
+        localVerified,
+        isolated,
       });
-      priority += 10;
     };
 
     if (Array.isArray(params.candidateOrder)) {
       for (const c of params.candidateOrder) {
-        tryPush(c.providerName, c.modelId);
+        consider(c.providerName, c.modelId, c);
       }
     }
     for (const p of available) {
-      tryPush(p);
+      consider(p);
     }
+
+    const fallbacks: ProviderCandidateSpec[] = selectFreeRetryCandidates(raw, {
+      failedProvider: initial.providerId,
+      failedModel: initial.modelId,
+    }).map((c, i) => ({
+      providerId: c.providerName,
+      modelId: c.modelId,
+      capabilities: [...params.requiredCapabilities],
+      isFree: true,
+      priority: 10 + i * 10,
+    }));
 
     // Fase 17: si el inicial está aislado, ni un intento se gasta en él:
     // arranca directamente el primer fallback sano.

@@ -297,7 +297,7 @@ describe('M-007 Bloque 1 — ProviderExecutionBridge (M-004 + M-005 integration)
     expect(retryManager.getHealth('OpenAI', 'gpt-4o-mini').status).toBe('AUTH_FAILED');
   });
 
-  it('4: HTTP 503 retries transiently with backoff and succeeds when provider recovers', async () => {
+  it('4: Fase 31 — HTTP 503 salta ya a otro proveedor gratis (no insiste en el saturado)', async () => {
     const fake = createFakeRegistry({
       Groq: { model: 'groq-503', isFree: true },
       Gemini: { model: 'gemini-ok', isFree: true },
@@ -329,10 +329,11 @@ describe('M-007 Bloque 1 — ProviderExecutionBridge (M-004 + M-005 integration)
       scope: makeScope({ requestId: 'req-503' }),
     });
 
-    expect(res.provider).toBe('Groq');
+    expect(res.provider).toBe('Gemini');
     expect(res.response).toBe('recovered-after-503');
-    expect(groqCount).toBe(2);
+    expect(groqCount).toBe(1);
     expect(res.managedMeta?.retriesMade).toBe(1);
+    expect(res.managedMeta?.providerSwitched).toBe(true);
   });
 
   it('5: timeout is classified accurately and falls back cleanly', async () => {

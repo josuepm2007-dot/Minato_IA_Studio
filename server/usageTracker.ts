@@ -118,6 +118,11 @@ export class UsageTracker {
   private invalidKeyProviders = new Set<string>();
   private permanentGoneTargets = new Map<string, { at: string; reason: string; status: number }>();
   private permanentGonePath: string;
+  // Fase 31: clasificación manual Gratis/Paga/Inválido también en servidor
+  // (antes solo vivía en el navegador y el reintento automático no la veía;
+  // solo Inválido llegaba vía permanentGone).
+  private modelPricingClasses = new Map<string, 'gratis' | 'paga' | 'invalido'>();
+  private modelPricingClassesPath: string;
   private healthyKeyChecker: ((providerName: string, ownerUid?: string) => boolean) | null = null;
   public readonly dataRoot: string;
 
@@ -133,6 +138,16 @@ export class UsageTracker {
     );
     for (const [k, v] of Object.entries(persistedGone)) {
       if (v && typeof v.reason === 'string') this.permanentGoneTargets.set(k, v);
+    }
+    this.modelPricingClassesPath = path.join(dataRoot, 'model-pricing-classes.json');
+    const persistedPricing = readJsonFile<Record<string, string>>(
+      this.modelPricingClassesPath,
+      {}
+    );
+    for (const [k, v] of Object.entries(persistedPricing)) {
+      if (v === 'gratis' || v === 'paga' || v === 'invalido') {
+        this.modelPricingClasses.set(k, v);
+      }
     }
     this.records = readJsonFile<UsageMetricRecord[]>(this.metricsPath, []);
     this.quotas = readJsonFile<Record<string, ProviderQuotaInfo>>(this.quotasPath, {});
@@ -157,6 +172,34 @@ export class UsageTracker {
 
   setHealthyKeyChecker(fn: (providerName: string, ownerUid?: string) => boolean): void {
     this.healthyKeyChecker = fn;
+  }
+
+  /** Fase 31: clase manual del modelo (manda sobre catálogo en automático). */
+  getModelPricingClass(
+    providerName: string,
+    modelId: string,
+    ownerUid?: string
+  ): 'gratis' | 'paga' | 'invalido' | null {
+    return this.modelPricingClasses.get(this.scopeModelKey(providerName, modelId, ownerUid)) ?? null;
+  }
+
+  setModelPricingClass(
+    providerName: string,
+    modelId: string,
+    pricingClass: 'gratis' | 'paga' | 'invalido' | null,
+    ownerUid?: string
+  ): void {
+    const key = this.scopeModelKey(providerName, modelId, ownerUid);
+    if (pricingClass) this.modelPricingClasses.set(key, pricingClass);
+    else this.modelPricingClasses.delete(key);
+    try {
+      atomicWriteJson(
+        this.modelPricingClassesPath,
+        Object.fromEntries(this.modelPricingClasses)
+      );
+    } catch {
+      // Persistencia best-effort: la clase en memoria sigue vigente.
+    }
   }
 
   clearInvalidKey(providerName: string, ownerUid?: string): void {

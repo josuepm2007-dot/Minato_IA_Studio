@@ -17,10 +17,15 @@ import type {
 import type { UsageTracker } from './usageTracker.ts';
 import { applyCodeQualityFloor } from './orchestrator/sharedRunPlan.ts';
 import {
+  classifyModelPricing,
   classifyModelSpeed,
   modelSpeedClassLabel,
   type ModelSpeedClass,
 } from './modelClassification.ts';
+import {
+  selectFreeRetryCandidates,
+  type FreeRetryPricingClass,
+} from './freeRetryPolicy.ts';
 
 export interface ComplexityAnalysis {
   level: 'simple' | 'moderate' | 'complex';
@@ -38,6 +43,10 @@ interface CandidateScore {
   reasons: string[];
   /** Fase 14.9: rápido / probatorio / lento aislado / de paga intocable. */
   speedClass: ModelSpeedClass;
+  /** Fase 31: clase para el reintento gratis (manual manda, local aparte). */
+  pricingClass: FreeRetryPricingClass;
+  isLocal: boolean;
+  localVerified: boolean;
 }
 
 export class SmartModelRouter {
@@ -684,6 +693,32 @@ export class SmartModelRouter {
       }
     }
 
+    // Fase 31: clase real para reintento — manual (servidor) manda; local
+    // solo cuenta verificado si respondió de verdad (AVAILABLE/RECOVERING
+    // con evidencia), no por estar configurado.
+    const pmEntry = this.providerManager?.getProviderEntry(candidate.providerName, ownerUid);
+    const isLocal =
+      Boolean(pmEntry?.isLocal) || /(ollama|lm[\s_-]?studio)/i.test(candidate.providerName);
+    const localVerified = Boolean(
+      isLocal &&
+        pmEntry?.verification?.verified &&
+        (pmEntry.state === 'AVAILABLE' || pmEntry.state === 'RECOVERING')
+    );
+    const manualClass = this.usageTracker.getModelPricingClass?.(
+      candidate.providerName,
+      candidate.id,
+      ownerUid
+    );
+    const pricingClass: FreeRetryPricingClass = manualClass
+      ? manualClass
+      : isLocal
+        ? 'local'
+        : classifyModelPricing({
+            modelId: candidate.id,
+            tier: candidate.tier,
+            freeModeAllowed: candidate.freeModeAllowed,
+          });
+
     return {
       providerName: candidate.providerName,
       modelId: candidate.id,
@@ -693,7 +728,42 @@ export class SmartModelRouter {
       matchedCapabilities,
       reasons,
       speedClass,
+      pricingClass,
+      isLocal,
+      localVerified,
     };
+  }
+
+  /**
+   * Fase 31: reservas de reintento — máx. 3, de otro proveedor, solo Gratis
+   * confirmado o Local verificado, rápidos primero; paga/desconocido/
+   * inválido/aislado/lento nunca (ver freeRetryPolicy).
+   */
+  private freeRetryFallbacks(
+    scored: CandidateScore[],
+    failedProvider: string,
+    failedModel: string
+  ): RoutingAssignment['fallbackCandidates'] {
+    return selectFreeRetryCandidates(
+      scored.map((f) => ({
+        providerName: f.providerName,
+        modelId: f.modelId,
+        score: f.score,
+        pricingClass: f.pricingClass,
+        speedClass: f.speedClass,
+        isLocal: f.isLocal,
+        localVerified: f.localVerified,
+      })),
+      { failedProvider, failedModel }
+    ).map((f) => ({
+      providerName: f.providerName,
+      modelId: f.modelId,
+      score: f.score ?? 0,
+      pricingClass: f.pricingClass,
+      speedClass: f.speedClass,
+      isLocal: f.isLocal,
+      localVerified: f.localVerified,
+    }));
   }
 
   assignModelsForRun(options: {
@@ -784,11 +854,8 @@ export class SmartModelRouter {
         const matched = candidates.find(
           (c) => c.providerName === manualProvider && c.id === resolvedModel
         );
-        const fallbacks = candidates
-          .filter(
-            (c) => !(c.providerName === manualProvider && c.id === resolvedModel)
-          )
-          .map((c) =>
+        const fallbacks = this.freeRetryFallbacks(
+          candidates.map((c) =>
             this.scoreCandidate(
               c,
               agent.role,
@@ -801,18 +868,10 @@ export class SmartModelRouter {
               ownerUid,
               { allowPaid: options.allowPaid }
             )
-          )
-          .filter((f) => f.speedClass !== 'paid_untouchable')
-          .sort((a, b) => {
-            const rank = (s: CandidateScore) => (s.speedClass === 'isolated_slow' ? 1 : 0);
-            return rank(a) - rank(b) || b.score - a.score;
-          })
-          .slice(0, 4)
-          .map((f) => ({
-            providerName: f.providerName,
-            modelId: f.modelId,
-            score: f.score,
-          }));
+          ),
+          manualProvider,
+          resolvedModel
+        );
 
         assignments.push({
           agentId: agent.id,
@@ -982,24 +1041,9 @@ export class SmartModelRouter {
         requiredCapabilities,
         matchedCapabilities: best.matchedCapabilities,
         diversityApplied: hadOtherSame,
-        // Fase 14.9: fallbacks sin el elegido, rápidos/probatorios primero
-        // y lentos aislados al final; de paga intocable nunca aparece.
-        fallbackCandidates: scored
-          .filter(
-            (s) =>
-              !(s.providerName === best.providerName && s.modelId === best.modelId) &&
-              s.speedClass !== 'paid_untouchable'
-          )
-          .sort((a, b) => {
-            const rank = (s: CandidateScore) => (s.speedClass === 'isolated_slow' ? 1 : 0);
-            return rank(a) - rank(b) || b.score - a.score;
-          })
-          .slice(0, 4)
-          .map((s) => ({
-            providerName: s.providerName,
-            modelId: s.modelId,
-            score: s.score,
-          })),
+        // Fase 31: reservas solo Gratis confirmado/Local verificado de
+        // otro proveedor, rápidos primero, máx. 3 (freeRetryPolicy).
+        fallbackCandidates: this.freeRetryFallbacks(scored, best.providerName, best.modelId),
       });
     }
 

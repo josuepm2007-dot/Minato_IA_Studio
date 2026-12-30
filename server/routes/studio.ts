@@ -754,7 +754,13 @@ export function createStudioRouter(
     const tracker = orchestrator.getUsageTracker();
     if (req.body?.invalid) tracker.markPermanentGone(providerName, modelId, `Marcado INVÁLIDO por Josué: ${providerName}/${modelId} no funciona aunque el proveedor lo liste.`, 0, ownerUid);
     else tracker.clearPermanentGone(providerName, modelId, ownerUid);
-    res.json({ ok: true, providerName, modelId, invalid: Boolean(req.body?.invalid) });
+    // Fase 31: la misma ruta sincroniza Gratis/Paga/Inválido al servidor
+    // (sin ruta nueva) para que el reintento automático respete la clase.
+    const pricingClass = req.body?.pricingClass;
+    if (pricingClass === 'gratis' || pricingClass === 'paga' || pricingClass === 'invalido' || pricingClass === null) {
+      tracker.setModelPricingClass(providerName, modelId, pricingClass, ownerUid);
+    }
+    res.json({ ok: true, providerName, modelId, invalid: Boolean(req.body?.invalid), pricingClass: tracker.getModelPricingClass(providerName, modelId, ownerUid) });
   });
 
   router.get('/studio/scorecards', (req, res) => {

@@ -2,6 +2,11 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { redactSecrets } from '../cryptoVault.ts';
+import {
+  classifyFreeRetryFailure,
+  formatFreeRetryReport,
+  type FreeRetryAttempt,
+} from '../freeRetryPolicy.ts';
 import type {
   AgentBudgetManager,
   BudgetCallPurpose,
@@ -282,6 +287,8 @@ export interface ManagedRequestOutcome<T> {
   retryTokensEstimated: number;
   retryUnknownCalls: number;
   attempts: RetryAttemptRecord[];
+  /** Fase 31: proveedores/modelos probados y por qué cayó cada uno. */
+  triedCandidates?: FreeRetryAttempt[];
   userMessage: string;
 }
 
@@ -1811,6 +1818,15 @@ export class ProviderRetryManager {
     const estTokens = Math.max(256, Math.floor(options.estimatedTokens ?? 1024));
     const attemptsTrace: RetryAttemptRecord[] = [];
     const triedModels = new Set<string>();
+    // Fase 31: registro visible de candidatos probados (inicial + reservas).
+    const triedCandidates: FreeRetryAttempt[] = [];
+    const noteTried = (providerId: string, modelId: string, reasonEs: string) => {
+      const existing = triedCandidates.find(
+        (t) => t.providerName === providerId && t.modelId === modelId
+      );
+      if (existing) existing.reasonEs = reasonEs;
+      else triedCandidates.push({ providerName: providerId, modelId, reasonEs });
+    };
 
     let currentProvider = options.initialProvider;
     let switchedFrom: { providerId: string; modelId: string } | undefined;
@@ -2252,6 +2268,11 @@ export class ProviderRetryManager {
         });
         lastErrorType = cls.errorType;
         lastErrorReason = cls.reason;
+        noteTried(
+          currentProvider.providerId,
+          currentProvider.modelId,
+          `${classifyFreeRetryFailure(cls.reason, cls.httpStatus).labelEs} [${cls.errorType}]`
+        );
 
         // Release M-004 reservation and record honest unknown/failed attempt
         if (this.budgetManager && reservationId) {
@@ -2343,7 +2364,7 @@ export class ProviderRetryManager {
         const taskRetries = options.taskId
           ? this.getTaskRetryCount(options.ownerUid, options.projectId, options.taskId)
           : 0;
-        if (execRetries >= this.policy.maxRetriesPerExecution) {
+        if (options.budgetMode !== 'UNLIMITED' && execRetries >= this.policy.maxRetriesPerExecution) {
           lastErrorReason = `Presupuesto de reintentos por ejecución agotado (${this.policy.maxRetriesPerExecution}).`;
           const rec = this.recordAttempt({
             ownerUid: options.ownerUid,
@@ -2365,7 +2386,7 @@ export class ProviderRetryManager {
           options.onEvent?.(rec);
           break;
         }
-        if (options.taskId && taskRetries >= this.policy.maxRetriesPerTask) {
+        if (options.budgetMode !== 'UNLIMITED' && options.taskId && taskRetries >= this.policy.maxRetriesPerTask) {
           lastErrorReason = `Presupuesto de reintentos por tarea agotado (${this.policy.maxRetriesPerTask}).`;
           const rec = this.recordAttempt({
             ownerUid: options.ownerUid,
@@ -2419,7 +2440,16 @@ export class ProviderRetryManager {
         }
 
         // Same-provider retry with backoff/jitter/Retry-After if within maxAttempts
+        // Fase 31: cuota 429/saturación 503/timeout/proveedor caído saltan
+        // YA a otro proveedor gratis; no se insiste 3 veces en el caído.
+        // Rotar clave (otra clave del mismo proveedor) sí se conserva, y
+        // sin candidatos alternativos el reintento en el mismo sigue vivo.
+        const jumpToOtherProvider =
+          cls.retryDecision !== 'ROTATE_KEY' &&
+          (options.fallbackCandidates?.length ?? 0) > 0 &&
+          classifyFreeRetryFailure(cls.reason, cls.httpStatus).jumpToOtherProvider;
         const canRetrySameProvider =
+          !jumpToOtherProvider &&
           (cls.retryDecision === 'RETRY_SAME_PROVIDER' || cls.retryDecision === 'ROTATE_KEY') &&
           sameProviderAttempts < this.policy.maxAttempts &&
           this.ensureCircuit(currentProvider.providerId, currentProvider.modelId).state !== 'OPEN';
@@ -2549,7 +2579,7 @@ export class ProviderRetryManager {
     }
 
     const finalIdemState = this.idempotencyRecords.get(idempotencyKey)?.state ?? 'UNKNOWN';
-    const userMessage = haltedByCancellation
+    const baseUserMessage = haltedByCancellation
       ? 'Ejecución cancelada inmediatamente; no se iniciaron nuevos reintentos.'
       : haltedByBudget
         ? `Detenido por presupuesto M-004: ${lastErrorReason || 'límite alcanzado'}.`
@@ -2558,6 +2588,13 @@ export class ProviderRetryManager {
           : nonRecoverable
             ? `Error no recuperable (${lastErrorType || 'UNKNOWN'}): ${lastErrorReason || 'requiere revisión.'}`
             : `Fallo tras ${attemptsMade} intento(s) (${lastErrorType || 'UNKNOWN'}): ${lastErrorReason || 'sin proveedores operativos.'}`;
+    // Fase 31: solo se bloquea tras probar los candidatos; el reporte dice
+    // cuáles probó y por qué (tarjeta del agente y síntesis lo heredan).
+    const retryReport =
+      !haltedByCancellation && !haltedByBudget && !haltedByIdempotency && triedCandidates.length > 0
+        ? `\n${formatFreeRetryReport(triedCandidates)}`
+        : '';
+    const userMessage = `${baseUserMessage}${retryReport}`;
 
     return {
       ok: false,
@@ -2581,6 +2618,7 @@ export class ProviderRetryManager {
       retryTokensEstimated,
       retryUnknownCalls,
       attempts: attemptsTrace,
+      triedCandidates,
       userMessage,
     };
   }

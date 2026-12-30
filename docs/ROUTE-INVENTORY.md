@@ -353,11 +353,11 @@ Generado por `node scripts/route-inventory.mjs` (Fase 3, 2026-12-27). No editar 
 | GET | `/api/settings` | autenticada | server/routes/studio.ts:139 |
 | PATCH | `/api/settings` | autenticada | server/routes/studio.ts:144 |
 | GET | `/api/status` | autenticada | server.ts:601 |
-| GET | `/api/studio/community-quota` | autenticada | server/routes/studio.ts:791 |
+| GET | `/api/studio/community-quota` | autenticada | server/routes/studio.ts:797 |
 | POST | `/api/studio/favorites` | autenticada | server/routes/studio.ts:738 |
 | POST | `/api/studio/invalid-models` | autenticada | server/routes/studio.ts:749 |
 | GET | `/api/studio/operational-stats` | autenticada | server/routes/studio.ts:732 |
-| GET | `/api/studio/scorecards` | autenticada | server/routes/studio.ts:760 |
+| GET | `/api/studio/scorecards` | autenticada | server/routes/studio.ts:766 |
 | GET | `/api/studio/usage` | autenticada | server/routes/studio.ts:725 |
 | GET | `/api/tasks` | autenticada | server/routes/studio.ts:501 |
 | POST | `/api/tasks/:id/cancel` | autenticada | server/routes/studio.ts:510 |

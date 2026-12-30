@@ -352,7 +352,7 @@ describe('MINATO Provider Engine Audit — Scenarios A–N, Vault Round-Trip & G
       const fbRes = await h.providers.ask(
         [{ role: 'user', content: 'FALLBACK_CTX_TOKEN' }],
         'Groq',
-        { allowProviderFallback: true, freeModeOnly: false }
+        { allowProviderFallback: true, freeModeOnly: false, allowPaid: true }
       );
       expect(fbRes.provider).toBe('Cerebras');
       expect(fbRes.response).toContain('Cerebras');
