@@ -1417,6 +1417,35 @@ export interface SharedRunPlan {
   ownershipSeq?: number;
   /** Fase 35: seq de la última escritura real por archivo. */
   touchedFileSeq?: Record<string, number>;
+  /** Fase 36: contrato congelado antes de escribir (artefacto único
+   * validado con Zod, firmado por Arquitecto/API). `sin_firmante` =
+   * hay consumidores pero ningún Arquitecto/API en el equipo: no se
+   * inventa un firmante y queda declarado en el plan. */
+  frozenContract?: {
+    artifactPath: string;
+    status: 'pendiente' | 'congelado' | 'sin_firmante';
+    signerAgentId?: string;
+    signerName?: string;
+    consumerAgentIds: string[];
+    /** Fase 36: Diseñador en sub-ola previa a Frontend (tokens cerrados). */
+    designerAgentId?: string;
+    /** Versión de la firma: 0 sin firmar, +1 por cada revalidación. */
+    version: number;
+    /** sha256 del contenido canónico congelado. */
+    hash?: string;
+    /** Contenido canónico congelado (se inyecta a cada consumidor). */
+    content?: string;
+    signedAt?: string;
+    /** Propuesta de cambio de otra capa: espera revalidación del firmante. */
+    pendingProposal?: {
+      byAgentId: string;
+      byName: string;
+      content: string;
+      valid: boolean;
+      errors: string[];
+      at: string;
+    };
+  };
 }
 
 export interface StructuredExecutionPlan {

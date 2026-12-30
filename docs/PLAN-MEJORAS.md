@@ -1072,3 +1072,12 @@ Tokens únicos (acento violeta, semánticos, foco violeta), grises AA 4.5:1, tip
 - Guarda: coincidir tu patrón no basta si otro es dueño más específico.
 - Propuesta al dueño espera de verdad (no escribe directo): la integra el dueño (fusión determinista al escribir), al cerrar su ola o la ronda final; carrera de creación con base inexistente no sobrescribe al primero.
 - Pruebas `tests/fase35Dueno.test.ts` (12). Limitación: archivo nuevo no declarado sin reserva previa (guarda al escribir); propuesta puede costar ronda final.
+
+## Fase 36 · Contrato congelado antes de escribir (local, sin publicar, 2026-12-30)
+
+- Olas: 0 fundación/contexto/arquitectura (DevOps en ola 0), 1 sub-ola de contrato (API firma) + diseño (tokens/estilos cerrados antes de Frontend), 2 implementación contra el contrato, 3 revisión/QA, 4 auditoría, 5 documentación.
+- Artefacto único `contracts/minato-contract.json` validado con Zod (`server/orchestrator/frozenContract.ts`): endpoints+método, DTO entrada/salida declarados, errores status+código, props compartidas y tipos compartidos; duplicados/DTO sin declarar rechazados con error exacto.
+- Firma Arquitecto/API (API primero) con bloque `minato-contract`; sin bloque válido, reintento estricto de su parte con el error exacto; el sistema materializa el artefacto validado en disco.
+- Frontend/Backend/Mobile/Integration dependen del firmante (crítico en DAG y plan; Frontend también del Diseñador) y reciben el contrato completo inyectado con versión/hash.
+- Cambio = propuesta registrada validada + revalidación y nueva firma del firmante; nunca edición libre, fusión automática ni borrado. Sin firmante en el equipo: `sin_firmante` declarado.
+- Pruebas `tests/fase36Contrato.test.ts` (15). Limitación: modo paralelo explícito no impone la dependencia de ola; firmante que no firma tras reintentos deja el contrato pendiente visible sin bloquear en código a los consumidores; tokens del Diseñador sin artefacto validado.

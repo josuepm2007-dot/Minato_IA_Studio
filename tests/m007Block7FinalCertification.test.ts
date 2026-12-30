@@ -346,6 +346,30 @@ function makeSimulatedScenarioResponder(handlers: {
       reply = 'Análisis técnico y arquitectura alineados con el blueprint del proyecto.';
     }
 
+    // Fase 36: el firmante del contrato congelado entrega su bloque
+    // minato-contract válido, como haría el agente real tras la sub-ola.
+    if (fullText.includes('TÚ FIRMAS')) {
+      reply +=
+        '\n```minato-contract\n' +
+        JSON.stringify({
+          version: 1,
+          endpoints: [
+            {
+              method: 'GET',
+              path: '/api/items',
+              responseDto: 'ItemList',
+              errors: [{ status: 401, code: 'unauthorized' }],
+            },
+          ],
+          sharedTypes: [
+            { name: 'Item', fields: [{ name: 'id', type: 'string' }] },
+            { name: 'ItemList', fields: [{ name: 'items', type: 'Item[]' }] },
+          ],
+          componentProps: [],
+        }) +
+        '\n```';
+    }
+
     yield { event: 'chunk', delta: reply };
     yield {
       event: 'done',

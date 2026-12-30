@@ -1,5 +1,11 @@
 import crypto from 'node:crypto';
 import { manualCeilingWarning } from './agentStrictContract.ts';
+import {
+  contractSignerRank,
+  isContractConsumer,
+  isDesignerAgent,
+  isFrontendConsumer,
+} from './frozenContract.ts';
 import { createInitialEngineeringAgents } from '../engineering/agents/catalog.ts';
 import type { EngineeringDomain } from '../engineering/types.ts';
 import {
@@ -643,8 +649,22 @@ export function analyzeAutonomousRequest(
   };
 }
 
-function getBaseWaveTier(agent: AgentProfile): number {
+/**
+ * Olas base (Fase 36 · contrato congelado antes de escribir):
+ * 0 fundación/contexto/arquitectura (DevOps/fundación queda en ola 0),
+ * 1 sub-ola de contrato + diseño (API firma el contrato; el Diseñador
+ *   cierra tokens/estilos antes de Frontend),
+ * 2 implementación paralela contra el contrato (Backend/Frontend/
+ *   Mobile/Integration/DB),
+ * 3 revisión/QA, 4 auditoría de seguridad, 5 documentación/cierre.
+ * Antes API, DevOps, Diseñador y las capas consumidoras compartían la
+ * ola 1: cada capa inventaba su contrato sobre la marcha.
+ */
+export function getBaseWaveTier(agent: AgentProfile): number {
   const spec = String(agent.specializedRole || agent.role || '').toLowerCase();
+  // Sub-ola previa a Frontend: el Diseñador cierra tokens/estilos primero
+  // (su specializedRole es frontend_developer; manda el rol designer).
+  if (isDesignerAgent(agent)) return 1;
   if (
     spec === 'context_manager' ||
     spec === 'research_agent' ||
@@ -654,14 +674,21 @@ function getBaseWaveTier(agent: AgentProfile): number {
     spec === 'system_architect' ||
     spec === 'principal_engineer' ||
     spec === 'model_routing_specialist' ||
+    spec === 'devops_engineer' ||
     agent.role === 'architect' ||
     agent.role === 'researcher' ||
     agent.role === 'analyst' ||
     agent.role === 'creative'
   ) {
-    if (spec === 'performance_analyst' || spec === 'evaluation_agent') return 2;
+    // Rol analyst/documenter genérico no arrastra a revisión/evaluación
+    // a la ola 0: su especialidad manda.
+    if (spec === 'performance_analyst') return 3;
+    if (spec === 'evaluation_agent') return 5;
     return 0;
   }
+  // Sub-ola de contrato tras arquitectura: API firma el artefacto único
+  // antes de que las capas consumidoras escriban contra él.
+  if (spec === 'api_developer') return 1;
   if (
     spec === 'build_fixer' ||
     spec === 'code_reviewer' ||
@@ -669,22 +696,20 @@ function getBaseWaveTier(agent: AgentProfile): number {
     spec === 'testing_specialist' ||
     spec === 'performance_analyst'
   ) {
-    return 2;
+    return 3;
   }
-  // Parallel Implementation Lane: Backend, DB, API, DevOps, Frontend, UI/UX & Mobile execute concurrently
+  // Implementación paralela contra el contrato congelado.
   if (
     spec === 'database_engineer' ||
     spec === 'backend_developer' ||
-    spec === 'api_developer' ||
-    spec === 'devops_engineer' ||
     spec === 'frontend_developer' ||
     spec === 'mobile_developer' ||
     spec === 'fullstack_developer' ||
+    spec === 'integration_specialist' ||
     spec === 'refactoring_specialist' ||
-    agent.role === 'developer' ||
-    agent.role === 'designer'
+    agent.role === 'developer'
   ) {
-    return 1;
+    return 2;
   }
   if (
     spec === 'security_engineer' ||
@@ -694,8 +719,8 @@ function getBaseWaveTier(agent: AgentProfile): number {
     spec === 'permission_auditor' ||
     agent.role === 'auditor'
   ) {
-    if (spec === 'agent_supervisor') return 4;
-    return 3;
+    if (spec === 'agent_supervisor') return 5;
+    return 4;
   }
   if (
     spec === 'documentation_agent' ||
@@ -704,17 +729,18 @@ function getBaseWaveTier(agent: AgentProfile): number {
     spec === 'agent_supervisor' ||
     agent.role === 'documenter'
   ) {
-    return 4;
+    return 5;
   }
-  return 1;
+  return 2;
 }
 
 const WAVE_FOCUS_LABELS: Record<number, string> = {
-  0: 'Contexto, Requisitos, Investigación y Arquitectura',
-  1: 'Implementación Paralela (Backend/API/DB + Frontend/UI/UX)',
-  2: 'Revisión de Código, QA, Testing y Rendimiento',
-  3: 'Auditoría Integral de Seguridad, Secretos, Dependencias y Permisos',
-  4: 'Documentación, Evaluación, Aprendizaje y Supervisión Final',
+  0: 'Fundación, Contexto, Requisitos, Investigación y Arquitectura',
+  1: 'Contrato congelado (firma API) + Diseño (tokens/estilos cerrados)',
+  2: 'Implementación Paralela contra el contrato (Backend/DB + Frontend/Mobile/Integration)',
+  3: 'Revisión de Código, QA, Testing y Rendimiento',
+  4: 'Auditoría Integral de Seguridad, Secretos, Dependencias y Permisos',
+  5: 'Documentación, Evaluación, Aprendizaje y Supervisión Final',
 };
 
 const NON_BLOCKING_SPECIALIZED_ROLES = new Set<string>([
@@ -802,6 +828,32 @@ export function buildMultiWaveExecutionDag(
       (depId) => depId !== agent.id && selectedIds.has(depId)
     );
     dependencies[agent.id] = Array.from(new Set(cleanExplicit));
+  }
+
+  // Fase 36 · dependencias semánticas del contrato congelado: Frontend,
+  // Backend, Mobile e Integration dependen del firmante (API si está,
+  // si no Arquitecto) y Frontend espera además al Diseñador (tokens/
+  // estilos cerrados primero). Son dependencias críticas: el scheduler
+  // no despacha al consumidor hasta que el firmante termina. En modo
+  // paralelo explícito el usuario pidió paralelismo: no se imponen
+  // (la guarda de escritura del artefacto sigue aplicando).
+  if (!options.parallelMode) {
+    const signer = agents
+      .filter((a) => contractSignerRank(a) !== null)
+      .sort(
+        (a, b) => (contractSignerRank(a) ?? 99) - (contractSignerRank(b) ?? 99)
+      )[0];
+    const designer = agents.find((a) => isDesignerAgent(a));
+    const addDep = (agentId: string, depId: string | undefined) => {
+      if (!depId || depId === agentId) return;
+      if (!dependencies[agentId].includes(depId)) {
+        dependencies[agentId].push(depId);
+      }
+    };
+    for (const agent of agents) {
+      if (signer && isContractConsumer(agent)) addDep(agent.id, signer.id);
+      if (designer && isFrontendConsumer(agent)) addDep(agent.id, designer.id);
+    }
   }
 
   // Iterative relaxation so dependent agents sit strictly in a later wave than their prerequisites
@@ -973,7 +1025,12 @@ export function buildMultiWaveExecutionDag(
     .sort((a, b) => a[0] - b[0])
     .map(([waveIndex, agentIds]) => {
       const sampleTiers = agentIds.map((id) => getBaseWaveTier(byId.get(id)!));
-      const dominantTier = sampleTiers[0] ?? waveIndex;
+      // Tier dominante de la ola (no el del primer agente de la lista).
+      const tierCounts = new Map<number, number>();
+      for (const t of sampleTiers) tierCounts.set(t, (tierCounts.get(t) || 0) + 1);
+      const dominantTier =
+        Array.from(tierCounts.entries()).sort((a, b) => b[1] - a[1])[0]?.[0] ??
+        waveIndex;
       return {
         waveIndex,
         focus: WAVE_FOCUS_LABELS[dominantTier] || `Ola de ejecución #${waveIndex + 1}`,
@@ -2700,11 +2757,16 @@ function buildTailoredResponsibility(
   instruction: string
 ): string {
   const shortObj = instruction.trim().slice(0, 180);
+  // Fase 36: el Diseñador (specializedRole frontend_developer) no
+  // construye la interfaz: cierra tokens/estilos en la sub-ola previa.
+  if (isDesignerAgent(agent)) {
+    return `Cerrar tokens y estilos del sistema de diseño (colores, tipografía, espaciado, estados) antes de que Frontend escriba, para: ${shortObj}`;
+  }
   switch (specializedRole) {
     case 'principal_engineer':
       return `Definir decisiones técnicas transversales, tradeoffs y estándares de calidad para: ${shortObj}`;
     case 'software_architect':
-      return `Diseñar la arquitectura modular, límites de módulos y contratos de datos para: ${shortObj}`;
+      return `Diseñar la arquitectura modular y límites de módulos; si no hay API en el equipo, firmas tú el contrato congelado (endpoints, DTO, errores, props y tipos compartidos) antes de que las capas escriban, para: ${shortObj}`;
     case 'system_architect':
       return `Diseñar persistencia, resiliencia, concurrencia y observabilidad del sistema para: ${shortObj}`;
     case 'technical_planner':
@@ -2714,17 +2776,17 @@ function buildTailoredResponsibility(
     case 'research_agent':
       return `Contrastar fuentes, referencias técnicas y evidencia disponible sobre: ${shortObj}`;
     case 'backend_developer':
-      return `Implementar servicios backend, lógica de negocio, validación y control de acceso para: ${shortObj}`;
+      return `Implementar servicios backend contra el contrato congelado firmado por Arquitecto/API (DTO y errores exactos, sin redefinirlos), lógica de negocio, validación y control de acceso para: ${shortObj}`;
     case 'frontend_developer':
       return `Construir interfaz React/HTML/TypeScript moderna, tipada y con estados completos para: ${shortObj}`;
     case 'api_developer':
-      return `Definir e implementar contratos HTTP/REST/SSE, esquemas y códigos de error para: ${shortObj}`;
+      return `Firmar primero el contrato congelado (artefacto único validado: endpoints, método, DTO de entrada/salida, errores, props de componentes compartidos y tipos compartidos) y luego implementar rutas/controladores HTTP/REST/SSE exactos a ese contrato para: ${shortObj}`;
     case 'database_engineer':
       return `Modelar esquema de base de datos, relaciones, índices y migraciones seguras para: ${shortObj}`;
     case 'devops_engineer':
-      return `Configurar build, scripts, variables de entorno y reproducibilidad de despliegue para: ${shortObj}`;
+      return `Fundación en ola 0: configurar build, scripts, variables de entorno y reproducibilidad de despliegue antes de que las capas escriban, para: ${shortObj}`;
     case 'mobile_developer':
-      return `Garantizar adaptabilidad móvil, viewport responsive y experiencia táctil para: ${shortObj}`;
+      return `Garantizar adaptabilidad móvil, viewport responsive y experiencia táctil consumiendo el contrato congelado exacto (endpoints/DTO sin redefinir) para: ${shortObj}`;
     case 'fullstack_developer':
       return `Integrar código funcional de extremo a extremo respetando la arquitectura definida para: ${shortObj}`;
     case 'code_reviewer':
@@ -2760,6 +2822,8 @@ function buildTailoredResponsibility(
       return `Optimizar asignación de proveedores/modelos según capacidad, latencia y disponibilidad.`;
     case 'agent_supervisor':
       return `Supervisar avances inter-ola, arbitrar contradicciones y verificar evidencias antes del cierre.`;
+    case 'integration_specialist':
+      return `Integrar servicios y capas contra el contrato congelado exacto (endpoints/DTO/errores sin redefinir); si el contrato no alcanza, propones el cambio al firmante para: ${shortObj}`;
     case 'creative':
       return `Aportar dirección artística, narrativa visual y experiencia conceptual diferenciadora para: ${shortObj}`;
     default:

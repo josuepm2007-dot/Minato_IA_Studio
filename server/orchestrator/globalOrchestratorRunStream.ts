@@ -45,11 +45,14 @@ import {
   buildHonestSynthesisHeader,
   buildSharedRunPlan,
   canCertifyDelivery,
+  captureFrozenContractFromOutput,
   evaluateCompletionEvidence,
   formatSharedRunPlanForAgent,
+  frozenContractOutputErrors,
   sha256OfContent,
   updateSharedPlanTask,
 } from './sharedRunPlan.ts';
+import { CONTRACT_ARTIFACT_PATH } from './frozenContract.ts';
 import { buildDeliveryChecklist, decideHeartbeat, hashContent, REPAIR_PLAYBOOK } from './coordinationPhysical.ts';
 import { buildAgentContractPrompt, buildStrictRetryPrompt, decideStrictAgentRetry, MAX_STRICT_AGENT_RETRIES, temperatureForAgent, validateAgentOutputContract, writerClaimsCompletion } from './agentStrictContract.ts';
 import {
@@ -1742,6 +1745,9 @@ export abstract class GlobalOrchestratorRunStreamLayer extends GlobalOrchestrato
           touchedFiles: run.touchedFiles || [],
         });
         for (const work of pending) {
+          // Fase 36: el contrato congelado no se fusiona solo; una
+          // propuesta entra solo si el firmante la revalida y re-firma.
+          if (work.path === CONTRACT_ARTIFACT_PATH) continue;
           const blocks = sharedPlan.ownershipBlocks.filter(
             (b) =>
               b.path === work.path &&
@@ -1878,6 +1884,26 @@ export abstract class GlobalOrchestratorRunStreamLayer extends GlobalOrchestrato
           m.dependsOnAgentIds = [...task.dependsOnAgentIds];
         }
         dependencyMap[task.agentId] = [...task.dependsOnAgentIds];
+        // Fase 36: depender del firmante/diseñador es crítico (si el
+        // firmante cae, el consumidor no escribe contra un contrato
+        // inventado), aunque el DAG de entrada no lo trajera.
+        const fcGate = sharedPlan.frozenContract;
+        if (fcGate) {
+          const crit = new Set(criticalDependencyMap[task.agentId] || []);
+          if (
+            fcGate.signerAgentId &&
+            task.dependsOnAgentIds.includes(fcGate.signerAgentId)
+          ) {
+            crit.add(fcGate.signerAgentId);
+          }
+          if (
+            fcGate.designerAgentId &&
+            task.dependsOnAgentIds.includes(fcGate.designerAgentId)
+          ) {
+            crit.add(fcGate.designerAgentId);
+          }
+          criticalDependencyMap[task.agentId] = Array.from(crit);
+        }
         finalDag.dependencies[task.agentId] = [...task.dependsOnAgentIds];
         finalDag.waveByAgentId.set(task.agentId, task.waveIndex);
       }
@@ -3149,8 +3175,8 @@ REGLA DE HONESTIDAD: NUNCA afirmes que "los archivos fueron creados" o "guardado
                   }
                 )) {
                   if (ev.event === 'start') {
-                    execObj.providerName = ev.provider || execObj.providerName;
-                    execObj.modelId = ev.model || execObj.modelId;
+                    execObj.providerName = typeof ev.provider === 'string' && ev.provider ? ev.provider : execObj.providerName;
+                    execObj.modelId = typeof ev.model === 'string' && ev.model ? ev.model : execObj.modelId;
                   } else if (ev.event === 'context_optimized') {
                     pushEvent({
                       event: 'context_optimized',
@@ -3281,8 +3307,8 @@ REGLA DE HONESTIDAD: NUNCA afirmes que "los archivos fueron creados" o "guardado
                       execObj.output = baseOutputBeforeAttempt
                         ? `${baseOutputBeforeAttempt}${needSep && !attemptOutput.startsWith('\n') ? '\n' : ''}${attemptOutput}`
                         : attemptOutput;
-                      execObj.providerName = ev.provider || execObj.providerName;
-                      execObj.modelId = ev.model || assignedModel;
+                      execObj.providerName = typeof ev.provider === 'string' && ev.provider ? ev.provider : execObj.providerName;
+                      execObj.modelId = typeof ev.model === 'string' && ev.model ? ev.model : assignedModel;
                       execObj.progress = Math.min(92, 25 + Math.floor(chunks.length / 2));
                       pushEvent({
                         event: 'agent_delta',
@@ -3308,8 +3334,8 @@ REGLA DE HONESTIDAD: NUNCA afirmes que "los archivos fueron creados" o "guardado
                     } else {
                       execObj.output = resolvedAttempt || baseOutputBeforeAttempt || execObj.output;
                     }
-                    execObj.providerName = ev.provider || execObj.providerName;
-                    execObj.modelId = ev.model || execObj.modelId;
+                    execObj.providerName = typeof ev.provider === 'string' && ev.provider ? ev.provider : execObj.providerName;
+                    execObj.modelId = typeof ev.model === 'string' && ev.model ? ev.model : execObj.modelId;
                     if (ev.usage) {
                       execObj.usage = ev.usage;
                       runUsageList.push(ev.usage);
@@ -3650,9 +3676,18 @@ REGLA DE HONESTIDAD: NUNCA afirmes que "los archivos fueron creados" o "guardado
               let strictAttemptsDone = 0;
               // Solo se valida la ÚLTIMA salida: el bloque rechazado queda
               // en el historial y no debe condenar el reintento bueno.
-              let lastContractErrors = validateAgentOutputContract(
-                execObj.output || ''
-              ).errors;
+              let lastContractErrors = [
+                ...validateAgentOutputContract(execObj.output || '').errors,
+                // Fase 36: sin bloque minato-contract válido del
+                // firmante, su parte se reintenta con el error exacto.
+                ...(allowWorkspaceWrite
+                  ? frozenContractOutputErrors(
+                      sharedPlan,
+                      agent.id,
+                      execObj.output || ''
+                    )
+                  : []),
+              ];
               for (;;) {
                 const contractVerdict = { errors: lastContractErrors };
                 const writerTouchedNothing = Boolean(
@@ -3754,13 +3789,13 @@ REGLA DE HONESTIDAD: NUNCA afirmes que "los archivos fueron creados" o "guardado
                       (sev.event === 'start' || sev.event === 'chunk' || sev.event === 'done') &&
                       sev.provider
                     ) {
-                      execObj.providerName = sev.provider;
+                      if (typeof sev.provider === 'string' && sev.provider) execObj.providerName = sev.provider;
                     }
                     if (
                       (sev.event === 'start' || sev.event === 'chunk' || sev.event === 'done') &&
                       sev.model
                     ) {
-                      execObj.modelId = sev.model;
+                      if (typeof sev.model === 'string' && sev.model) execObj.modelId = sev.model;
                     }
                   }
                 } catch (strictErr: unknown) {
@@ -3776,8 +3811,16 @@ REGLA DE HONESTIDAD: NUNCA afirmes que "los archivos fueron creados" o "guardado
                   continue;
                 }
                 if (!strictOutput.trim()) continue;
-                lastContractErrors =
-                  validateAgentOutputContract(strictOutput).errors;
+                lastContractErrors = [
+                  ...validateAgentOutputContract(strictOutput).errors,
+                  ...(allowWorkspaceWrite
+                    ? frozenContractOutputErrors(
+                        sharedPlan,
+                        agent.id,
+                        `${execObj.output || ''}\n${strictOutput}`
+                      )
+                    : []),
+                ];
                 execObj.output += `\n\n[Reintento estricto ${strictAttemptsDone} con ${strictProvider}/${strictModel}]\n${strictOutput}`;
                 const strictApplied = await this.applyWorkspaceActionsForAgentLocked(
                   agent,
@@ -3906,13 +3949,13 @@ REGLA DE HONESTIDAD: NUNCA afirmes que "los archivos fueron creados" o "guardado
                       (rev.event === 'start' || rev.event === 'chunk' || rev.event === 'done') &&
                       rev.provider
                     ) {
-                      execObj.providerName = rev.provider;
+                      if (typeof rev.provider === 'string' && rev.provider) execObj.providerName = rev.provider;
                     }
                     if (
                       (rev.event === 'start' || rev.event === 'chunk' || rev.event === 'done') &&
                       rev.model
                     ) {
-                      execObj.modelId = rev.model;
+                      if (typeof rev.model === 'string' && rev.model) execObj.modelId = rev.model;
                     }
                   }
                   if (retryOutput.trim()) {
@@ -4074,13 +4117,13 @@ REGLA DE HONESTIDAD: NUNCA afirmes que "los archivos fueron creados" o "guardado
                       (rev.event === 'start' || rev.event === 'chunk' || rev.event === 'done') &&
                       rev.provider
                     ) {
-                      execObj.providerName = rev.provider;
+                      if (typeof rev.provider === 'string' && rev.provider) execObj.providerName = rev.provider;
                     }
                     if (
                       (rev.event === 'start' || rev.event === 'chunk' || rev.event === 'done') &&
                       rev.model
                     ) {
-                      execObj.modelId = rev.model;
+                      if (typeof rev.model === 'string' && rev.model) execObj.modelId = rev.model;
                     }
                   }
                   if (rewriteRetryOutput.trim()) {
@@ -4380,13 +4423,13 @@ REGLA DE HONESTIDAD: NUNCA afirmes que "los archivos fueron creados" o "guardado
                       (rev.event === 'start' || rev.event === 'chunk' || rev.event === 'done') &&
                       rev.provider
                     ) {
-                      execObj.providerName = rev.provider;
+                      if (typeof rev.provider === 'string' && rev.provider) execObj.providerName = rev.provider;
                     }
                     if (
                       (rev.event === 'start' || rev.event === 'chunk' || rev.event === 'done') &&
                       rev.model
                     ) {
-                      execObj.modelId = rev.model;
+                      if (typeof rev.model === 'string' && rev.model) execObj.modelId = rev.model;
                     }
                   }
                   if (patchRetryOutput.trim()) {
@@ -4555,13 +4598,13 @@ REGLA DE HONESTIDAD: NUNCA afirmes que "los archivos fueron creados" o "guardado
                       (rev.event === 'start' || rev.event === 'chunk' || rev.event === 'done') &&
                       rev.provider
                     ) {
-                      execObj.providerName = rev.provider;
+                      if (typeof rev.provider === 'string' && rev.provider) execObj.providerName = rev.provider;
                     }
                     if (
                       (rev.event === 'start' || rev.event === 'chunk' || rev.event === 'done') &&
                       rev.model
                     ) {
-                      execObj.modelId = rev.model;
+                      if (typeof rev.model === 'string' && rev.model) execObj.modelId = rev.model;
                     }
                   }
                   if (reqRetryOutput.trim()) {
@@ -4708,8 +4751,8 @@ REGLA DE HONESTIDAD: NUNCA afirmes que "los archivos fueron creados" o "guardado
                   )) {
                     if (hev.event === 'chunk' && hev.delta) hbOutput += hev.delta;
                     else if (hev.event === 'done' && hev.response) hbOutput = hev.response;
-                    if ('provider' in hev && hev.provider) execObj.providerName = hev.provider;
-                    if ('model' in hev && hev.model) execObj.modelId = hev.model;
+                    if ('provider' in hev && typeof hev.provider === 'string' && hev.provider) execObj.providerName = hev.provider;
+                    if ('model' in hev && typeof hev.model === 'string' && hev.model) execObj.modelId = hev.model;
                   }
                   if (hbOutput.trim()) {
                     execObj.output += `\n\n[Heartbeat: reinicio con ${heartbeat.candidate.providerName}/${heartbeat.candidate.modelId}]\n${hbOutput}`;
@@ -4858,6 +4901,96 @@ REGLA DE HONESTIDAD: NUNCA afirmes que "los archivos fueron creados" o "guardado
                     // ignore non-readable touched file
                   }
                 }
+              }
+            }
+
+            // Fase 36 · captura del contrato congelado: el bloque
+            // minato-contract del firmante se valida con Zod y se
+            // congela en el plan (los consumidores lo reciben inyectado
+            // completo en su prompt); el de otra capa queda como
+            // propuesta para revalidación. El artefacto validado se
+            // materializa en disco aunque el firmante sea Arquitecto
+            // (sin permiso de escritura): lo escribe el sistema, no el
+            // modelo por libre.
+            {
+              const capture = captureFrozenContractFromOutput(sharedPlan, {
+                agentId: agent.id,
+                agentName: agent.name,
+                output: execObj.output || '',
+              });
+              if (capture.action === 'congelado' && capture.canonicalContent) {
+                if (allowWorkspaceWrite && projectPath) {
+                  try {
+                    const artifactAbs = path.join(
+                      projectPath,
+                      ...CONTRACT_ARTIFACT_PATH.split('/')
+                    );
+                    fs.mkdirSync(path.dirname(artifactAbs), { recursive: true });
+                    fs.writeFileSync(artifactAbs, capture.canonicalContent, 'utf-8');
+                    if (!execObj.touchedFiles) execObj.touchedFiles = [];
+                    if (!execObj.touchedFiles.includes(CONTRACT_ARTIFACT_PATH)) {
+                      execObj.touchedFiles.push(CONTRACT_ARTIFACT_PATH);
+                    }
+                    if (!run.touchedFiles) run.touchedFiles = [];
+                    if (!run.touchedFiles.includes(CONTRACT_ARTIFACT_PATH)) {
+                      run.touchedFiles.push(CONTRACT_ARTIFACT_PATH);
+                    }
+                  } catch {
+                    // El contrato queda congelado en el plan aunque el
+                    // artefacto no se pudiera materializar en disco.
+                  }
+                }
+                execObj.toolLogs?.push({
+                  id: `tool-${crypto.randomUUID().slice(0, 8)}`,
+                  timestamp: new Date().toISOString(),
+                  agentId: agent.id,
+                  agentName: agent.name,
+                  tool: 'frozen_contract_signed',
+                  target: CONTRACT_ARTIFACT_PATH,
+                  status: 'ok',
+                  summary: `Contrato congelado firmado por ${agent.name}: ${CONTRACT_ARTIFACT_PATH} v${capture.version} (sha256 ${capture.hash?.slice(0, 12)}…). Las capas consumidoras implementan contra este artefacto exacto.`,
+                });
+              } else if (capture.action === 'propuesta') {
+                execObj.toolLogs?.push({
+                  id: `tool-${crypto.randomUUID().slice(0, 8)}`,
+                  timestamp: new Date().toISOString(),
+                  agentId: agent.id,
+                  agentName: agent.name,
+                  tool: 'frozen_contract_proposal',
+                  target: CONTRACT_ARTIFACT_PATH,
+                  status: 'ok',
+                  summary: `Propuesta de cambio de contrato de ${agent.name} registrada para revalidación del firmante; la versión vigente no cambió.`,
+                });
+              } else if (capture.action === 'invalido') {
+                execObj.toolLogs?.push({
+                  id: `tool-${crypto.randomUUID().slice(0, 8)}`,
+                  timestamp: new Date().toISOString(),
+                  agentId: agent.id,
+                  agentName: agent.name,
+                  tool: 'frozen_contract_guard',
+                  target: CONTRACT_ARTIFACT_PATH,
+                  status: 'blocked',
+                  summary: `Bloque minato-contract rechazado por el esquema: ${capture.errors.join('; ')}`,
+                });
+              } else if (
+                allowWorkspaceWrite &&
+                sharedPlan.frozenContract?.status === 'pendiente' &&
+                sharedPlan.frozenContract.signerAgentId === agent.id
+              ) {
+                // Limitación honesta: tras los reintentos estrictos el
+                // firmante no entregó contrato válido; queda pendiente
+                // y visible, y a los consumidores se les ordena no
+                // inventar el contrato (no se les bloquea en código).
+                execObj.toolLogs?.push({
+                  id: `tool-${crypto.randomUUID().slice(0, 8)}`,
+                  timestamp: new Date().toISOString(),
+                  agentId: agent.id,
+                  agentName: agent.name,
+                  tool: 'frozen_contract_guard',
+                  target: CONTRACT_ARTIFACT_PATH,
+                  status: 'blocked',
+                  summary: `El firmante ${agent.name} no entregó un bloque minato-contract válido: el contrato queda PENDIENTE y las capas consumidoras no deben inventar endpoints/DTO/props.`,
+                });
               }
             }
 

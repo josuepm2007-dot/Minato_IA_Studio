@@ -1,5 +1,8 @@
 // Fase 14 · Chat Global: plan compartido vivo, propiedad real de archivos,
 // evidencia para «completado», síntesis honesta y piso de calidad.
+// Fase 36 · Contrato congelado: el plan designa firmante (API/Arquitecto),
+// consumidores que dependen de él y el artefacto único protegido; la firma
+// validada con Zod se congela aquí y se inyecta a cada consumidor.
 // Módulo puro (sin red ni disco) para poder probarlo con fixtures; el flujo
 // real de la corrida lo conecta en globalOrchestratorRunStream y la escritura
 // lo hace cumplir en globalOrchestratorWorkspaceActions.
@@ -17,6 +20,17 @@ import {
   ownershipPatternSpecificity,
   reviewAndOrderPlan,
 } from './coordinationPhysical.ts';
+import {
+  CONTRACT_ARTIFACT_PATH,
+  CONTRACT_BLOCK_EXAMPLE,
+  contractSignerRank,
+  extractFrozenContractBlocks,
+  isContractConsumer,
+  isDesignerAgent,
+  isFrontendConsumer,
+  parseFrozenContract,
+  parseFrozenContractBlock,
+} from './frozenContract.ts';
 
 export const SHARED_FILE_OWNER_CANDIDATES = [
   'package.json',
@@ -66,6 +80,37 @@ export function buildSharedRunPlan(input: {
     if (owner) sharedFileOwners[shared] = owner.agentId;
   }
 
+  // Fase 36 · contrato congelado: si hay capas consumidoras (Frontend,
+  // Backend, Mobile, Integration), el artefacto único lo firma API (o
+  // Arquitecto si no hay API) en su sub-ola previa y los consumidores
+  // dependen de él; el Diseñador cierra tokens/estilos antes de
+  // Frontend. Sin firmante en el equipo no se inventa uno: queda
+  // declarado `sin_firmante` en el plan.
+  const contractConsumers = input.members.filter((m) => isContractConsumer(m));
+  const contractSigner = input.members
+    .filter((m) => contractSignerRank(m) !== null)
+    .sort(
+      (a, b) => (contractSignerRank(a) ?? 99) - (contractSignerRank(b) ?? 99)
+    )[0];
+  const contractDesigner = input.members.find((m) => isDesignerAgent(m));
+  const frozenContract: SharedRunPlan['frozenContract'] =
+    contractConsumers.length > 0
+      ? {
+          artifactPath: CONTRACT_ARTIFACT_PATH,
+          status: contractSigner ? 'pendiente' : 'sin_firmante',
+          signerAgentId: contractSigner?.agentId,
+          signerName: contractSigner ? nameOf(contractSigner) : undefined,
+          consumerAgentIds: contractConsumers.map((m) => m.agentId),
+          designerAgentId: contractDesigner?.agentId,
+          version: 0,
+        }
+      : undefined;
+  if (frozenContract && contractSigner) {
+    // Dueño único del artefacto: el firmante. Para el resto entra como
+    // solo-propuesta por la vía de archivos compartidos (Fase 35).
+    sharedFileOwners[CONTRACT_ARTIFACT_PATH] = contractSigner.agentId;
+  }
+
   const tasks: SharedPlanTask[] = input.members.map((m) => {
     const owned = Array.from(
       new Set([...(m.ownedPathPatterns || []), ...(m.authorizedPaths || [])])
@@ -75,6 +120,21 @@ export function buildSharedRunPlan(input: {
       .map(([file]) => file)
       .filter((file) => !owned.includes(file));
     const dependsOn = (m.dependsOnAgentIds || []).filter((id) => byId.has(id));
+    // Fase 36: dependencia real del contrato/diseño aunque el DAG de
+    // entrada no la trajera (p. ej. plan armado por otra ruta).
+    if (frozenContract && contractSigner && isContractConsumer(m)) {
+      if (!dependsOn.includes(contractSigner.agentId)) {
+        dependsOn.push(contractSigner.agentId);
+      }
+    }
+    if (contractDesigner && isFrontendConsumer(m)) {
+      if (!dependsOn.includes(contractDesigner.agentId)) {
+        dependsOn.push(contractDesigner.agentId);
+      }
+    }
+    const isSigner = Boolean(
+      frozenContract && contractSigner && m.agentId === contractSigner.agentId
+    );
     return {
       agentId: m.agentId,
       agentName: nameOf(m),
@@ -93,8 +153,9 @@ export function buildSharedRunPlan(input: {
         ])
       ),
       dependsOnAgentIds: dependsOn,
-      produces:
-        owned.length > 0 || sharedOwned.length > 0
+      produces: isSigner
+        ? `Firma el contrato congelado ${CONTRACT_ARTIFACT_PATH} (endpoints, método, DTO entrada/salida, errores, props compartidas y tipos compartidos) antes de que las capas consumidoras escriban. Archivos en su propiedad: ${[...owned, ...sharedOwned].join(', ')}`
+        : owned.length > 0 || sharedOwned.length > 0
           ? `Archivos en su propiedad: ${[...owned, ...sharedOwned].join(', ')}`
           : 'Análisis/propuesta sin escritura directa (solo lectura en esta corrida).',
       expects:
@@ -129,7 +190,24 @@ export function buildSharedRunPlan(input: {
       });
     }
   }
+  if (frozenContract) {
+    contracts.push({
+      fromAgentId: frozenContract.signerAgentId || 'sin_firmante',
+      toAgentId: '*',
+      summary: frozenContract.signerAgentId
+        ? `Contrato congelado (Fase 36): ${frozenContract.signerName} firma ${CONTRACT_ARTIFACT_PATH} en la sub-ola previa; Frontend, Backend, Mobile e Integration implementan contra ese artefacto exacto. Cambiarlo es propuesta al firmante + revalidación, no edición libre.`
+        : `Contrato sin firmante (Fase 36): hay capas consumidoras pero ningún Arquitecto/API en el equipo; no hay contrato congelado y nadie debe inventar endpoints/DTO/props que otra capa no haya declarado.`,
+    });
+    if (contractDesigner) {
+      contracts.push({
+        fromAgentId: contractDesigner.agentId,
+        toAgentId: '*',
+        summary: `Diseño antes que Frontend (Fase 36): ${nameOf(contractDesigner)} cierra tokens/estilos en la sub-ola previa; Frontend construye con esos tokens, no inventa otros en paralelo.`,
+      });
+    }
+  }
   for (const [file, ownerId] of Object.entries(sharedFileOwners)) {
+    if (file === CONTRACT_ARTIFACT_PATH) continue;
     const owner = orderedTasks.find((t) => t.agentId === ownerId);
     if (!owner || orderedTasks.length < 2) continue;
     contracts.push({
@@ -149,7 +227,21 @@ export function buildSharedRunPlan(input: {
     ownershipBlocks: [],
     topology: reviewed.topology,
     foundationAgentIds: reviewed.foundationAgentIds,
-    planReviewIssues: reviewed.issues,
+    planReviewIssues: [
+      ...reviewed.issues,
+      ...(frozenContract?.status === 'sin_firmante'
+        ? [
+            {
+              kind: 'contrato_sin_firmante',
+              detail:
+                'Hay capas consumidoras (Frontend/Backend/Mobile/Integration) sin Arquitecto/API en el equipo: no se puede congelar el contrato antes de escribir.',
+              agentIds: frozenContract.consumerAgentIds,
+              path: CONTRACT_ARTIFACT_PATH,
+            },
+          ]
+        : []),
+    ],
+    frozenContract,
   };
 }
 
@@ -160,6 +252,7 @@ export function formatSharedRunPlanForAgent(plan: SharedRunPlan, selfAgentId: st
     `Objetivo: ${plan.objective}`,
     ...(plan.topology ? [`Topología (Fase 17): ${plan.topology}${plan.foundationAgentIds?.length ? ` · fundación primero: ${plan.foundationAgentIds.join(', ')}` : ''}`] : []),
     ...((plan.planReviewIssues || []).map((i) => `Revisión de plan: ${i.detail}`)),
+    ...formatFrozenContractSection(plan, selfAgentId),
     '',
     'TAREAS, DUEÑOS Y ESTADO:',
   ];
@@ -208,6 +301,252 @@ export function formatSharedRunPlanForAgent(plan: SharedRunPlan, selfAgentId: st
   return lines.join('\n');
 }
 
+/**
+ * Sección del contrato congelado en el prompt de cada agente (Fase 36):
+ * al firmante le exige el bloque validado; a los consumidores les inyecta
+ * el artefacto completo ya congelado; a todos les deja claro que
+ * cambiarlo es propuesta + revalidación.
+ */
+function formatFrozenContractSection(
+  plan: SharedRunPlan,
+  selfAgentId: string
+): string[] {
+  const fc = plan.frozenContract;
+  if (!fc) return [];
+  const lines: string[] = ['', 'CONTRATO CONGELADO ANTES DE ESCRIBIR (Fase 36):'];
+  if (fc.status === 'sin_firmante') {
+    lines.push(
+      `- SIN FIRMANTE: hay capas consumidoras pero ningún Arquitecto/API en el equipo, así que no existe contrato congelado. No inventes endpoints, DTO ni props que otra capa no haya declarado en disco; si chocas, declara el choque exacto.`
+    );
+    return lines;
+  }
+  const isSigner = selfAgentId === fc.signerAgentId;
+  const isConsumer = fc.consumerAgentIds.includes(selfAgentId);
+  if (fc.status === 'congelado' && fc.content) {
+    lines.push(
+      `- Artefacto único ${fc.artifactPath} firmado por ${fc.signerName} (versión ${fc.version}, sha256 ${fc.hash?.slice(0, 12)}…). Este es el contrato completo y manda sobre cualquier suposición:`,
+      '```json',
+      fc.content.trim(),
+      '```'
+    );
+    if (isConsumer) {
+      lines.push(
+        '- Implementa EXACTO contra este contrato: mismos endpoints y métodos, mismos DTO de entrada/salida, mismos errores y códigos, mismas props de componentes compartidos y tipos. No redefinas nada de esto en tu capa.'
+      );
+    }
+    if (fc.pendingProposal) {
+      lines.push(
+        `- Propuesta de cambio pendiente de ${fc.pendingProposal.byName} (válida según esquema: ${fc.pendingProposal.valid ? 'sí' : `no: ${fc.pendingProposal.errors.join('; ')}`}). Solo entra si ${fc.signerName} la revalida y vuelve a firmar; mientras tanto manda la versión ${fc.version}.`
+      );
+    }
+  } else {
+    lines.push(
+      `- Artefacto único ${fc.artifactPath}: lo firma ${fc.signerName} en la sub-ola previa a la implementación. Frontend, Backend, Mobile e Integration dependen de esa firma.`
+    );
+    if (isConsumer) {
+      lines.push(
+        '- Tu dependencia del firmante garantiza que corres después de la firma. Si al llegar a ti el contrato no aparece congelado en este plan, NO inventes endpoints/DTO/props: declara el bloqueo exacto y escala al firmante.'
+      );
+    }
+  }
+  if (isSigner) {
+    lines.push(
+      `- TÚ FIRMAS: entrega el contrato en un bloque \`\`\`minato-contract con JSON válido según el esquema (version 1; endpoints con método/ruta/DTO entrada/DTO salida/errores con status+código; sharedTypes con TODOS los DTO declarados; componentProps con las props de los componentes compartidos). Si escribes archivos, escribe además ${fc.artifactPath} con ese mismo JSON. Un bloque inválido se rechaza y se te reintenta con el error exacto.`,
+      CONTRACT_BLOCK_EXAMPLE
+    );
+    if (fc.pendingProposal) {
+      lines.push(
+        `- Hay una propuesta de cambio de ${fc.pendingProposal.byName} esperando tu revalidación:`,
+        '```json',
+        fc.pendingProposal.content.slice(0, 12_000),
+        '```',
+        'Si la aceptas, vuelve a firmar el contrato completo actualizado en un bloque minato-contract (nueva versión); si no, declara por qué y mantén la versión vigente.'
+      );
+    }
+  } else {
+    lines.push(
+      `- Cambiar el contrato NO es edición libre: escribir ${fc.artifactPath} queda como propuesta para ${fc.signerName} y solo entra tras su revalidación y nueva firma. Si necesitas un cambio, propón el contrato completo actualizado en un bloque \`\`\`minato-contract y sigue implementando contra la versión vigente.`
+    );
+  }
+  if (fc.designerAgentId) {
+    const designer = plan.tasks.find((t) => t.agentId === fc.designerAgentId);
+    lines.push(
+      `- Diseño antes que Frontend: ${designer?.agentName || 'el Diseñador'} cierra tokens/estilos en la sub-ola previa; Frontend usa esos tokens, no inventa otros en paralelo.`
+    );
+  }
+  return lines;
+}
+
+export interface FrozenContractFreezeVerdict {
+  ok: boolean;
+  errors: string[];
+  version?: number;
+  hash?: string;
+  canonicalContent?: string;
+}
+
+/**
+ * Congela (o revalida y vuelve a firmar) el contrato: solo el firmante,
+ * solo contenido que pasa el esquema Zod. Cada firma distinta sube la
+ * versión; re-firmar lo mismo no infla el contador.
+ */
+export function freezeSharedPlanContract(
+  plan: SharedRunPlan,
+  input: { agentId: string; content: string }
+): FrozenContractFreezeVerdict {
+  const fc = plan.frozenContract;
+  if (!fc || fc.status === 'sin_firmante' || !fc.signerAgentId) {
+    return { ok: false, errors: ['esta corrida no tiene firmante de contrato'] };
+  }
+  if (input.agentId !== fc.signerAgentId) {
+    return {
+      ok: false,
+      errors: [
+        `solo ${fc.signerName} firma el contrato; tu cambio queda como propuesta para su revalidación`,
+      ],
+    };
+  }
+  const parsed = parseFrozenContract(input.content);
+  if (!parsed.ok || !parsed.canonicalContent || !parsed.hash) {
+    return { ok: false, errors: parsed.errors };
+  }
+  if (fc.status !== 'congelado' || fc.hash !== parsed.hash) {
+    fc.version += 1;
+  }
+  fc.status = 'congelado';
+  fc.hash = parsed.hash;
+  fc.content = parsed.canonicalContent;
+  fc.signedAt = new Date().toISOString();
+  // La nueva firma resuelve la propuesta pendiente (aceptada o superada).
+  fc.pendingProposal = undefined;
+  updateSharedPlanTask(plan, fc.signerAgentId, {
+    evidence: `Contrato congelado firmado: ${fc.artifactPath} v${fc.version} (sha256 ${fc.hash.slice(0, 12)}…)`,
+  });
+  return {
+    ok: true,
+    errors: [],
+    version: fc.version,
+    hash: fc.hash,
+    canonicalContent: parsed.canonicalContent,
+  };
+}
+
+/**
+ * Propuesta de cambio de otra capa: se valida contra el esquema y queda
+ * registrada esperando la revalidación del firmante. Nunca escribe el
+ * artefacto ni sustituye la versión vigente.
+ */
+export function proposeSharedPlanContractChange(
+  plan: SharedRunPlan,
+  input: { agentId: string; agentName: string; content: string }
+): FrozenContractFreezeVerdict {
+  const fc = plan.frozenContract;
+  if (!fc || fc.status === 'sin_firmante' || !fc.signerAgentId) {
+    return { ok: false, errors: ['esta corrida no tiene firmante de contrato'] };
+  }
+  if (input.agentId === fc.signerAgentId) {
+    return freezeSharedPlanContract(plan, input);
+  }
+  const parsed = parseFrozenContract(input.content);
+  fc.pendingProposal = {
+    byAgentId: input.agentId,
+    byName: input.agentName,
+    content: parsed.canonicalContent || input.content.slice(0, 24_000),
+    valid: parsed.ok,
+    errors: parsed.errors,
+    at: new Date().toISOString(),
+  };
+  updateSharedPlanTask(plan, input.agentId, {
+    evidence: `Propuesta de cambio de contrato registrada para revalidación de ${fc.signerName} (válida según esquema: ${parsed.ok ? 'sí' : 'no'}); la versión vigente no cambió`,
+  });
+  return { ok: parsed.ok, errors: parsed.errors };
+}
+
+/**
+ * Errores de contrato para el reintento estricto (Fase 32): el firmante
+ * con contrato pendiente debe entregar un bloque minato-contract válido;
+ * sin bloque o inválido se reintenta su parte con el error exacto.
+ */
+export function frozenContractOutputErrors(
+  plan: SharedRunPlan,
+  agentId: string,
+  output: string
+): string[] {
+  const fc = plan.frozenContract;
+  if (!fc || fc.status === 'sin_firmante' || agentId !== fc.signerAgentId) {
+    return [];
+  }
+  const parsed = parseFrozenContractBlock(output);
+  if (!parsed.found) {
+    return fc.status === 'pendiente'
+      ? [
+          `falta tu firma del contrato congelado: entrega un bloque \`\`\`minato-contract con el JSON completo (endpoints, DTO, errores, props y tipos compartidos) antes de que las capas consumidoras escriban`,
+        ]
+      : [];
+  }
+  return parsed.ok
+    ? []
+    : parsed.errors.map((e) => `contrato congelado rechazado: ${e}`);
+}
+
+export interface FrozenContractCapture {
+  action: 'congelado' | 'propuesta' | 'invalido' | 'ninguno';
+  errors: string[];
+  version?: number;
+  hash?: string;
+  canonicalContent?: string;
+}
+
+/**
+ * Captura el bloque minato-contract de la salida de un agente: firma si
+ * es el firmante, propuesta si es otra capa, rechazo con error exacto si
+ * no pasa el esquema.
+ */
+export function captureFrozenContractFromOutput(
+  plan: SharedRunPlan,
+  input: { agentId: string; agentName: string; output: string }
+): FrozenContractCapture {
+  const fc = plan.frozenContract;
+  if (!fc || fc.status === 'sin_firmante' || !fc.signerAgentId) {
+    return { action: 'ninguno', errors: [] };
+  }
+  const parsed = parseFrozenContractBlock(input.output);
+  if (!parsed.found) return { action: 'ninguno', errors: [] };
+  if (!parsed.ok || !parsed.canonicalContent) {
+    // La propuesta inválida también queda registrada con su causa.
+    if (input.agentId !== fc.signerAgentId) {
+      const blocks = extractFrozenContractBlocks(input.output);
+      proposeSharedPlanContractChange(plan, {
+        agentId: input.agentId,
+        agentName: input.agentName,
+        content: blocks[blocks.length - 1] || '',
+      });
+    }
+    return { action: 'invalido', errors: parsed.errors };
+  }
+  if (input.agentId === fc.signerAgentId) {
+    const frozen = freezeSharedPlanContract(plan, {
+      agentId: input.agentId,
+      content: parsed.canonicalContent,
+    });
+    return frozen.ok
+      ? {
+          action: 'congelado',
+          errors: [],
+          version: frozen.version,
+          hash: frozen.hash,
+          canonicalContent: frozen.canonicalContent,
+        }
+      : { action: 'invalido', errors: frozen.errors };
+  }
+  const proposal = proposeSharedPlanContractChange(plan, {
+    agentId: input.agentId,
+    agentName: input.agentName,
+    content: parsed.canonicalContent,
+  });
+  return { action: 'propuesta', errors: proposal.errors };
+}
+
 export function updateSharedPlanTask(
   plan: SharedRunPlan,
   agentId: string,
@@ -246,6 +585,29 @@ export function checkFileOwnership(
 ): OwnershipDecision {
   if (!plan || plan.tasks.length < 2) return { allowed: true };
   const rel = normPath(relPath);
+  // Fase 36 · guarda del contrato congelado: el artefacto único solo lo
+  // escribe el firmante (y validado, en la capa de escritura). Para
+  // cualquier otra capa es propuesta + revalidación, aunque su patrón
+  // de propiedad coincidiera (p. ej. contracts/** de un API no firmante).
+  const fc = plan.frozenContract;
+  if (fc && rel === fc.artifactPath) {
+    if (fc.status === 'sin_firmante' || !fc.signerAgentId) {
+      return {
+        allowed: false,
+        reason: `"${rel}" es el contrato congelado y esta corrida no tiene firmante Arquitecto/API: nadie lo escribe por libre.`,
+      };
+    }
+    if (agentId === fc.signerAgentId) {
+      return { allowed: true, ownerAgentId: agentId, ownerName: fc.signerName };
+    }
+    return {
+      allowed: true,
+      viaProposal: true,
+      ownerAgentId: fc.signerAgentId,
+      ownerName: fc.signerName,
+      reason: `"${rel}" es el contrato congelado firmado por ${fc.signerName}; tu cambio queda como propuesta para su revalidación y nueva firma, sin escritura directa.`,
+    };
+  }
   const selfTask = plan.tasks.find((t) => t.agentId === agentId);
   const selfProposalPatterns = (selfTask?.proposalOnlyPaths || []).filter((pat) =>
     matchesOwnershipPattern(rel, pat)

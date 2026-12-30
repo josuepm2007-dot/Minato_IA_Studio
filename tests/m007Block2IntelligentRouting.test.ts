@@ -468,12 +468,15 @@ describe('M-007 Bloque 2 — Enrutamiento Inteligente Universal (40 Agentes + 40
     });
 
     expect(plan.ok).toBe(true);
-    expect(plan.parallelConflictEdgesAdded).toBeGreaterThanOrEqual(1);
+    // Fase 36: API ya no comparte ola con Backend; firma el contrato
+    // congelado en la sub-ola previa y Backend depende de él, así que la
+    // colisión de escritura paralela queda prevenida por esa arista
+    // (antes la arista era Backend → API dentro de la misma ola).
     const waveMap = new Map(plan.selection.memberPlans.map((m) => [m.agentId, m]));
-    const first = waveMap.get(backendDev.id)!;
-    const second = waveMap.get(apiDev.id)!;
-    expect(second.dependsOnAgentIds).toContain(first.agentId);
-    expect(second.waveIndex).toBeGreaterThan(first.waveIndex);
+    const backend = waveMap.get(backendDev.id)!;
+    const api = waveMap.get(apiDev.id)!;
+    expect(backend.dependsOnAgentIds).toContain(api.agentId);
+    expect(backend.waveIndex).toBeGreaterThan(api.waveIndex);
   });
 
   it('14: ejecución DAG secuencial en GlobalOrchestrator garantiza que el revisor reciba la salida real del desarrollador', async () => {

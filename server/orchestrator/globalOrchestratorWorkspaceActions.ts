@@ -15,7 +15,13 @@ import { detectPlaceholderOrStubContent, isStandaloneEllipsisPlaceholder, normal
 import { detectRoundContradictions as detectStackContradictions } from './contradictions.ts';
 import { GlobalOrchestratorToolchainsLayer } from './globalOrchestratorToolchains.ts';
 import { extractMinatoActions } from './actions.ts';
-import { checkFileOwnership, recordOwnershipBlock } from './sharedRunPlan.ts';
+import {
+  checkFileOwnership,
+  freezeSharedPlanContract,
+  proposeSharedPlanContractChange,
+  recordOwnershipBlock,
+} from './sharedRunPlan.ts';
+import { CONTRACT_ARTIFACT_PATH, parseFrozenContract } from './frozenContract.ts';
 import { isMetadataOnlyPath } from '../../shared/runModes.ts';
 import {
   assessFullRewrite,
@@ -331,6 +337,25 @@ export abstract class GlobalOrchestratorWorkspaceActionsLayer extends GlobalOrch
             continue;
           }
         }
+        // Fase 36: el contrato congelado no se borra en plena corrida;
+        // cambiarlo es propuesta + revalidación del firmante.
+        if (
+          incrementalOpts?.sharedPlan?.frozenContract &&
+          normItemPath === CONTRACT_ARTIFACT_PATH &&
+          fileItem.action === 'delete'
+        ) {
+          logs.push({
+            id: `tool-${crypto.randomUUID().slice(0, 8)}`,
+            timestamp: new Date().toISOString(),
+            agentId: agent.id,
+            agentName: agent.name,
+            tool: 'frozen_contract_guard',
+            target: fileItem.path,
+            status: 'blocked',
+            summary: `«${normItemPath}» es el contrato congelado de la corrida: no se borra; propón el cambio al firmante para su revalidación.`,
+          });
+          continue;
+        }
         // Fase 14: propiedad real de archivos según el plan compartido.
         // Escribir en el archivo de otro dueño se bloquea y queda registrado.
         if (incrementalOpts?.sharedPlan) {
@@ -345,6 +370,20 @@ export abstract class GlobalOrchestratorWorkspaceActionsLayer extends GlobalOrch
           // registrada con su contenido y la integra el dueño en su
           // turno o la ronda final de reparación. No se toca disco.
           if (ownership.allowed && ownership.viaProposal) {
+            // Fase 36: propuesta sobre el contrato congelado = propuesta
+            // de cambio validada contra el esquema, esperando la
+            // revalidación del firmante; la versión vigente no cambia.
+            if (
+              normItemPath === CONTRACT_ARTIFACT_PATH &&
+              incrementalOpts.sharedPlan.frozenContract &&
+              fileItem.content
+            ) {
+              proposeSharedPlanContractChange(incrementalOpts.sharedPlan, {
+                agentId: agent.id,
+                agentName: agent.name,
+                content: fileItem.content,
+              });
+            }
             recordOwnershipBlock(incrementalOpts.sharedPlan, {
               agentId: agent.id,
               agentName: agent.name,
@@ -1230,12 +1269,16 @@ export abstract class GlobalOrchestratorWorkspaceActionsLayer extends GlobalOrch
           const plan = incrementalOpts.sharedPlan;
           const normalizedForProposals = resolvedTargetPath.replace(/\\/g, '/');
           const isOwnerWriter =
-            plan.sharedFileOwners[normalizedForProposals] === agent.id ||
+            // Fase 36: el contrato congelado nunca se fusiona solo; una
+            // propuesta entra únicamente si el firmante la revalida y
+            // vuelve a firmar el artefacto completo.
+            normalizedForProposals !== CONTRACT_ARTIFACT_PATH &&
+            (plan.sharedFileOwners[normalizedForProposals] === agent.id ||
             checkFileOwnership(plan, agent.id, normalizedForProposals)
               .ownerAgentId === agent.id ||
             plan.tasks
               .find((t) => t.agentId === agent.id)
-              ?.ownedPaths.includes(normalizedForProposals);
+              ?.ownedPaths.includes(normalizedForProposals));
           if (isOwnerWriter) {
             for (const block of plan.ownershipBlocks) {
               if (
@@ -1288,6 +1331,35 @@ export abstract class GlobalOrchestratorWorkspaceActionsLayer extends GlobalOrch
                   : `Propuesta de ${block.agentName} sobre "${normalizedForProposals}" no fusionable (${mergeReason}); manda el contenido del dueño ${agent.name}.`,
               });
             }
+          }
+        }
+
+        // Fase 36: el firmante solo escribe el artefacto si el contenido
+        // final (con edits aplicados) pasa el esquema del contrato; si
+        // no, se bloquea con el error exacto y la versión vigente manda.
+        if (
+          incrementalOpts?.sharedPlan?.frozenContract &&
+          resolvedTargetPath.replace(/\\/g, '/') === CONTRACT_ARTIFACT_PATH
+        ) {
+          // Solo validar aquí; el congelado en el plan ocurre tras la
+          // escritura real (abajo), no antes.
+          const verdict = parseFrozenContract(resolvedFileContent);
+          if (!verdict.ok) {
+            logs.push({
+              id: `tool-${crypto.randomUUID().slice(0, 8)}`,
+              timestamp: new Date().toISOString(),
+              agentId: agent.id,
+              agentName: agent.name,
+              tool: 'frozen_contract_guard',
+              target: fileItem.path,
+              status: 'blocked',
+              summary: `Contrato congelado rechazado, no se escribió «${CONTRACT_ARTIFACT_PATH}»: ${verdict.errors.join('; ')}`,
+            });
+            continue;
+          }
+          // Contenido canónico validado: eso es lo que queda en disco.
+          if (verdict.canonicalContent) {
+            resolvedFileContent = verdict.canonicalContent;
           }
         }
 
@@ -1424,6 +1496,14 @@ export abstract class GlobalOrchestratorWorkspaceActionsLayer extends GlobalOrch
             ...(plan.touchedFileSeq || {}),
             [stampedPath]: plan.ownershipSeq,
           };
+          // Fase 36: artefacto escrito por el firmante = contrato
+          // congelado en el plan (versión + hash para los consumidores).
+          if (stampedPath === CONTRACT_ARTIFACT_PATH && plan.frozenContract) {
+            freezeSharedPlanContract(plan, {
+              agentId: agent.id,
+              content: resolvedFileContent,
+            });
+          }
         }
         logs.push({
           id: `tool-${crypto.randomUUID().slice(0, 8)}`,

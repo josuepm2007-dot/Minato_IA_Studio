@@ -1536,6 +1536,28 @@ export interface SharedRunPlan {
   }>;
   /** Fase 18.1: archivos pendientes tras la ronda final (botón terminar). */
   pendingOwnershipPaths?: string[];
+  /** Fase 36: contrato congelado antes de escribir (espejo del servidor). */
+  frozenContract?: {
+    artifactPath: string;
+    status: 'pendiente' | 'congelado' | 'sin_firmante';
+    signerAgentId?: string;
+    signerName?: string;
+    consumerAgentIds: string[];
+    /** Fase 36: Diseñador en sub-ola previa a Frontend (tokens cerrados). */
+    designerAgentId?: string;
+    version: number;
+    hash?: string;
+    content?: string;
+    signedAt?: string;
+    pendingProposal?: {
+      byAgentId: string;
+      byName: string;
+      content: string;
+      valid: boolean;
+      errors: string[];
+      at: string;
+    };
+  };
 }
 
 export interface StructuredExecutionPlan {
