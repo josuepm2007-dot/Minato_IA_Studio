@@ -2,12 +2,16 @@ import type { ProjectRecord, ProjectVersionSnapshot, ProjectResearchItem, Conver
 import { ProjectTechInventoryPanel } from '../ProjectTechInventoryPanel';
 import { getSyncBadgeInfo, getPersistenceStatusBadge, formatDateShort, isRemoteOnlyProject, PROJECT_TYPES, PROJECT_STATUSES } from './projectHelpers';
 import type { VersionDiffItem } from './projectHelpers';
-import { Network, Code2, Upload, Trash2, Brain, Edit3, Boxes, GitCompare, Globe, MessageSquare, Activity, Copy, Download, Save, Plus, RotateCcw, ExternalLink } from 'lucide-react';
+import { Network, Code2, Upload, Trash2, Brain, Edit3, Boxes, GitCompare, Globe, MessageSquare, Activity, Copy, Download, Save, Plus, RotateCcw, ExternalLink, Star } from 'lucide-react';
+import { formatProjectBytes, isGhostProject, lastActivityLabel, projectSizeBytes } from '../../utils/projectLibrary';
 import type { Dispatch, SetStateAction } from 'react';
 
 interface WorkspaceManageViewProps {
   hubView: "hub" | "explorer" | "manage";
   managedProject: ProjectRecord;
+  activeProjectId: string;
+  activePath: string;
+  handleToggleFavorite: (project: ProjectRecord) => Promise<void>;
   setManagedProjectId: Dispatch<SetStateAction<string>>;
   allRecords: ProjectRecord[];
   onOpenInGlobalChat: ((projectPath: string, projectId?: string | undefined) => void | Promise<void>) | undefined;
@@ -51,7 +55,7 @@ interface WorkspaceManageViewProps {
 }
 
 export function WorkspaceManageView({
-  hubView, managedProject, setManagedProjectId, allRecords,
+  hubView, managedProject, activeProjectId, activePath, handleToggleFavorite, setManagedProjectId, allRecords,
   onOpenInGlobalChat, activateProject, busyProjectIds, handleRecoverProject,
   onOpenInLiveStudio, triggerRecoverZipForProject, handleOpenDeletedFiles, onOpenProjectMemory,
   versions, projectResearch, projectConversations, setManageSubTab,
@@ -80,6 +84,31 @@ export function WorkspaceManageView({
                     <h2 className="text-[16px] font-bold text-slate-100">
                       {managedProject.name}
                     </h2>
+                    {(activeProjectId
+                      ? managedProject.projectId === activeProjectId
+                      : Boolean(activePath) && managedProject.path === activePath) ? (
+                      <span className="rounded border border-[#00BFFF]/35 bg-[#00BFFF]/15 px-2 py-0.5 text-[10.5px] font-semibold text-[#7DD3FC]">
+                        Proyecto activo
+                      </span>
+                    ) : (
+                      <span className="rounded border border-slate-600 bg-slate-800/80 px-2 py-0.5 text-[10.5px] text-slate-300">
+                        No es el activo
+                      </span>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => void handleToggleFavorite(managedProject)}
+                      aria-pressed={Boolean(managedProject.favorite)}
+                      title={managedProject.favorite ? 'Favorito: siempre arriba' : 'Marcar favorito'}
+                      className="rounded p-1 text-slate-400 hover:text-amber-300"
+                    >
+                      <Star size={15} className={managedProject.favorite ? 'fill-amber-300 text-amber-300' : ''} />
+                    </button>
+                    {isGhostProject(managedProject) && !isRemoteOnlyProject(managedProject) && (
+                      <span className="rounded border border-rose-400/45 bg-rose-500/15 px-2 py-0.5 text-[10.5px] font-semibold text-rose-200">
+                        Carpeta ausente
+                      </span>
+                    )}
                     <span className="rounded bg-slate-800 px-2 py-0.5 font-mono text-[11px] text-sky-300">
                       {managedProject.projectType}
                     </span>
@@ -112,6 +141,12 @@ export function WorkspaceManageView({
                     {managedProject.lastRemoteVersionId
                       ? ` · Versión remota: ${managedProject.lastRemoteVersionId}`
                       : ''}
+                  </p>
+                  <p className="mt-0.5 text-[11.5px] text-slate-400">
+                    {!isRemoteOnlyProject(managedProject) && !isGhostProject(managedProject)
+                      ? `${formatProjectBytes(projectSizeBytes(managedProject))} en disco (sin node_modules/.git) · último cambio ${formatDateShort(managedProject.diskUpdatedAt || managedProject.updatedAt)} · `
+                      : ''}
+                    {lastActivityLabel(managedProject)}
                   </p>
                 </div>
 

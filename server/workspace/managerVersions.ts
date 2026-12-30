@@ -13,7 +13,7 @@ import { parseVersionNumberFromId } from '../persistence/artifactOutbox.ts';
 import { buildProjectManifestSync, computeFileSha256ChunkedSync, isSecretExcludedFilename, verifyDirectoryAgainstManifest, writeFileAtomicSync } from '../persistence/projectArtifactStore.ts';
 import { createTwoFilesPatch } from 'diff';
 import { WorkspaceManagerRecoveryLayer } from './managerRecovery.ts';
-import { IGNORED_DIRS, MAX_WORKSPACE_PROJECTS, VERSIONS_ROOT, WorkspaceProjectError, ZipImportDuplicateInfo, ZipImportOptions, ZipImportProgress, ZipImportReport, computeBufferCrc32, computeBufferSha256, formatTimestamp, isSensitiveFilename, safeOwnerSlug } from './foundation.ts';
+import { IGNORED_DIRS, VERSIONS_ROOT, WorkspaceProjectError, ZipImportDuplicateInfo, ZipImportOptions, ZipImportProgress, ZipImportReport, computeBufferCrc32, computeBufferSha256, formatTimestamp, isSensitiveFilename, safeOwnerSlug } from './foundation.ts';
 
 export abstract class WorkspaceManagerVersionsLayer extends WorkspaceManagerRecoveryLayer {
   async importProjectZipFromFile(
@@ -412,7 +412,8 @@ export abstract class WorkspaceManagerVersionsLayer extends WorkspaceManagerReco
         errorCount: corruptedEntries.length,
       };
 
-      state.projects = [record, ...state.projects].slice(0, MAX_WORKSPACE_PROJECTS);
+      state.projects = [record, ...state.projects];
+      this.trimProjectsToCap(state);
       state.activePath = resolvedDir;
       this.saveWorkspaceState(state);
 

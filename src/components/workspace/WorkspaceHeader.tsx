@@ -1,6 +1,7 @@
 import type { ProjectRecord } from '../../types';
 import { formatBytesCompact } from './projectHelpers';
 import type { ZipImportUiProgress } from './projectHelpers';
+import type { ProjectLimitsInfo } from '../../utils/projectLibrary';
 import { Folder, Code2, History, Upload, FolderPlus, ShieldAlert, ShieldCheck, X } from 'lucide-react';
 import type { RefObject, Dispatch, SetStateAction } from 'react';
 
@@ -18,6 +19,7 @@ interface WorkspaceHeaderProps {
   setManagedProjectId: Dispatch<SetStateAction<string>>;
   busyAction: boolean;
   setCreateOpen: Dispatch<SetStateAction<boolean>>;
+  projectLimits: ProjectLimitsInfo | null;
   persistenceSysStatus: { remoteConfigured: boolean; ephemeralContainerWarning: boolean; pendingBackups: number; failedBackups: number; lastStoreError: string | null; adapters: { id: string; name: string; configured: boolean; available: boolean; detail: string; }[]; } | null;
   zipImportProgress: ZipImportUiProgress | null;
   handleCancelZipImport: () => Promise<void>;
@@ -26,7 +28,7 @@ interface WorkspaceHeaderProps {
 export function WorkspaceHeader({
   zipInputRef, handleImportZip, recoverZipInputRef, recoverZipTargetRef,
   handleRecoverProjectFromZip, setHubView, hubView, allRecords,
-  managedProjectId, activeProjectId, setManagedProjectId, busyAction,
+  managedProjectId, activeProjectId, setManagedProjectId, busyAction, projectLimits,
   setCreateOpen, persistenceSysStatus, zipImportProgress, handleCancelZipImport,
 }: WorkspaceHeaderProps) {
   return (
@@ -93,6 +95,13 @@ export function WorkspaceHeader({
             <History size={13} />
             Administrar y Versiones
           </button>
+          <span className="ml-2 text-[11.5px] text-[#98A8CA]" title="Proyecto activo ahora mismo">
+            Activo:{' '}
+            <strong className="text-[#7DD3FC]">
+              {allRecords.find((p) => p.projectId === activeProjectId)?.name || 'ninguno'}
+            </strong>
+            {projectLimits ? ` · ${projectLimits.count}/${projectLimits.max} proyectos` : ''}
+          </span>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">

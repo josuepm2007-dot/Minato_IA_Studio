@@ -12,7 +12,7 @@ import { parseVersionNumberFromId } from '../persistence/artifactOutbox.ts';
 import { getZipImportLimits } from '../zipImportConfig.ts';
 import JSZip from 'jszip';
 import { WorkspaceManagerProjectsLayer } from './managerProjects.ts';
-import { BACKUPS_ROOT, EXPORTS_ROOT, IGNORED_DIRS, MAX_WORKSPACE_PROJECTS, OwnerWorkspaceState, VERSIONS_ROOT, WorkspaceProjectError, computeBufferSha256, isSensitiveFilename, isStrictlyInsideRoot, safeOwnerSlug } from './foundation.ts';
+import { BACKUPS_ROOT, DELETED_PROJECT_BACKUPS_MAX, EXPORTS_ROOT, IGNORED_DIRS, OwnerWorkspaceState, VERSIONS_ROOT, WorkspaceProjectError, computeBufferSha256, isSensitiveFilename, isStrictlyInsideRoot, safeOwnerSlug } from './foundation.ts';
 import { WorkspaceManagerCoreLayer } from './managerCore.ts';
 
 export abstract class WorkspaceManagerRecoveryLayer extends WorkspaceManagerProjectsLayer {
@@ -916,7 +916,8 @@ export abstract class WorkspaceManagerRecoveryLayer extends WorkspaceManagerProj
     if (existingIdx >= 0) {
       state.projects[existingIdx] = record;
     } else {
-      state.projects = [record, ...state.projects].slice(0, MAX_WORKSPACE_PROJECTS);
+      state.projects = [record, ...state.projects];
+      this.trimProjectsToCap(state);
     }
     if (!record.deletedAt) {
       state.activePath = targetDir;
@@ -1416,6 +1417,8 @@ export abstract class WorkspaceManagerRecoveryLayer extends WorkspaceManagerProj
       lastActivityAt: checkedAt,
       versionCount: existing?.versionCount || 0,
       errorCount: existing?.errorCount || 0,
+      favorite: Boolean(existing?.favorite),
+      lastRun: existing?.lastRun ?? null,
       recoveryOutcome: outcome,
       recoverySourceKind: 'zip_archive',
       recoveryReport,
@@ -1426,7 +1429,8 @@ export abstract class WorkspaceManagerRecoveryLayer extends WorkspaceManagerProj
     if (existingIdx >= 0) {
       state.projects[existingIdx] = record;
     } else {
-      state.projects = [record, ...state.projects].slice(0, MAX_WORKSPACE_PROJECTS);
+      state.projects = [record, ...state.projects];
+      this.trimProjectsToCap(state);
     }
     if (!record.deletedAt) {
       state.activePath = targetDir;
@@ -1537,6 +1541,237 @@ export abstract class WorkspaceManagerRecoveryLayer extends WorkspaceManagerProj
     return { restored, failed };
   }
 
+
+  // Fase 27 · Respaldo previo al borrado permanente: copia recuperable en
+  // BACKUPS_ROOT/deleted-projects/<owner>/<backupId>/ (files/ + manifest.json
+  // con SHA-256). Sobrevive al borrado de carpeta, versiones, CAS y bucket;
+  // sin archivos sensibles. Se conservan los últimos DELETED_PROJECT_BACKUPS_MAX.
+  protected deletedBackupsRoot(ownerUid: string): string {
+    return path.join(BACKUPS_ROOT, 'deleted-projects', safeOwnerSlug(ownerUid));
+  }
+
+  protected createPreDeleteBackup(
+    state: OwnerWorkspaceState,
+    target: ProjectRecord
+  ): {
+    backupId: string;
+    fileCount: number;
+    sizeBytes: number;
+    excludedSensitiveCount: number;
+    prunedBackups: number;
+  } {
+    const now = new Date();
+    const stamp = now.toISOString().replace(/[:.]/g, '-');
+    const safeId = target.projectId.replace(/[^A-Za-z0-9._-]/g, '-').slice(0, 80);
+    const backupId = `${safeId}-${stamp}-${crypto.randomUUID().slice(0, 6)}`;
+    const root = this.deletedBackupsRoot(state.ownerUid);
+    const backupDir = path.join(root, backupId);
+    const filesDir = path.join(backupDir, 'files');
+    fs.mkdirSync(filesDir, { recursive: true });
+    const files: Array<{ path: string; size: number; sha256: string }> = [];
+    let sizeBytes = 0;
+    let excludedSensitiveCount = 0;
+    const folderExists =
+      Boolean(target.path) &&
+      fs.existsSync(target.path) &&
+      fs.statSync(target.path).isDirectory();
+    if (folderExists) {
+      const walk = (dir: string, depth: number) => {
+        if (depth > 24) return;
+        for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+          if (entry.isSymbolicLink()) continue;
+          const abs = path.join(dir, entry.name);
+          if (entry.isDirectory()) {
+            if (IGNORED_DIRS.has(entry.name)) continue;
+            walk(abs, depth + 1);
+            continue;
+          }
+          if (!entry.isFile()) continue;
+          if (isSensitiveFilename(entry.name)) {
+            excludedSensitiveCount += 1;
+            continue;
+          }
+          const rel = path.relative(target.path, abs).split(path.sep).join('/');
+          const dst = path.join(filesDir, ...rel.split('/'));
+          fs.mkdirSync(path.dirname(dst), { recursive: true });
+          fs.copyFileSync(abs, dst);
+          const size = fs.statSync(dst).size;
+          files.push({ path: rel, size, sha256: computeBufferSha256(fs.readFileSync(dst)) });
+          sizeBytes += size;
+        }
+      };
+      walk(target.path, 0);
+    }
+    const manifest = {
+      backupId,
+      projectId: target.projectId,
+      name: target.name,
+      description: target.description,
+      goal: target.goal,
+      projectType: target.projectType,
+      techStack: target.techStack,
+      customInstructions: target.customInstructions,
+      status: target.status,
+      favorite: Boolean(target.favorite),
+      ghostFolder: !folderExists,
+      deletedAt: now.toISOString(),
+      fileCount: files.length,
+      sizeBytes,
+      excludedSensitiveCount,
+      files,
+    };
+    fs.writeFileSync(
+      path.join(backupDir, 'manifest.json'),
+      JSON.stringify(manifest, null, 2),
+      'utf-8'
+    );
+    // Poda declarada: solo los últimos N respaldos de borrado por dueño.
+    let prunedBackups = 0;
+    const existing = this.listDeletedProjectBackups(state.ownerUid);
+    for (const old of existing.slice(DELETED_PROJECT_BACKUPS_MAX)) {
+      const oldDir = path.join(root, old.backupId);
+      if (isStrictlyInsideRoot(oldDir, root)) {
+        fs.rmSync(oldDir, { recursive: true, force: true });
+        prunedBackups += 1;
+      }
+    }
+    return {
+      backupId,
+      fileCount: files.length,
+      sizeBytes,
+      excludedSensitiveCount,
+      prunedBackups,
+    };
+  }
+
+  listDeletedProjectBackups(ownerUid = 'local'): Array<{
+    backupId: string;
+    projectId: string;
+    name: string;
+    deletedAt: string;
+    fileCount: number;
+    sizeBytes: number;
+    excludedSensitiveCount: number;
+  }> {
+    const state = this.getOrCreateOwnerState(ownerUid);
+    const root = this.deletedBackupsRoot(state.ownerUid);
+    if (!fs.existsSync(root)) return [];
+    const out: ReturnType<WorkspaceManagerRecoveryLayer['listDeletedProjectBackups']> = [];
+    for (const entry of fs.readdirSync(root, { withFileTypes: true })) {
+      if (!entry.isDirectory() || entry.isSymbolicLink()) continue;
+      try {
+        const manifest = JSON.parse(
+          fs.readFileSync(path.join(root, entry.name, 'manifest.json'), 'utf-8')
+        ) as Record<string, unknown>;
+        out.push({
+          backupId: String(manifest.backupId || entry.name),
+          projectId: String(manifest.projectId || ''),
+          name: String(manifest.name || entry.name),
+          deletedAt: String(manifest.deletedAt || ''),
+          fileCount: Number(manifest.fileCount || 0),
+          sizeBytes: Number(manifest.sizeBytes || 0),
+          excludedSensitiveCount: Number(manifest.excludedSensitiveCount || 0),
+        });
+      } catch {
+        // manifiesto ilegible: no se lista como respaldo sano
+      }
+    }
+    return out.sort((a, b) => b.deletedAt.localeCompare(a.deletedAt));
+  }
+
+  restoreDeletedProjectBackup(
+    backupId: string,
+    ownerUid = 'local'
+  ): { project: ProjectRecord; restoredFiles: number } {
+    const state = this.getOrCreateOwnerState(ownerUid);
+    const cleanId = String(backupId || '').trim();
+    if (!cleanId || cleanId.includes('/') || cleanId.includes('\\') || cleanId.includes('..')) {
+      throw new WorkspaceProjectError('PROJECT_INVALID', 'Respaldo de borrado inválido.', 400);
+    }
+    const root = this.deletedBackupsRoot(state.ownerUid);
+    const backupDir = path.join(root, cleanId);
+    if (!isStrictlyInsideRoot(backupDir, root) || !fs.existsSync(path.join(backupDir, 'manifest.json'))) {
+      throw new WorkspaceProjectError(
+        'PROJECT_NOT_FOUND',
+        'Ese respaldo de borrado ya no existe (pudo salir por el tope de respaldos).',
+        404
+      );
+    }
+    const manifest = JSON.parse(
+      fs.readFileSync(path.join(backupDir, 'manifest.json'), 'utf-8')
+    ) as {
+      name?: string;
+      description?: string;
+      goal?: string;
+      projectType?: ProjectType;
+      techStack?: string[];
+      customInstructions?: string;
+      favorite?: boolean;
+      files?: Array<{ path: string; size: number; sha256: string }>;
+    };
+    const filesDir = path.join(backupDir, 'files');
+    // Verificar SHA-256 antes de crear nada: respaldo dañado no se restaura a medias.
+    for (const f of manifest.files || []) {
+      const abs = path.join(filesDir, ...f.path.split('/'));
+      if (!fs.existsSync(abs) || computeBufferSha256(fs.readFileSync(abs)) !== f.sha256) {
+        throw new WorkspaceProjectError(
+          'PROJECT_INVALID',
+          `El respaldo está dañado: "${f.path}" no coincide con su SHA-256. No se restauró nada.`,
+          409
+        );
+      }
+    }
+    const desired = manifest.name?.trim() || 'Proyecto restaurado';
+    const taken = new Set(state.projects.map((p) => p.name.trim().toLowerCase()));
+    let name = desired;
+    if (taken.has(name.toLowerCase())) name = `${desired} (restaurado)`;
+    for (let i = 2; taken.has(name.toLowerCase()) && i < 1000; i += 1) {
+      name = `${desired} (restaurado ${i})`;
+    }
+    const previousActivePath = state.activePath;
+    const created = this.createStructuredProject(
+      {
+        name,
+        description: manifest.description || '',
+        goal: manifest.goal || '',
+        projectType: manifest.projectType || 'web',
+        techStack: manifest.techStack || [],
+        customInstructions: manifest.customInstructions || '',
+        initialFiles: [{ path: 'README.md', content: `# ${name}\n` }],
+      },
+      state.ownerUid
+    );
+    let restoredFiles = 0;
+    for (const f of manifest.files || []) {
+      if (f.path === 'project.json') continue; // identidad nueva
+      const src = path.join(filesDir, ...f.path.split('/'));
+      const dst = this.safePath(f.path, created.path, false, state.ownerUid);
+      fs.mkdirSync(path.dirname(dst), { recursive: true });
+      fs.copyFileSync(src, dst);
+      restoredFiles += 1;
+    }
+    if (manifest.favorite) {
+      this.updateProjectMetadata(created.projectId, { favorite: true }, state.ownerUid);
+    }
+    if (previousActivePath && previousActivePath !== created.path) {
+      state.activePath = previousActivePath;
+      this.saveWorkspaceState(state);
+    }
+    this.recordOperation(
+      'restore_deleted_backup',
+      created.path,
+      `Proyecto restaurado desde respaldo previo al borrado: ${name} (${restoredFiles} archivo(s))`,
+      'ok',
+      created.path,
+      state.ownerUid,
+      { projectId: created.projectId, actorType: 'user' }
+    );
+    return {
+      project: this.getProjectRecord(created.projectId, state.ownerUid) || created,
+      restoredFiles,
+    };
+  }
+
   permanentlyDeleteProject(
     projectIdOrPath: string,
     ownerUid = 'local',
@@ -1554,6 +1789,13 @@ export abstract class WorkspaceManagerRecoveryLayer extends WorkspaceManagerProj
     nextActiveProjectId?: string;
     cleanedVersions: number;
     cleanedBackups: number;
+    preDeleteBackup: {
+      backupId: string;
+      fileCount: number;
+      sizeBytes: number;
+      excludedSensitiveCount: number;
+      prunedBackups: number;
+    };
   } {
     if (options?.confirmed === false) {
       throw new WorkspaceProjectError(
@@ -1569,6 +1811,17 @@ export abstract class WorkspaceManagerRecoveryLayer extends WorkspaceManagerProj
         'PROJECT_INVALID',
         `El proyecto "${target.name}" no está en la papelera. Envíalo primero a la papelera antes de eliminarlo permanentemente.`,
         409
+      );
+    }
+    // Fase 27: respaldo previo recuperable ANTES de borrar; si falla, no se borra.
+    let preDeleteBackup: ReturnType<WorkspaceManagerRecoveryLayer['createPreDeleteBackup']>;
+    try {
+      preDeleteBackup = this.createPreDeleteBackup(state, target);
+    } catch (err) {
+      throw new WorkspaceProjectError(
+        'PROJECT_INVALID',
+        `No se eliminó "${target.name}": falló el respaldo previo recuperable (${err instanceof Error ? err.message : String(err)}).`,
+        500
       );
     }
     state.projects = state.projects.filter((p) => p.projectId !== target.projectId);
@@ -1657,6 +1910,7 @@ export abstract class WorkspaceManagerRecoveryLayer extends WorkspaceManagerProj
       nextActiveProjectId: nextActiveRec?.projectId,
       cleanedVersions,
       cleanedBackups,
+      preDeleteBackup,
     };
   }
 
@@ -1674,6 +1928,7 @@ export abstract class WorkspaceManagerRecoveryLayer extends WorkspaceManagerProj
       deletedLocal: boolean;
       cleanedVersions: number;
       cleanedBackups: number;
+      preDeleteBackup?: { backupId: string; fileCount: number; sizeBytes: number };
     }>;
     failed: Array<{ projectId: string; error: string; code?: ProjectErrorCode }>;
   } {
@@ -1689,6 +1944,7 @@ export abstract class WorkspaceManagerRecoveryLayer extends WorkspaceManagerProj
       deletedLocal: boolean;
       cleanedVersions: number;
       cleanedBackups: number;
+      preDeleteBackup?: { backupId: string; fileCount: number; sizeBytes: number };
     }> = [];
     const failed: Array<{ projectId: string; error: string; code?: ProjectErrorCode }> = [];
     const seen = new Set<string>();
@@ -1707,6 +1963,7 @@ export abstract class WorkspaceManagerRecoveryLayer extends WorkspaceManagerProj
           deletedLocal: res.deletedLocal,
           cleanedVersions: res.cleanedVersions,
           cleanedBackups: res.cleanedBackups,
+          preDeleteBackup: res.preDeleteBackup,
         });
       } catch (err: unknown) {
         failed.push({
@@ -1731,7 +1988,14 @@ export abstract class WorkspaceManagerRecoveryLayer extends WorkspaceManagerProj
   async exportProjectZip(
     projectIdOrPath: string,
     ownerUid = 'local'
-  ): Promise<{ filename: string; buffer: Buffer; fileCount: number }> {
+  ): Promise<{
+    filename: string;
+    buffer: Buffer;
+    fileCount: number;
+    skippedSensitiveCount: number;
+    skippedOversizedCount: number;
+    truncatedCount: number;
+  }> {
     const state = this.getOrCreateOwnerState(ownerUid);
     const rec = this.getProjectRecord(projectIdOrPath, state.ownerUid);
     const root = rec
@@ -1740,19 +2004,35 @@ export abstract class WorkspaceManagerRecoveryLayer extends WorkspaceManagerProj
     const limits = getZipImportLimits();
     const zip = new JSZip();
     const files = this.listFiles('', root, limits.maxListFiles, state.ownerUid);
+    // Fase 27: ninguna omisión en silencio — sensibles, grandes y truncado
+    // por tope de listado se cuentan y viajan en cabeceras de la ruta.
+    const diskTotal = this.countProjectEntries(root).diskFileCount;
     let added = 0;
+    let skippedSensitiveCount = 0;
+    let skippedOversizedCount = 0;
     for (const f of files) {
-      if (isSensitiveFilename(path.basename(f.path))) continue;
-      if (limits.maxSingleFileBytes > 0 && f.size > limits.maxSingleFileBytes) continue;
+      if (isSensitiveFilename(path.basename(f.path))) {
+        skippedSensitiveCount += 1;
+        continue;
+      }
+      if (limits.maxSingleFileBytes > 0 && f.size > limits.maxSingleFileBytes) {
+        skippedOversizedCount += 1;
+        continue;
+      }
       try {
         const abs = this.safePath(f.path, root, false, state.ownerUid);
         const bytes = fs.readFileSync(abs);
         zip.file(f.path, bytes);
         added += 1;
       } catch {
+        skippedOversizedCount += 1;
         continue;
       }
     }
+    const truncatedCount = Math.max(
+      0,
+      diskTotal - files.length
+    );
     const baseName = (rec?.name || path.basename(root) || 'minato-project')
       .toLowerCase()
       .replace(/[^a-z0-9._-]+/g, '-');
@@ -1765,6 +2045,9 @@ export abstract class WorkspaceManagerRecoveryLayer extends WorkspaceManagerProj
       filename: `${baseName}.zip`,
       buffer,
       fileCount: added,
+      skippedSensitiveCount,
+      skippedOversizedCount,
+      truncatedCount,
     };
   }
 

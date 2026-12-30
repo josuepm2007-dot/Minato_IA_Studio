@@ -171,10 +171,14 @@ const SENSITIVE_FILENAMES = new Set([
   'credentials.json',
   'id_rsa',
   'id_ed25519',
+  'id_ecdsa',
+  'id_dsa',
   'service-account.json',
   'serviceaccount.json',
   '.npmrc',
   '.pypirc',
+  '.netrc',
+  '.envrc',
 ]);
 
 const SENSITIVE_SUFFIXES = ['.pem', '.key', '.p12', '.pfx', '.jks', '.keystore'];
@@ -182,10 +186,31 @@ const SENSITIVE_SUFFIXES = ['.pem', '.key', '.p12', '.pfx', '.jks', '.keystore']
 const SAFE_ENV_TEMPLATES = new Set(['.env.example', '.env.sample', '.env.template']);
 
 export function isSecretExcludedFilename(filename: string): boolean {
+  // Fase 27: paridad con isSensitiveFilename (foundation): .envrc, id_*,
+  // credenciales/service-account JSON con prefijo; la .pub es pública.
   const lower = filename.toLowerCase();
   if (SAFE_ENV_TEMPLATES.has(lower)) return false;
+  if (lower.endsWith('.pub')) return false;
   if (lower === '.env' || lower.startsWith('.env.')) return true;
   if (SENSITIVE_FILENAMES.has(lower)) return true;
+  if (
+    lower.startsWith('id_rsa') ||
+    lower.startsWith('id_ed25519') ||
+    lower.startsWith('id_ecdsa') ||
+    lower.startsWith('id_dsa')
+  ) {
+    return true;
+  }
+  if (
+    lower.endsWith('.json') &&
+    (lower.includes('service-account') ||
+      lower.includes('service_account') ||
+      lower.startsWith('firebase-adminsdk') ||
+      lower.includes('credentials') ||
+      lower.includes('secrets'))
+  ) {
+    return true;
+  }
   return SENSITIVE_SUFFIXES.some((suffix) => lower.endsWith(suffix));
 }
 

@@ -495,11 +495,57 @@ export function createWorkspaceRouter(
         ownerUid,
         activePath: workspace.getActivePath(ownerUid),
         projects: records,
+        // Fase 27: tope visible N/tope + expulsiones + respaldos de borrado.
+        limits: {
+          ...workspace.getProjectLimits(ownerUid),
+          deletedBackupsCount: workspace.listDeletedProjectBackups(ownerUid).length,
+        },
+        deletedBackups: workspace.listDeletedProjectBackups(ownerUid),
       });
     } catch (err: unknown) {
       res.status(400).json({
         error: err instanceof Error ? err.message : String(err),
       });
+    }
+  });
+
+
+  // Fase 27: respaldos previos al borrado permanente, restaurables.
+  router.get('/workspace/projects/deleted-backups', (req, res) => {
+    try {
+      const ownerUid = resolveOwnerUid(req);
+      res.json({
+        deletedBackups: workspace.listDeletedProjectBackups(ownerUid),
+        limits: workspace.getProjectLimits(ownerUid),
+      });
+    } catch (err: unknown) {
+      sendProjectError(res, err);
+    }
+  });
+
+  router.post('/workspace/projects/deleted-backups/:backupId/restore', (req, res) => {
+    try {
+      const ownerUid = resolveOwnerUid(req);
+      const result = workspace.restoreDeletedProjectBackup(req.params.backupId, ownerUid);
+      const { activePath, activeProjectId } = syncActiveSettings(
+        workspace,
+        studioStore,
+        ownerUid
+      );
+      res.json({
+        ...result,
+        activePath,
+        activeProjectId,
+        projects: workspace.listProjects(ownerUid),
+        projectRecords: workspace.listProjectRecords(ownerUid, {
+          includeArchived: true,
+          includeTrashed: true,
+        }),
+        deletedBackups: workspace.listDeletedProjectBackups(ownerUid),
+        limits: workspace.getProjectLimits(ownerUid),
+      });
+    } catch (err: unknown) {
+      sendProjectError(res, err);
     }
   });
 
@@ -1011,6 +1057,11 @@ export function createWorkspaceRouter(
     try {
       const ownerUid = resolveOwnerUid(req);
       const exported = await workspace.exportProjectZip(req.params.projectId, ownerUid);
+      // Fase 27: omisiones declaradas, nunca en silencio.
+      res.setHeader('X-Minato-Export-Files', String(exported.fileCount));
+      res.setHeader('X-Minato-Export-Skipped-Sensitive', String(exported.skippedSensitiveCount));
+      res.setHeader('X-Minato-Export-Skipped-Oversized', String(exported.skippedOversizedCount));
+      res.setHeader('X-Minato-Export-Truncated', String(exported.truncatedCount));
       res.setHeader('Content-Type', 'application/zip');
       res.setHeader(
         'Content-Disposition',

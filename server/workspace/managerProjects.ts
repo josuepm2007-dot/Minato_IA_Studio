@@ -9,7 +9,7 @@ import { isSecretExcludedFilename, writeFileAtomicSync, type ArtifactPersistence
 import crypto from 'node:crypto';
 import { invalidateProjectTechInventory } from '../capabilities/projectTechInventory.ts';
 import { WorkspaceManagerCoreLayer } from './managerCore.ts';
-import { BACKUPS_ROOT, BackupManifest, IGNORED_DIRS, MAX_WORKSPACE_PROJECTS, OwnerWorkspaceState, SANDBOX_ROOT, SHOULD_PERSIST_WORKSPACE_STATE, WorkspaceActor, WorkspaceProjectError, computeFileSha256, isForbiddenSystemPath, isSensitiveFilename, isStrictlyInsideRoot, normalizeOwnerUid, stableProjectId } from './foundation.ts';
+import { BACKUPS_ROOT, BackupManifest, IGNORED_DIRS, DELETED_PROJECT_BACKUPS_MAX, MAX_WORKSPACE_PROJECTS, OwnerWorkspaceState, PROJECTS_WARN_AT, SANDBOX_ROOT, SHOULD_PERSIST_WORKSPACE_STATE, WorkspaceActor, WorkspaceProjectError, computeFileSha256, isForbiddenSystemPath, isSensitiveFilename, isStrictlyInsideRoot, normalizeOwnerUid, stableProjectId } from './foundation.ts';
 
 export abstract class WorkspaceManagerProjectsLayer extends WorkspaceManagerCoreLayer {
   ensureDemoWorkspace(ownerUid = 'local'): string {
@@ -109,6 +109,9 @@ export abstract class WorkspaceManagerProjectsLayer extends WorkspaceManagerCore
       lastError: raw.lastError,
       versionCount: typeof raw.versionCount === 'number' ? raw.versionCount : 0,
       errorCount: typeof raw.errorCount === 'number' ? raw.errorCount : 0,
+      favorite: Boolean(raw.favorite),
+      ...(raw.favoriteAt ? { favoriteAt: raw.favoriteAt } : {}),
+      lastRun: raw.lastRun && typeof raw.lastRun.at === 'string' ? raw.lastRun : null,
     };
   }
 
@@ -123,6 +126,8 @@ export abstract class WorkspaceManagerProjectsLayer extends WorkspaceManagerCore
             projects: state.projects.map((p) => p.path),
             projectRecords: state.projects,
             demoSeedDismissed: Boolean(state.demoSeedDismissed),
+            projectsEvictedTotal: state.projectsEvictedTotal || 0,
+            lastEvictedProject: state.lastEvictedProject || null,
           },
           null,
           2
@@ -136,6 +141,53 @@ export abstract class WorkspaceManagerProjectsLayer extends WorkspaceManagerCore
         console.error(`[Minato Workspace] ${state.lastPersistenceError}`);
       }
     }
+  }
+
+
+  /**
+   * Fase 27: aplica el tope de proyectos contando expulsiones. Nunca sale
+   * el activo ni un favorito mientras haya otro candidato; la expulsión
+   * queda contada y con nombre/fecha para mostrarla, no en silencio.
+   */
+  protected trimProjectsToCap(state: OwnerWorkspaceState): void {
+    while (state.projects.length > MAX_WORKSPACE_PROJECTS) {
+      let victimIdx = -1;
+      for (let i = state.projects.length - 1; i >= 0; i -= 1) {
+        const cand = state.projects[i];
+        if (cand.path === state.activePath) continue;
+        if (cand.favorite) continue;
+        victimIdx = i;
+        break;
+      }
+      if (victimIdx < 0) victimIdx = state.projects.length - 1;
+      const [victim] = state.projects.splice(victimIdx, 1);
+      state.projectsEvictedTotal = (state.projectsEvictedTotal || 0) + 1;
+      state.lastEvictedProject = {
+        name: victim.name,
+        projectId: victim.projectId,
+        at: new Date().toISOString(),
+      };
+    }
+  }
+
+  /** Fase 27: tope visible N/tope con expulsiones contadas. */
+  getProjectLimits(ownerUid = 'local'): {
+    count: number;
+    max: number;
+    warnAt: number;
+    evictedTotal: number;
+    lastEvicted: { name: string; projectId: string; at: string } | null;
+    deletedBackupsMax: number;
+  } {
+    const state = this.getOrCreateOwnerState(ownerUid);
+    return {
+      count: state.projects.length,
+      max: MAX_WORKSPACE_PROJECTS,
+      warnAt: PROJECTS_WARN_AT,
+      evictedTotal: state.projectsEvictedTotal || 0,
+      lastEvicted: state.lastEvictedProject || null,
+      deletedBackupsMax: DELETED_PROJECT_BACKUPS_MAX,
+    };
   }
 
   protected discoverSandboxProjectsForState(state: OwnerWorkspaceState): void {
@@ -201,7 +253,7 @@ export abstract class WorkspaceManagerProjectsLayer extends WorkspaceManagerCore
           );
         }
       }
-      state.projects = state.projects.slice(0, MAX_WORKSPACE_PROJECTS);
+      this.trimProjectsToCap(state);
     } catch {
       // ignore discovery failures
     }
@@ -218,10 +270,18 @@ export abstract class WorkspaceManagerProjectsLayer extends WorkspaceManagerCore
         projects?: string[];
         projectRecords?: ProjectRecord[];
         demoSeedDismissed?: boolean;
+        projectsEvictedTotal?: number;
+        lastEvictedProject?: { name: string; projectId: string; at: string } | null;
       };
 
       if (raw.demoSeedDismissed === true) {
         state.demoSeedDismissed = true;
+      }
+      if (typeof raw.projectsEvictedTotal === 'number') {
+        state.projectsEvictedTotal = raw.projectsEvictedTotal;
+      }
+      if (raw.lastEvictedProject) {
+        state.lastEvictedProject = raw.lastEvictedProject;
       }
 
       if (Array.isArray(raw.projectRecords)) {
@@ -270,7 +330,7 @@ export abstract class WorkspaceManagerProjectsLayer extends WorkspaceManagerCore
           }
         }
       }
-      state.projects = state.projects.slice(0, MAX_WORKSPACE_PROJECTS);
+      this.trimProjectsToCap(state);
 
       if (typeof raw.activePath === 'string' && raw.activePath.trim()) {
         try {
@@ -280,14 +340,16 @@ export abstract class WorkspaceManagerProjectsLayer extends WorkspaceManagerCore
             state.projects = [
               existing,
               ...state.projects.filter((p) => p.path !== validatedActive),
-            ].slice(0, MAX_WORKSPACE_PROJECTS);
+            ];
+            this.trimProjectsToCap(state);
             state.activePath = validatedActive;
           } else if (!existing) {
             const created = this.toProjectRecord(state, {
               name: path.basename(validatedActive) || validatedActive,
               path: validatedActive,
             });
-            state.projects = [created, ...state.projects].slice(0, MAX_WORKSPACE_PROJECTS);
+            state.projects = [created, ...state.projects];
+            this.trimProjectsToCap(state);
             state.activePath = validatedActive;
           }
         } catch {
@@ -349,6 +411,17 @@ export abstract class WorkspaceManagerProjectsLayer extends WorkspaceManagerCore
     }
     if (matchedProj) {
       matchedProj.lastActivityAt = full.timestamp;
+      // Fase 27: última corrida real que tocó el proyecto (qué y cuándo).
+      if (ev.runId || ev.sessionId || (ev.agentName && ev.agentName !== 'Usuario' && ev.agentName !== 'Sistema')) {
+        matchedProj.lastRun = {
+          ...(ev.runId ? { runId: ev.runId } : {}),
+          ...(ev.sessionId ? { sessionId: ev.sessionId } : {}),
+          ...(ev.agentName ? { agentName: ev.agentName } : {}),
+          label: ev.message.slice(0, 180),
+          ...(ev.source ? { source: String(ev.source) } : {}),
+          at: full.timestamp,
+        };
+      }
       if (ev.agentName) {
         matchedProj.lastAgentAction = `${ev.agentName}: ${ev.message}`.slice(0, 180);
       }
@@ -622,11 +695,17 @@ export abstract class WorkspaceManagerProjectsLayer extends WorkspaceManagerCore
       }
       let fileCount = 0;
       let folderCount = 0;
+      let diskFileCount = 0;
+      let diskSizeBytes = 0;
+      let diskUpdatedAt: string | undefined;
       let stubOnly = false;
       if (localExists) {
         const counts = this.countProjectEntries(p.path);
         fileCount = counts.fileCount;
         folderCount = counts.folderCount;
+        diskFileCount = counts.diskFileCount;
+        diskSizeBytes = counts.diskSizeBytes;
+        diskUpdatedAt = counts.diskUpdatedAt;
         stubOnly = this.isMetadataStubOnlyDir(p.path, fileCount);
       }
       const deletedBackupCount = localExists
@@ -667,15 +746,22 @@ export abstract class WorkspaceManagerProjectsLayer extends WorkspaceManagerCore
       return {
         ...p,
         localExists,
+        // Fase 27: fantasma declarado, nunca listado como sano.
+        missingFolder: !localExists,
+        favorite: Boolean(p.favorite),
+        lastRun: p.lastRun ?? null,
         fileCount,
         folderCount,
+        diskFileCount,
+        diskSizeBytes,
+        ...(diskUpdatedAt ? { diskUpdatedAt } : {}),
         deletedBackupCount,
         ...(lastBackupAt ? { lastBackupAt } : {}),
         integrityStatus,
         persistenceStatus: persistedStatus,
         metadataSyncStatus: p.syncStatus || 'local_only',
         treeHash: casLatest?.treeHash || outboxRec?.treeHash || p.treeHash,
-        totalBytes: casLatest?.totalBytes ?? outboxRec?.totalBytes ?? p.totalBytes,
+        totalBytes: localExists ? diskSizeBytes : casLatest?.totalBytes ?? outboxRec?.totalBytes ?? p.totalBytes,
         excludedFileCount: casLatest?.excludedFiles.length ?? outboxRec?.excludedFileCount ?? p.excludedFileCount,
         lastLocalSnapshotAt: outboxRec?.lastLocalSnapshotAt || casLatest?.createdAt || p.lastLocalSnapshotAt,
         lastRemoteBackupAt: outboxRec?.lastRemoteBackupAt || p.lastRemoteBackupAt,
@@ -719,7 +805,12 @@ export abstract class WorkspaceManagerProjectsLayer extends WorkspaceManagerCore
           p.techStack.some((t) => t.toLowerCase().includes(needle))
       );
     }
-    return items.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+    // Fase 27: favoritos arriba; luego fecha real de disco/registro.
+    return items.sort((a, b) => {
+      const fav = Number(Boolean(b.favorite)) - Number(Boolean(a.favorite));
+      if (fav !== 0) return fav;
+      return (b.diskUpdatedAt || b.updatedAt).localeCompare(a.diskUpdatedAt || a.updatedAt);
+    });
   }
 
   getAuthorizedProjectPath(
@@ -876,7 +967,8 @@ export abstract class WorkspaceManagerProjectsLayer extends WorkspaceManagerCore
     state.projects = [
       record,
       ...state.projects.filter((p) => p.path !== resolved),
-    ].slice(0, MAX_WORKSPACE_PROJECTS);
+    ];
+    this.trimProjectsToCap(state);
     state.activePath = resolved;
     this.saveWorkspaceState(state);
     this.recordOperation(
@@ -1009,8 +1101,9 @@ export abstract class WorkspaceManagerProjectsLayer extends WorkspaceManagerCore
       errorCount: 0,
     };
 
-    state.projects = [record, ...state.projects].slice(0, MAX_WORKSPACE_PROJECTS);
+    state.projects = [record, ...state.projects];
     state.activePath = resolvedDir;
+    this.trimProjectsToCap(state);
 
     for (const f of starterFiles) {
       const target = this.safePath(f.path, resolvedDir, false, state.ownerUid);
@@ -1082,6 +1175,7 @@ export abstract class WorkspaceManagerProjectsLayer extends WorkspaceManagerCore
       archived?: boolean;
       lastAgentAction?: string;
       lastError?: string;
+      favorite?: boolean;
     },
     ownerUid = 'local'
   ): ProjectRecord {
@@ -1127,6 +1221,12 @@ export abstract class WorkspaceManagerProjectsLayer extends WorkspaceManagerCore
         : {}),
       ...(patch.lastAgentAction !== undefined ? { lastAgentAction: patch.lastAgentAction } : {}),
       ...(patch.lastError !== undefined ? { lastError: patch.lastError } : {}),
+      ...(patch.favorite !== undefined
+        ? {
+            favorite: Boolean(patch.favorite),
+            favoriteAt: patch.favorite ? now : undefined,
+          }
+        : {}),
       updatedAt: now,
       lastSavedAt: now,
     };
@@ -1191,7 +1291,23 @@ export abstract class WorkspaceManagerProjectsLayer extends WorkspaceManagerCore
       projectIdOrPath,
       'Proyecto origen no encontrado.'
     );
-    const copyName = newName?.trim() || `${source.name} (Copia)`;
+    // Fase 27: duplicar un fantasma no crea una copia vacía fingida.
+    if (!fs.existsSync(source.path) || !fs.statSync(source.path).isDirectory()) {
+      throw new WorkspaceProjectError(
+        'LOCAL_FILES_MISSING',
+        `No se puede duplicar "${source.name}": su carpeta local no existe en este equipo. Recupéralo primero.`,
+        409
+      );
+    }
+    // Fase 27: nombre único («X copia», «X copia 2»…) sin pisar el original
+    // ni otra copia; y duplicar no cambia el proyecto activo.
+    const desiredName = newName?.trim() || `${source.name} copia`;
+    const taken = new Set(state.projects.map((p) => p.name.trim().toLowerCase()));
+    let copyName = desiredName;
+    for (let i = 2; taken.has(copyName.trim().toLowerCase()) && i < 1000; i += 1) {
+      copyName = `${desiredName} ${i}`;
+    }
+    const previousActivePath = state.activePath;
     const created = this.createStructuredProject(
       {
         name: copyName,
@@ -1229,10 +1345,13 @@ export abstract class WorkspaceManagerProjectsLayer extends WorkspaceManagerCore
         }
       }
     };
-    if (fs.existsSync(source.path) && fs.statSync(source.path).isDirectory()) {
-      copyRecursive(source.path);
-    }
+    copyRecursive(source.path);
     invalidateProjectTechInventory(created.path);
+    // Restaurar el activo previo: la copia no se vuelve activa sola.
+    if (previousActivePath && previousActivePath !== created.path) {
+      state.activePath = previousActivePath;
+      this.saveWorkspaceState(state);
+    }
 
     if (copyErrors.length > 0) {
       throw new WorkspaceProjectError(
@@ -1322,9 +1441,26 @@ export abstract class WorkspaceManagerProjectsLayer extends WorkspaceManagerCore
     return { ...state.projects[idx] };
   }
 
-  protected countProjectEntries(rootDir: string): { fileCount: number; folderCount: number } {
+  protected countProjectEntries(rootDir: string): {
+    fileCount: number;
+    folderCount: number;
+    diskFileCount: number;
+    diskSizeBytes: number;
+    diskUpdatedAt?: string;
+  } {
     let fileCount = 0;
     let folderCount = 0;
+    // Fase 27: tamaño/fecha reales de disco. fileCount sigue sin sensibles
+    // (como antes); disk* cuenta todo lo no ignorado (node_modules/.git
+    // fuera, declarado en pantalla) sin nombrar sensibles.
+    let diskFileCount = 0;
+    let diskSizeBytes = 0;
+    let newestMs = 0;
+    try {
+      newestMs = fs.statSync(rootDir).mtimeMs;
+    } catch {
+      newestMs = 0;
+    }
     const walk = (dir: string, depth: number) => {
       if (depth > 20) return;
       let entries: fs.Dirent[];
@@ -1340,13 +1476,27 @@ export abstract class WorkspaceManagerProjectsLayer extends WorkspaceManagerCore
           folderCount += 1;
           walk(path.join(dir, entry.name), depth + 1);
         } else if (entry.isFile()) {
+          diskFileCount += 1;
+          try {
+            const st = fs.statSync(path.join(dir, entry.name));
+            diskSizeBytes += st.size;
+            if (st.mtimeMs > newestMs) newestMs = st.mtimeMs;
+          } catch {
+            // archivo desaparecido a mitad del conteo: no inventar tamaño
+          }
           if (isSensitiveFilename(entry.name)) continue;
           fileCount += 1;
         }
       }
     };
     walk(rootDir, 0);
-    return { fileCount, folderCount };
+    return {
+      fileCount,
+      folderCount,
+      diskFileCount,
+      diskSizeBytes,
+      ...(newestMs > 0 ? { diskUpdatedAt: new Date(newestMs).toISOString() } : {}),
+    };
   }
 
   protected countDeletedBackups(rootDir: string, ownerUid = 'local'): number {

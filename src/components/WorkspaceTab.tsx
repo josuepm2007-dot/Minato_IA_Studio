@@ -23,7 +23,6 @@ import {
 import { persistenceSyncManager } from '../services/persistenceSyncManager';
 import {
   apiFetch,
-  fetchAuthenticatedBlobUrl,
   readJsonResponse,
   requestServerApproval,
 } from '../utils/http';
@@ -31,6 +30,21 @@ import {
   extractPendingProjectOps,
   mergeProjectRecords,
 } from '../utils/projectSync';
+import {
+  deleteConfirmationText,
+  filterProjects,
+  formatProjectBytes,
+  listLocalFavoriteProjectIds,
+  projectSizeBytes,
+  setLocalFavoriteProjectId,
+  sortProjects,
+  trashConfirmationText,
+  uniqueProjectName,
+  type DeletedProjectBackupInfo,
+  type ProjectDateFilter,
+  type ProjectLimitsInfo,
+  type ProjectSort,
+} from '../utils/projectLibrary';
 import {
   buildTree,
   formatBytesCompact,
@@ -127,6 +141,13 @@ export function WorkspaceTab({
   const [currentFile, setCurrentFile] = useState<string | null>(null);
   const [editorText, setEditorText] = useState('');
   const [savedText, setSavedText] = useState('');
+  // Fase 27: el editor recuerda de qué proyecto salió el archivo y su SHA,
+  // para no guardar en el activo si cambió ni pisar cambios de agentes.
+  const [openedFileMeta, setOpenedFileMeta] = useState<{
+    projectId?: string;
+    projectPath?: string;
+    sha256?: string;
+  } | null>(null);
   const [collapsedDirs, setCollapsedDirs] = useState<Set<string>>(new Set());
 
   // Proyectos Hub state
@@ -135,7 +156,14 @@ export function WorkspaceTab({
   const [scopeTab, setScopeTab] = useState<'active' | 'archived' | 'trashed'>('active');
   const [typeFilter, setTypeFilter] = useState<ProjectType | 'all'>('all');
   const [statusFilter, setStatusFilter] = useState<ProjectStatus | 'all'>('all');
-  const [sortBy, setSortBy] = useState<'recent' | 'name' | 'errors'>('recent');
+  const [sortBy, setSortBy] = useState<ProjectSort>('recent');
+  const [dateFilter, setDateFilter] = useState<ProjectDateFilter>('all');
+  const [favoritesOnly, setFavoritesOnly] = useState(false);
+  const [projectLimits, setProjectLimits] = useState<ProjectLimitsInfo | null>(null);
+  const [deletedBackups, setDeletedBackups] = useState<DeletedProjectBackupInfo[]>([]);
+  const [localFavoriteIds, setLocalFavoriteIds] = useState<string[]>(() =>
+    listLocalFavoriteProjectIds()
+  );
 
   // Create structured project modal
   const [createOpen, setCreateOpen] = useState(false);
@@ -230,7 +258,11 @@ export function WorkspaceTab({
       const data = await readJsonResponse<{
         ownerUid?: string;
         projects?: ProjectRecord[];
+        limits?: ProjectLimitsInfo;
+        deletedBackups?: DeletedProjectBackupInfo[];
       }>(res, '');
+      if (data.limits) setProjectLimits(data.limits);
+      if (Array.isArray(data.deletedBackups)) setDeletedBackups(data.deletedBackups);
       // Never overwrite signed-in user projects with a mismatched owner response
       if (cloudUid && data.ownerUid && data.ownerUid !== cloudUid) {
         setRecordsLoadError('Sesión sincronizándose; reintenta en unos segundos.');
@@ -496,28 +528,27 @@ export function WorkspaceTab({
     }
   }, [hubView, managedProject, loadManagedDetails, fetchProjectTechInventory]);
 
+  const effectiveRecords = useMemo(
+    () =>
+      allRecords.map((p) =>
+        !p.favorite && localFavoriteIds.includes(p.projectId)
+          ? { ...p, favorite: true }
+          : p
+      ),
+    [allRecords, localFavoriteIds]
+  );
+
   const filteredProjects = useMemo(() => {
-    const q = projectSearch.trim().toLowerCase();
-    const list = allRecords.filter((p) => {
-      const isTrashed = Boolean(p.deletedAt);
-      const isArchived = Boolean(p.archived) && !isTrashed;
-      if (scopeTab === 'trashed' && !isTrashed) return false;
-      if (scopeTab === 'archived' && !isArchived) return false;
-      if (scopeTab === 'active' && (isTrashed || isArchived)) return false;
-      if (typeFilter !== 'all' && p.projectType !== typeFilter) return false;
-      if (statusFilter !== 'all' && p.status !== statusFilter) return false;
-      if (q) {
-        const hay = `${p.name} ${p.description} ${p.goal} ${p.techStack.join(' ')}`.toLowerCase();
-        if (!hay.includes(q)) return false;
-      }
-      return true;
+    const list = filterProjects(effectiveRecords, {
+      scope: scopeTab,
+      q: projectSearch,
+      type: typeFilter,
+      status: statusFilter,
+      date: dateFilter,
+      favoritesOnly,
     });
-    return [...list].sort((a, b) => {
-      if (sortBy === 'name') return a.name.localeCompare(b.name);
-      if (sortBy === 'errors') return (b.errorCount || 0) - (a.errorCount || 0);
-      return (b.updatedAt || '').localeCompare(a.updatedAt || '');
-    });
-  }, [allRecords, projectSearch, scopeTab, typeFilter, statusFilter, sortBy]);
+    return sortProjects(list, sortBy);
+  }, [effectiveRecords, projectSearch, scopeTab, typeFilter, statusFilter, dateFilter, favoritesOnly, sortBy]);
 
   const localVisibleProjectIdsKey = useMemo(
     () =>
@@ -870,7 +901,7 @@ export function WorkspaceTab({
       );
       return;
     }
-    const suggested = `${project.name} copia`;
+    const suggested = uniqueProjectName(`${project.name} copia`, allRecords.map((p) => p.name));
     const newTitle = await onPrompt(
       'Duplicar proyecto',
       'Nombre para la copia del proyecto:',
@@ -979,7 +1010,7 @@ export function WorkspaceTab({
     if (busyProjectIds.has(project.projectId)) return;
     const ok = await onConfirm(
       'Mover proyecto a la papelera',
-      `¿Enviar "${project.name}" a la papelera? Podrás restaurarlo después.`,
+      trashConfirmationText(project),
       'warning'
     );
     if (!ok) return;
@@ -1391,12 +1422,13 @@ export function WorkspaceTab({
     const sampleNames = targets.slice(0, 5).map((p) => `• ${p.name}`).join('\n');
     const extraCount = targets.length > 5 ? `\n... y ${targets.length - 5} más` : '';
     const hasCloud = Boolean(cloudUid && onSyncProjectDelete);
+    const totalSize = targets.reduce((sum, p) => sum + projectSizeBytes(p), 0);
     const scopeNote = hasCloud
-      ? 'Sus archivos locales, versiones, respaldos y registros en Firebase serán eliminados permanentemente.'
-      : 'Sus archivos locales, versiones y respaldos serán eliminados permanentemente.';
+      ? 'Sus archivos locales, versiones, respaldos anteriores y registros en Firebase serán eliminados permanentemente.'
+      : 'Sus archivos locales, versiones y respaldos anteriores serán eliminados permanentemente.';
     const ok = await onConfirm(
       `Eliminar permanentemente ${targets.length} proyecto(s)`,
-      `Vas a eliminar de forma DEFINITIVA e IRREVERSIBLE exactamente ${targets.length} proyecto(s) de la papelera:\n\n${sampleNames}${extraCount}\n\n${scopeNote}\n¿Confirmas esta eliminación masiva?`,
+      `Vas a eliminar de forma DEFINITIVA exactamente ${targets.length} proyecto(s) de la papelera (${formatProjectBytes(totalSize)} en total):\n\n${sampleNames}${extraCount}\n\nAntes de borrar cada uno se guarda un respaldo recuperable en este equipo (sin .env/claves), restaurable desde la papelera.\n${scopeNote}\n¿Confirmas esta eliminación masiva?`,
       'danger'
     );
     if (!ok) return;
@@ -1591,7 +1623,9 @@ export function WorkspaceTab({
         : 'sus archivos en sandbox, versiones e investigaciones locales';
     const ok = await onConfirm(
       'Eliminar proyecto permanentemente',
-      `¿Eliminar definitivamente "${project.name}" (${scopeDescription})?\nEsta acción no se puede deshacer.`,
+      remoteOnly
+        ? `¿Eliminar definitivamente "${project.name}" (${scopeDescription})?\nNo tiene carpeta local en este equipo, así que no hay respaldo local que guardar. Esta acción no se puede deshacer.`
+        : deleteConfirmationText(project, { hasCloud }),
       'danger'
     );
     if (!ok) return;
@@ -1683,6 +1717,75 @@ export function WorkspaceTab({
     }
   };
 
+  const handleToggleFavorite = async (project: ProjectRecord) => {
+    const next = !project.favorite;
+    if (isRemoteOnlyProject(project)) {
+      // Solo Firebase: favorito en este navegador (declarado, no viaja a la nube).
+      setLocalFavoriteIds(setLocalFavoriteProjectId(project.projectId, next));
+      onStatusMessage?.(
+        next
+          ? `"${project.name}" favorito en este navegador (proyecto solo en Firebase)`
+          : `"${project.name}" ya no es favorito`
+      );
+      return;
+    }
+    setProjectBusy(project.projectId, true);
+    try {
+      const res = await apiFetch(
+        `/api/workspace/projects/${encodeURIComponent(project.projectId)}`,
+        {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ favorite: next }),
+        }
+      );
+      await readJsonResponse(res, 'Error guardando favorito.');
+      setAllRecords((prev) =>
+        prev.map((p) => (p.projectId === project.projectId ? { ...p, favorite: next } : p))
+      );
+      onStatusMessage?.(
+        next ? `"${project.name}" favorito: quedará arriba` : `"${project.name}" ya no es favorito`
+      );
+    } catch (err: unknown) {
+      await onAlert('Favorito', err instanceof Error ? err.message : String(err));
+    } finally {
+      setProjectBusy(project.projectId, false);
+    }
+  };
+
+  const handleRestoreDeletedBackup = async (backup: DeletedProjectBackupInfo) => {
+    const ok = await onConfirm(
+      'Restaurar respaldo de borrado',
+      `¿Restaurar "${backup.name}" (${formatProjectBytes(backup.sizeBytes)} · ${backup.fileCount} archivo(s), borrado el ${backup.deletedAt.slice(0, 16).replace('T', ' ')}) como proyecto nuevo?\nNo cambia tu proyecto activo y el respaldo se conserva.`,
+      'info'
+    );
+    if (!ok) return;
+    setBusyAction(true);
+    try {
+      const res = await apiFetch(
+        `/api/workspace/projects/deleted-backups/${encodeURIComponent(backup.backupId)}/restore`,
+        { method: 'POST' }
+      );
+      const data = await readJsonResponse<{
+        project: ProjectRecord;
+        restoredFiles: number;
+        deletedBackups?: DeletedProjectBackupInfo[];
+        limits?: ProjectLimitsInfo;
+      }>(res, 'Error restaurando el respaldo.');
+      if (Array.isArray(data.deletedBackups)) setDeletedBackups(data.deletedBackups);
+      if (data.limits) setProjectLimits(data.limits);
+      await onRefresh(filter);
+      await fetchAllProjectRecords();
+      onStatusMessage?.(
+        `Restaurado: ${data.project.name} (${data.restoredFiles} archivo(s) verificados por SHA-256)`
+      );
+    } catch (err: unknown) {
+      await onAlert('Restaurar respaldo', err instanceof Error ? err.message : String(err));
+    } finally {
+      setBusyAction(false);
+    }
+  };
+
   const handleExportZip = async (project: ProjectRecord) => {
     if (isRemoteOnlyProject(project)) {
       await onAlert(
@@ -1693,9 +1796,18 @@ export function WorkspaceTab({
     }
     try {
       onStatusMessage?.(`Generando ZIP de ${project.name}...`);
-      const url = await fetchAuthenticatedBlobUrl(
+      const res = await apiFetch(
         `/api/workspace/projects/${encodeURIComponent(project.projectId)}/export`
       );
+      if (!res.ok) {
+        throw new Error(`Error exportando ZIP (HTTP ${res.status}).`);
+      }
+      const files = res.headers.get('x-minato-export-files');
+      const skippedSensitive = Number(res.headers.get('x-minato-export-skipped-sensitive') || 0);
+      const skippedOversized = Number(res.headers.get('x-minato-export-skipped-oversized') || 0);
+      const truncated = Number(res.headers.get('x-minato-export-truncated') || 0);
+      const blob = await res.blob();
+      const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
       a.download = `${project.name.toLowerCase().replace(/[^a-z0-9_-]+/g, '-') || 'proyecto'}.zip`;
@@ -1703,7 +1815,13 @@ export function WorkspaceTab({
       a.click();
       a.remove();
       setTimeout(() => URL.revokeObjectURL(url), 4000);
-      onStatusMessage?.(`ZIP exportado: ${project.name}`);
+      const notes: string[] = [];
+      if (skippedSensitive > 0) notes.push(`${skippedSensitive} sensible(s) .env/claves fuera`);
+      if (skippedOversized > 0) notes.push(`${skippedOversized} demasiado grande(s) fuera`);
+      if (truncated > 0) notes.push(`${truncated} fuera por tope de listado`);
+      onStatusMessage?.(
+        `ZIP exportado: ${project.name}${files ? ` (${files} archivo(s))` : ''}${notes.length ? ` · ${notes.join(' · ')}` : ' · sin omisiones'}`
+      );
     } catch (err: unknown) {
       await onAlert(
         'Exportar ZIP',
@@ -2123,13 +2241,20 @@ export function WorkspaceTab({
       const res = await apiFetch(
         `/api/workspace/file?path=${encodeURIComponent(relPath)}`
       );
-      const data = await readJsonResponse<{ content: string }>(
-        res,
-        'No se pudo abrir.'
-      );
+      const data = await readJsonResponse<{
+        content: string;
+        sha256?: string;
+        projectId?: string;
+        projectPath?: string;
+      }>(res, 'No se pudo abrir.');
       setCurrentFile(relPath);
       setEditorText(data.content);
       setSavedText(data.content);
+      setOpenedFileMeta({
+        projectId: data.projectId || activeProjectId || undefined,
+        projectPath: data.projectPath || activePath || undefined,
+        sha256: data.sha256,
+      });
     } catch (err: unknown) {
       await onAlert(
         'Archivo',
@@ -2200,13 +2325,20 @@ export function WorkspaceTab({
           path: currentFile,
           content: editorText,
           approvalToken,
+          // Fase 27: proyecto y versión base explícitos (conflicto 409 si cambió).
+          projectId: openedFileMeta?.projectId,
+          projectPath: openedFileMeta?.projectPath,
+          baseSha256: openedFileMeta?.sha256,
         }),
       });
-      const data = await readJsonResponse<{ backup?: string }>(
+      const data = await readJsonResponse<{ backup?: string; sha256?: string }>(
         res,
         'Error guardando archivo.'
       );
       setSavedText(editorText);
+      if (data.sha256) {
+        setOpenedFileMeta((prev) => (prev ? { ...prev, sha256: data.sha256 } : prev));
+      }
       await onAlert('MINATO Beta', `Archivo guardado.\nBackup:\n${data.backup}`);
       await onRefresh(filter);
       await onRefreshBackups();
@@ -2269,6 +2401,7 @@ export function WorkspaceTab({
         busyAction={busyAction}
         setCreateOpen={setCreateOpen}
         persistenceSysStatus={persistenceSysStatus}
+        projectLimits={projectLimits}
         zipImportProgress={zipImportProgress}
         handleCancelZipImport={handleCancelZipImport}
       />
@@ -2286,6 +2419,21 @@ export function WorkspaceTab({
         setStatusFilter={setStatusFilter}
         sortBy={sortBy}
         setSortBy={setSortBy}
+        dateFilter={dateFilter}
+        setDateFilter={setDateFilter}
+        favoritesOnly={favoritesOnly}
+        setFavoritesOnly={setFavoritesOnly}
+        projectLimits={projectLimits}
+        deletedBackups={deletedBackups}
+        handleToggleFavorite={handleToggleFavorite}
+        handleRestoreDeletedBackup={handleRestoreDeletedBackup}
+        activeProjectName={
+          effectiveRecords.find(
+            (p) =>
+              (activeProjectId && p.projectId === activeProjectId) ||
+              (activePath && p.path === activePath)
+          )?.name || ''
+        }
         recordsLoadError={recordsLoadError}
         fetchAllProjectRecords={fetchAllProjectRecords}
         onRefresh={onRefresh}
@@ -2327,6 +2475,9 @@ export function WorkspaceTab({
       <WorkspaceManageView
         hubView={hubView}
         managedProject={managedProject}
+        activeProjectId={activeProjectId}
+        activePath={activePath}
+        handleToggleFavorite={handleToggleFavorite}
         setManagedProjectId={setManagedProjectId}
         allRecords={allRecords}
         onOpenInGlobalChat={onOpenInGlobalChat}

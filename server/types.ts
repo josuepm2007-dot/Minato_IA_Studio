@@ -431,6 +431,24 @@ export interface ProjectRecord {
   lastRemoteVersionId?: string;
   lastVerifiedAt?: string;
   lastBackupError?: string;
+  /** Fase 27: favorito persistido localmente; siempre arriba en la lista. */
+  favorite?: boolean;
+  favoriteAt?: string;
+  /** Fase 27: tamaño/fecha reales leídos de disco (sin node_modules/.git). */
+  diskSizeBytes?: number;
+  diskFileCount?: number;
+  diskUpdatedAt?: string;
+  /** Fase 27: hay registro pero la carpeta local no existe (fantasma). */
+  missingFolder?: boolean;
+  /** Fase 27: última corrida que tocó el proyecto; null = sin registro. */
+  lastRun?: {
+    runId?: string;
+    sessionId?: string;
+    agentName?: string;
+    label?: string;
+    source?: string;
+    at: string;
+  } | null;
 }
 
 export type TechInventoryLanguageKind =

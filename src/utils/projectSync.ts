@@ -167,6 +167,14 @@ export function mergeProjectRecords(options: MergeProjectsOptions): ProjectRecor
         remoteExists: true,
         fileCount: local.fileCount ?? base.fileCount,
         folderCount: local.folderCount ?? base.folderCount,
+        // Fase 27: disco/favorito/última corrida son del equipo local.
+        diskSizeBytes: local.diskSizeBytes ?? base.diskSizeBytes,
+        diskFileCount: local.diskFileCount ?? base.diskFileCount,
+        diskUpdatedAt: local.diskUpdatedAt ?? base.diskUpdatedAt,
+        missingFolder: local.missingFolder ?? base.missingFolder,
+        favorite: local.favorite ?? base.favorite,
+        favoriteAt: local.favoriteAt ?? base.favoriteAt,
+        lastRun: local.lastRun ?? base.lastRun ?? null,
         deletedBackupCount: local.deletedBackupCount ?? base.deletedBackupCount,
         recoveryOutcome: local.recoveryOutcome ?? base.recoveryOutcome,
         recoverySourceKind: local.recoverySourceKind ?? base.recoverySourceKind,
@@ -286,8 +294,10 @@ export function mergeProjectRecords(options: MergeProjectsOptions): ProjectRecor
   }
 
   return merged.sort((a, b) => {
-    const tA = parseMs(a.updatedAt || a.lastActivityAt || a.createdAt);
-    const tB = parseMs(b.updatedAt || b.lastActivityAt || b.createdAt);
+    const fav = Number(Boolean(b.favorite)) - Number(Boolean(a.favorite));
+    if (fav !== 0) return fav;
+    const tA = parseMs(a.diskUpdatedAt || a.updatedAt || a.lastActivityAt || a.createdAt);
+    const tB = parseMs(b.diskUpdatedAt || b.updatedAt || b.lastActivityAt || b.createdAt);
     if (Number.isFinite(tA) && Number.isFinite(tB) && tA !== tB) return tB - tA;
     return (a.name || '').localeCompare(b.name || '');
   });

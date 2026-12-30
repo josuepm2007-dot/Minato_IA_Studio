@@ -4,8 +4,8 @@ Generado por `node scripts/route-inventory.mjs` (Fase 3, 2026-12-27). No editar 
 
 ## Resumen
 
-- Rutas declaradas: **398** (DELETE 21, GET 143, PATCH 8, POST 223, PUT 3).
-- autenticada: **386**
+- Rutas declaradas: **400** (DELETE 21, GET 144, PATCH 8, POST 224, PUT 3).
+- autenticada: **388**
 - pública: **9**
 - token: **3**
 - Middleware con token propio fuera del conteo: `ALL /live-preview/*` (token de vista previa firmado, TTL 2 h, aislamiento por proyecto; `createLivePreviewMiddleware` en `server/routes/liveStudio.ts`).
@@ -129,9 +129,9 @@ Generado por `node scripts/route-inventory.mjs` (Fase 3, 2026-12-27). No editar 
 | POST | `/api/autonomous/workflows/recover-overdue` | autenticada | server/routes/autonomous.ts:761 |
 | POST | `/api/autonomous/workflows/runs/:runId/resume` | autenticada | server/routes/autonomous.ts:836 |
 | GET | `/api/autonomous/workflows/scheduler` | autenticada | server/routes/autonomous.ts:756 |
-| GET | `/api/backups` | autenticada | server/routes/workspace.ts:2117 |
-| POST | `/api/backups/restore` | autenticada | server/routes/workspace.ts:2150 |
-| POST | `/api/backups/restore-bulk` | autenticada | server/routes/workspace.ts:2192 |
+| GET | `/api/backups` | autenticada | server/routes/workspace.ts:2168 |
+| POST | `/api/backups/restore` | autenticada | server/routes/workspace.ts:2201 |
+| POST | `/api/backups/restore-bulk` | autenticada | server/routes/workspace.ts:2243 |
 | POST | `/api/chat/stream` | autenticada | server/routes/chat.ts:402 |
 | GET | `/api/conversations` | autenticada | server/routes/chat.ts:116 |
 | POST | `/api/conversations` | autenticada | server/routes/chat.ts:136 |
@@ -378,62 +378,64 @@ Generado por `node scripts/route-inventory.mjs` (Fase 3, 2026-12-27). No editar 
 | GET | `/api/vault/zk/status` | autenticada | server/routes/zkVault.ts:126 |
 | POST | `/api/vault/zk/unlock` | autenticada | server/routes/zkVault.ts:233 |
 | GET | `/api/workspace` | autenticada | server/routes/workspace.ts:397 |
-| GET | `/api/workspace/events` | autenticada | server/routes/workspace.ts:1657 |
+| GET | `/api/workspace/events` | autenticada | server/routes/workspace.ts:1708 |
 | GET | `/api/workspace/file` | autenticada | server/routes/workspace.ts:439 |
-| POST | `/api/workspace/file/create` | autenticada | server/routes/workspace.ts:1859 |
-| POST | `/api/workspace/file/save` | autenticada | server/routes/workspace.ts:1939 |
-| POST | `/api/workspace/file/upload` | autenticada | server/routes/workspace.ts:2054 |
+| POST | `/api/workspace/file/create` | autenticada | server/routes/workspace.ts:1910 |
+| POST | `/api/workspace/file/save` | autenticada | server/routes/workspace.ts:1990 |
+| POST | `/api/workspace/file/upload` | autenticada | server/routes/workspace.ts:2105 |
 | GET | `/api/workspace/files` | autenticada | server/routes/workspace.ts:420 |
-| POST | `/api/workspace/persistence/flush` | autenticada | server/routes/workspace.ts:2296 |
-| GET | `/api/workspace/persistence/gateway/config` | autenticada | server/routes/workspace.ts:2244 |
-| POST | `/api/workspace/persistence/gateway/diagnostic` | autenticada | server/routes/workspace.ts:2265 |
-| POST | `/api/workspace/persistence/gateway/e2e-test` | autenticada | server/routes/workspace.ts:2742 |
-| POST | `/api/workspace/persistence/isolation-self-check` | autenticada | server/routes/workspace.ts:2604 |
-| POST | `/api/workspace/persistence/locate-projects` | autenticada | server/routes/workspace.ts:2356 |
-| GET | `/api/workspace/persistence/remote-projects` | autenticada | server/routes/workspace.ts:2510 |
-| GET | `/api/workspace/persistence/remote-projects/:projectId/versions` | autenticada | server/routes/workspace.ts:2539 |
-| POST | `/api/workspace/persistence/remote-projects/:projectId/versions/:versionId/dry-run-verify` | autenticada | server/routes/workspace.ts:2566 |
-| GET | `/api/workspace/persistence/status` | autenticada | server/routes/workspace.ts:2234 |
-| POST | `/api/workspace/persistence/sync-existing` | autenticada | server/routes/workspace.ts:2328 |
+| POST | `/api/workspace/persistence/flush` | autenticada | server/routes/workspace.ts:2347 |
+| GET | `/api/workspace/persistence/gateway/config` | autenticada | server/routes/workspace.ts:2295 |
+| POST | `/api/workspace/persistence/gateway/diagnostic` | autenticada | server/routes/workspace.ts:2316 |
+| POST | `/api/workspace/persistence/gateway/e2e-test` | autenticada | server/routes/workspace.ts:2793 |
+| POST | `/api/workspace/persistence/isolation-self-check` | autenticada | server/routes/workspace.ts:2655 |
+| POST | `/api/workspace/persistence/locate-projects` | autenticada | server/routes/workspace.ts:2407 |
+| GET | `/api/workspace/persistence/remote-projects` | autenticada | server/routes/workspace.ts:2561 |
+| GET | `/api/workspace/persistence/remote-projects/:projectId/versions` | autenticada | server/routes/workspace.ts:2590 |
+| POST | `/api/workspace/persistence/remote-projects/:projectId/versions/:versionId/dry-run-verify` | autenticada | server/routes/workspace.ts:2617 |
+| GET | `/api/workspace/persistence/status` | autenticada | server/routes/workspace.ts:2285 |
+| POST | `/api/workspace/persistence/sync-existing` | autenticada | server/routes/workspace.ts:2379 |
 | GET | `/api/workspace/projects` | autenticada | server/routes/workspace.ts:473 |
-| DELETE | `/api/workspace/projects/:projectId` | autenticada | server/routes/workspace.ts:953 |
-| PATCH | `/api/workspace/projects/:projectId` | autenticada | server/routes/workspace.ts:683 |
-| GET | `/api/workspace/projects/:projectId/activity` | autenticada | server/routes/workspace.ts:1604 |
-| POST | `/api/workspace/projects/:projectId/archive` | autenticada | server/routes/workspace.ts:739 |
-| POST | `/api/workspace/projects/:projectId/backup` | autenticada | server/routes/workspace.ts:2782 |
-| POST | `/api/workspace/projects/:projectId/duplicate` | autenticada | server/routes/workspace.ts:709 |
-| GET | `/api/workspace/projects/:projectId/export` | autenticada | server/routes/workspace.ts:1010 |
-| GET | `/api/workspace/projects/:projectId/persistence` | autenticada | server/routes/workspace.ts:2772 |
-| POST | `/api/workspace/projects/:projectId/recover-from-zip` | autenticada | server/routes/workspace.ts:1429 |
-| POST | `/api/workspace/projects/:projectId/restore` | autenticada | server/routes/workspace.ts:845 |
-| POST | `/api/workspace/projects/:projectId/rollback` | autenticada | server/routes/workspace.ts:1577 |
-| GET | `/api/workspace/projects/:projectId/tech-inventory` | autenticada | server/routes/workspace.ts:1615 |
-| POST | `/api/workspace/projects/:projectId/trash` | autenticada | server/routes/workspace.ts:821 |
-| GET | `/api/workspace/projects/:projectId/trash-files` | autenticada | server/routes/workspace.ts:869 |
-| POST | `/api/workspace/projects/:projectId/trash-files/restore` | autenticada | server/routes/workspace.ts:904 |
-| POST | `/api/workspace/projects/:projectId/unarchive` | autenticada | server/routes/workspace.ts:763 |
-| POST | `/api/workspace/projects/:projectId/verify` | autenticada | server/routes/workspace.ts:2799 |
-| GET | `/api/workspace/projects/:projectId/versions` | autenticada | server/routes/workspace.ts:1518 |
-| POST | `/api/workspace/projects/:projectId/versions` | autenticada | server/routes/workspace.ts:1531 |
-| GET | `/api/workspace/projects/:projectId/versions/:versionId/export` | autenticada | server/routes/workspace.ts:2835 |
-| GET | `/api/workspace/projects/:projectId/versions/:versionId/file` | autenticada | server/routes/workspace.ts:2810 |
-| GET | `/api/workspace/projects/:projectId/versions/diff` | autenticada | server/routes/workspace.ts:1556 |
-| POST | `/api/workspace/projects/active` | autenticada | server/routes/workspace.ts:622 |
-| POST | `/api/workspace/projects/authorize` | autenticada | server/routes/workspace.ts:1781 |
-| POST | `/api/workspace/projects/create` | autenticada | server/routes/workspace.ts:506 |
-| POST | `/api/workspace/projects/delete-permanent-bulk` | autenticada | server/routes/workspace.ts:787 |
-| POST | `/api/workspace/projects/import-zip` | autenticada | server/routes/workspace.ts:1365 |
-| DELETE | `/api/workspace/projects/import-zip/:uploadId` | autenticada | server/routes/workspace.ts:1336 |
-| POST | `/api/workspace/projects/import-zip/:uploadId/chunk` | autenticada | server/routes/workspace.ts:1107 |
-| POST | `/api/workspace/projects/import-zip/:uploadId/complete` | autenticada | server/routes/workspace.ts:1205 |
-| GET | `/api/workspace/projects/import-zip/:uploadId/status` | autenticada | server/routes/workspace.ts:1186 |
-| POST | `/api/workspace/projects/import-zip/init` | autenticada | server/routes/workspace.ts:1029 |
-| GET | `/api/workspace/projects/import-zip/limits` | autenticada | server/routes/workspace.ts:1025 |
-| POST | `/api/workspace/projects/recover` | autenticada | server/routes/workspace.ts:564 |
-| POST | `/api/workspace/projects/recovery-sources` | autenticada | server/routes/workspace.ts:537 |
-| POST | `/api/workspace/projects/remove` | autenticada | server/routes/workspace.ts:1838 |
-| POST | `/api/workspace/projects/restore-bulk` | autenticada | server/routes/workspace.ts:597 |
-| POST | `/api/workspace/projects/tech-inventories` | autenticada | server/routes/workspace.ts:1630 |
+| DELETE | `/api/workspace/projects/:projectId` | autenticada | server/routes/workspace.ts:999 |
+| PATCH | `/api/workspace/projects/:projectId` | autenticada | server/routes/workspace.ts:729 |
+| GET | `/api/workspace/projects/:projectId/activity` | autenticada | server/routes/workspace.ts:1655 |
+| POST | `/api/workspace/projects/:projectId/archive` | autenticada | server/routes/workspace.ts:785 |
+| POST | `/api/workspace/projects/:projectId/backup` | autenticada | server/routes/workspace.ts:2833 |
+| POST | `/api/workspace/projects/:projectId/duplicate` | autenticada | server/routes/workspace.ts:755 |
+| GET | `/api/workspace/projects/:projectId/export` | autenticada | server/routes/workspace.ts:1056 |
+| GET | `/api/workspace/projects/:projectId/persistence` | autenticada | server/routes/workspace.ts:2823 |
+| POST | `/api/workspace/projects/:projectId/recover-from-zip` | autenticada | server/routes/workspace.ts:1480 |
+| POST | `/api/workspace/projects/:projectId/restore` | autenticada | server/routes/workspace.ts:891 |
+| POST | `/api/workspace/projects/:projectId/rollback` | autenticada | server/routes/workspace.ts:1628 |
+| GET | `/api/workspace/projects/:projectId/tech-inventory` | autenticada | server/routes/workspace.ts:1666 |
+| POST | `/api/workspace/projects/:projectId/trash` | autenticada | server/routes/workspace.ts:867 |
+| GET | `/api/workspace/projects/:projectId/trash-files` | autenticada | server/routes/workspace.ts:915 |
+| POST | `/api/workspace/projects/:projectId/trash-files/restore` | autenticada | server/routes/workspace.ts:950 |
+| POST | `/api/workspace/projects/:projectId/unarchive` | autenticada | server/routes/workspace.ts:809 |
+| POST | `/api/workspace/projects/:projectId/verify` | autenticada | server/routes/workspace.ts:2850 |
+| GET | `/api/workspace/projects/:projectId/versions` | autenticada | server/routes/workspace.ts:1569 |
+| POST | `/api/workspace/projects/:projectId/versions` | autenticada | server/routes/workspace.ts:1582 |
+| GET | `/api/workspace/projects/:projectId/versions/:versionId/export` | autenticada | server/routes/workspace.ts:2886 |
+| GET | `/api/workspace/projects/:projectId/versions/:versionId/file` | autenticada | server/routes/workspace.ts:2861 |
+| GET | `/api/workspace/projects/:projectId/versions/diff` | autenticada | server/routes/workspace.ts:1607 |
+| POST | `/api/workspace/projects/active` | autenticada | server/routes/workspace.ts:668 |
+| POST | `/api/workspace/projects/authorize` | autenticada | server/routes/workspace.ts:1832 |
+| POST | `/api/workspace/projects/create` | autenticada | server/routes/workspace.ts:552 |
+| POST | `/api/workspace/projects/delete-permanent-bulk` | autenticada | server/routes/workspace.ts:833 |
+| GET | `/api/workspace/projects/deleted-backups` | autenticada | server/routes/workspace.ts:514 |
+| POST | `/api/workspace/projects/deleted-backups/:backupId/restore` | autenticada | server/routes/workspace.ts:526 |
+| POST | `/api/workspace/projects/import-zip` | autenticada | server/routes/workspace.ts:1416 |
+| DELETE | `/api/workspace/projects/import-zip/:uploadId` | autenticada | server/routes/workspace.ts:1387 |
+| POST | `/api/workspace/projects/import-zip/:uploadId/chunk` | autenticada | server/routes/workspace.ts:1158 |
+| POST | `/api/workspace/projects/import-zip/:uploadId/complete` | autenticada | server/routes/workspace.ts:1256 |
+| GET | `/api/workspace/projects/import-zip/:uploadId/status` | autenticada | server/routes/workspace.ts:1237 |
+| POST | `/api/workspace/projects/import-zip/init` | autenticada | server/routes/workspace.ts:1080 |
+| GET | `/api/workspace/projects/import-zip/limits` | autenticada | server/routes/workspace.ts:1076 |
+| POST | `/api/workspace/projects/recover` | autenticada | server/routes/workspace.ts:610 |
+| POST | `/api/workspace/projects/recovery-sources` | autenticada | server/routes/workspace.ts:583 |
+| POST | `/api/workspace/projects/remove` | autenticada | server/routes/workspace.ts:1889 |
+| POST | `/api/workspace/projects/restore-bulk` | autenticada | server/routes/workspace.ts:643 |
+| POST | `/api/workspace/projects/tech-inventories` | autenticada | server/routes/workspace.ts:1681 |
 | GET | `/index.html` | pública | server.ts:965 |
 
 ## Cómo se clasifica

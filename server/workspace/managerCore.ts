@@ -1461,6 +1461,7 @@ export abstract class WorkspaceManagerCoreLayer {
       archived?: boolean;
       lastAgentAction?: string;
       lastError?: string;
+      favorite?: boolean;
     }, ownerUid?: string): ProjectRecord;
   abstract archiveProject(projectIdOrPath: string, ownerUid?: string): ProjectRecord;
   abstract unarchiveProject(projectIdOrPath: string, ownerUid?: string): ProjectRecord;
@@ -1581,6 +1582,13 @@ export abstract class WorkspaceManagerCoreLayer {
     nextActiveProjectId?: string;
     cleanedVersions: number;
     cleanedBackups: number;
+    preDeleteBackup: {
+      backupId: string;
+      fileCount: number;
+      sizeBytes: number;
+      excludedSensitiveCount: number;
+      prunedBackups: number;
+    };
   };
   abstract permanentlyDeleteProjectsBulk(projectIds: string[], ownerUid?: string, options?: { requireTrash?: boolean; confirmed?: boolean }): {
     deleted: Array<{
@@ -1588,10 +1596,18 @@ export abstract class WorkspaceManagerCoreLayer {
       deletedLocal: boolean;
       cleanedVersions: number;
       cleanedBackups: number;
+      preDeleteBackup?: { backupId: string; fileCount: number; sizeBytes: number };
     }>;
     failed: Array<{ projectId: string; error: string; code?: ProjectErrorCode }>;
   };
-  abstract exportProjectZip(projectIdOrPath: string, ownerUid?: string): Promise<{ filename: string; buffer: Buffer; fileCount: number }>;
+  abstract exportProjectZip(projectIdOrPath: string, ownerUid?: string): Promise<{
+    filename: string;
+    buffer: Buffer;
+    fileCount: number;
+    skippedSensitiveCount: number;
+    skippedOversizedCount: number;
+    truncatedCount: number;
+  }>;
   protected abstract resolveSafeZipRelativePath(rawName: string, fallbackName: string): { ok: true; segments: string[]; normalized: string } | { ok: false; reason: string };
   protected abstract buildDuplicateSafePath(relPath: string, counter: number): string;
   abstract importProjectZipFromFile(zipFilePath: string, projectName?: string, options?: ZipImportOptions, ownerUid?: string): Promise<{ project: ProjectRecord; report: ZipImportReport }>;

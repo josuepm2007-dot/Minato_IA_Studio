@@ -418,6 +418,7 @@ export const projectUpdateSchema = z.object({
   instructions: z.string().max(12_000).optional(),
   status: projectStatusSchema.optional(),
   archived: z.boolean().optional(),
+  favorite: z.boolean().optional(),
 });
 
 export const projectDuplicateSchema = z.object({

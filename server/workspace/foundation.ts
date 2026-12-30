@@ -159,6 +159,9 @@ export interface BackupManifest {
 }
 
 export const MAX_WORKSPACE_PROJECTS = 500;
+// Fase 27: paridad con src/utils/projectLibrary.ts (pantalla N/tope).
+export const PROJECTS_WARN_AT = 490;
+export const DELETED_PROJECT_BACKUPS_MAX = 20;
 
 export interface OwnerWorkspaceState {
   ownerUid: string;
@@ -171,6 +174,9 @@ export interface OwnerWorkspaceState {
   activityLog: LiveStudioActivityEvent[];
   demoSeedDismissed?: boolean;
   lastPersistenceError?: string | null;
+  /** Fase 27: expulsiones por tope contadas y persistidas, nunca silenciosas. */
+  projectsEvictedTotal?: number;
+  lastEvictedProject?: { name: string; projectId: string; at: string } | null;
 }
 
 export function normalizeOwnerUid(ownerUid?: string): string {
@@ -284,7 +290,7 @@ export const SENSITIVE_FILENAMES = new Set([
   'service_account.json',
 ]);
 
-export const SENSITIVE_SUFFIXES = ['.pem', '.key'];
+export const SENSITIVE_SUFFIXES = ['.pem', '.key', '.p12', '.pfx', '.jks', '.keystore'];
 
 // Fase 14.6: las plantillas .env.example/.sample/.template son seguras
 // (solo placeholders, sin secretos) y no bloquean respaldo ni lectura;
@@ -297,13 +303,24 @@ export const SAFE_ENV_TEMPLATE_FILENAMES = new Set([
 
 export function isSensitiveFilename(filename: string): boolean {
   // Fase 22: sin importar mayúsculas (.ENV, ID_RSA, .NPMRC…).
+  // Fase 27: también .envrc, claves SSH id_* (la .pub es pública y pasa),
+  // credenciales JSON con prefijo y certificados .p12/.pfx/.jks/.keystore.
   const lower = filename.toLowerCase();
   if (SAFE_ENV_TEMPLATE_FILENAMES.has(lower)) return false;
+  if (lower.endsWith('.pub')) return false;
   return (
     SENSITIVE_FILENAMES.has(lower) ||
+    lower === '.envrc' ||
     lower.startsWith('.env.') ||
+    lower.startsWith('id_rsa') ||
+    lower.startsWith('id_ed25519') ||
+    lower.startsWith('id_ecdsa') ||
+    lower.startsWith('id_dsa') ||
     (lower.includes('service-account') && lower.endsWith('.json')) ||
     (lower.includes('service_account') && lower.endsWith('.json')) ||
+    (lower.startsWith('firebase-adminsdk') && lower.endsWith('.json')) ||
+    (lower.includes('credentials') && lower.endsWith('.json')) ||
+    (lower.includes('secrets') && lower.endsWith('.json')) ||
     SENSITIVE_SUFFIXES.some((suffix) => lower.endsWith(suffix))
   );
 }

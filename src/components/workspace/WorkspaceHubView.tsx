@@ -1,7 +1,17 @@
 import type { SyncStatusSnapshot, ProjectType, ProjectStatus, ProjectRecord, Conversation, ProjectTechInventory } from '../../types';
 import { ProjectTechInventoryPanel } from '../ProjectTechInventoryPanel';
 import { PROJECT_TYPES, PROJECT_STATUSES, getSyncBadgeInfo, getStorageLabel, isRemoteOnlyProject, getIntegrityBadge, getRecoveryOutcomeBadge, getPersistenceStatusBadge, formatDateShort } from './projectHelpers';
-import { Search, RefreshCw, CheckSquare, Square, RotateCcw, Trash2, Folder, Cloud, HardDrive, Upload, Code2, Network, ShieldCheck, ShieldAlert, Copy, Download, Archive } from 'lucide-react';
+import { Search, RefreshCw, CheckSquare, Square, RotateCcw, Trash2, Folder, Cloud, HardDrive, Upload, Code2, Network, ShieldCheck, ShieldAlert, Copy, Download, Archive, Star } from 'lucide-react';
+import {
+  formatProjectBytes,
+  isGhostProject,
+  lastActivityLabel,
+  projectSizeBytes,
+  type DeletedProjectBackupInfo,
+  type ProjectDateFilter,
+  type ProjectLimitsInfo,
+  type ProjectSort,
+} from '../../utils/projectLibrary';
 import type { Dispatch, SetStateAction } from 'react';
 
 interface WorkspaceHubViewProps {
@@ -16,8 +26,17 @@ interface WorkspaceHubViewProps {
   setTypeFilter: Dispatch<SetStateAction<ProjectType | "all">>;
   statusFilter: "all" | ProjectStatus;
   setStatusFilter: Dispatch<SetStateAction<"all" | ProjectStatus>>;
-  sortBy: "recent" | "name" | "errors";
-  setSortBy: Dispatch<SetStateAction<"recent" | "name" | "errors">>;
+  sortBy: ProjectSort;
+  setSortBy: Dispatch<SetStateAction<ProjectSort>>;
+  dateFilter: ProjectDateFilter;
+  setDateFilter: Dispatch<SetStateAction<ProjectDateFilter>>;
+  favoritesOnly: boolean;
+  setFavoritesOnly: Dispatch<SetStateAction<boolean>>;
+  projectLimits: ProjectLimitsInfo | null;
+  deletedBackups: DeletedProjectBackupInfo[];
+  handleToggleFavorite: (project: ProjectRecord) => Promise<void>;
+  handleRestoreDeletedBackup: (backup: DeletedProjectBackupInfo) => Promise<void>;
+  activeProjectName: string;
   recordsLoadError: string;
   fetchAllProjectRecords: () => Promise<void>;
   onRefresh: (query?: string | undefined) => Promise<void>;
@@ -71,6 +90,9 @@ export function WorkspaceHubView({
   onOpenInGlobalChat, handleSyncSingleProject, handleBackupProject, handleVerifyProject,
   handleDuplicateProject, handleExportZip, handleArchiveToggle, handleTrashProject,
   handleRestoreProject, handlePermanentDeleteProject,
+  dateFilter, setDateFilter, favoritesOnly, setFavoritesOnly,
+  projectLimits, deletedBackups, handleToggleFavorite, handleRestoreDeletedBackup,
+  activeProjectName,
 }: WorkspaceHubViewProps) {
   return (
     <>
@@ -78,6 +100,33 @@ export function WorkspaceHubView({
       {hubView === 'hub' && (
         <div className="min-h-0 flex-1 overflow-y-auto px-6 py-5">
           <div className="mx-auto max-w-6xl space-y-4">
+            {/* Fase 27: activo siempre evidente + tope N/tope con expulsiones */}
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#00BFFF]/35 bg-[#00BFFF]/10 px-4 py-2.5 text-[12.5px]">
+              <span className="text-[#E0F2FE]">
+                Proyecto activo:{' '}
+                <strong className="text-[#7DD3FC]">
+                  {activeProjectName || 'ninguno (elige uno con Live Studio o Ver archivos)'}
+                </strong>
+              </span>
+              {projectLimits && (
+                <span
+                  className={
+                    projectLimits.count >= projectLimits.warnAt
+                      ? 'font-medium text-amber-200'
+                      : 'text-[#98A8CA]'
+                  }
+                  title="Al llegar al tope sale el proyecto más viejo que no sea favorito ni el activo; la expulsión queda contada aquí."
+                >
+                  Proyectos {projectLimits.count}/{projectLimits.max}
+                  {projectLimits.count >= projectLimits.warnAt
+                    ? ' · cerca del tope: al crear otro saldrá el más viejo no favorito'
+                    : ''}
+                  {projectLimits.evictedTotal > 0
+                    ? ` · ${projectLimits.evictedTotal} expulsado(s) por tope${projectLimits.lastEvicted ? ` (último: ${projectLimits.lastEvicted.name})` : ''}`
+                    : ''}
+                </span>
+              )}
+            </div>
             {/* Search, Scope Tabs & Filters */}
             <div className="surface-panel flex flex-wrap items-center justify-between gap-3 rounded-xl border p-3.5">
               <div className="flex flex-wrap items-center gap-1.5">
@@ -173,15 +222,36 @@ export function WorkspaceHubView({
                   ))}
                 </select>
                 <select
+                  value={dateFilter}
+                  onChange={(e) => setDateFilter(e.target.value as ProjectDateFilter)}
+                  aria-label="Filtrar por fecha"
+                  className="field-input py-2 text-[12px]"
+                >
+                  <option value="all">Cualquier fecha</option>
+                  <option value="today">Últimas 24 h</option>
+                  <option value="week">Última semana</option>
+                  <option value="month">Último mes</option>
+                </select>
+                <button
+                  type="button"
+                  onClick={() => setFavoritesOnly(!favoritesOnly)}
+                  aria-pressed={favoritesOnly}
+                  className={`btn-base px-2.5 py-2 text-[12px] ${favoritesOnly ? 'border border-amber-300/50 bg-amber-400/15 text-amber-200' : ''}`}
+                  title="Mostrar solo favoritos (siempre van arriba)"
+                >
+                  <Star size={12} className={favoritesOnly ? 'fill-amber-300 text-amber-300' : ''} />
+                  Favoritos
+                </button>
+                <select
                   value={sortBy}
-                  onChange={(e) =>
-                    setSortBy(e.target.value as 'recent' | 'name' | 'errors')
-                  }
+                  onChange={(e) => setSortBy(e.target.value as ProjectSort)}
                   aria-label="Ordenar proyectos"
                   className="field-input py-2 text-[12px]"
                 >
                   <option value="recent">Más recientes</option>
+                  <option value="oldest">Más antiguos</option>
                   <option value="name">Nombre A-Z</option>
+                  <option value="size">Más grandes</option>
                   <option value="errors">Con errores primero</option>
                 </select>
               </div>
@@ -273,6 +343,38 @@ export function WorkspaceHubView({
               </div>
             )}
 
+            {scopeTab === 'trashed' && deletedBackups.length > 0 && (
+              <div className="mb-3 rounded-xl border border-emerald-400/30 bg-emerald-500/10 px-4 py-2.5 text-[12px] text-emerald-100">
+                <div className="font-medium">
+                  Respaldos previos al borrado ({deletedBackups.length}
+                  {projectLimits?.deletedBackupsMax ? `/${projectLimits.deletedBackupsMax}` : ''}):
+                  lo borrado definitivamente se puede restaurar desde aquí
+                </div>
+                <ul className="mt-1.5 space-y-1">
+                  {deletedBackups.map((b) => (
+                    <li key={b.backupId} className="flex flex-wrap items-center justify-between gap-2">
+                      <span>
+                        {b.name} · {formatProjectBytes(b.sizeBytes)} · {b.fileCount} archivo(s) ·
+                        borrado {formatDateShort(b.deletedAt)}
+                        {b.excludedSensitiveCount > 0
+                          ? ` · ${b.excludedSensitiveCount} sensible(s) no respaldados`
+                          : ''}
+                      </span>
+                      <button
+                        type="button"
+                        disabled={busyAction}
+                        onClick={() => void handleRestoreDeletedBackup(b)}
+                        className="btn-base px-2.5 py-1 text-[11.5px] text-emerald-200 disabled:opacity-50"
+                      >
+                        <RotateCcw size={12} />
+                        Restaurar
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
+
             {filteredProjects.length === 0 ? (
               <div className="glass-card flex flex-col items-center justify-center rounded-2xl border-dashed p-12 text-center">
                 <Folder size={30} className="mb-3 text-[#64759B]" />
@@ -345,6 +447,25 @@ export function WorkspaceHubView({
                                   Activo
                                 </span>
                               )}
+                              <button
+                                type="button"
+                                disabled={isBusy}
+                                onClick={() => void handleToggleFavorite(proj)}
+                                aria-pressed={Boolean(proj.favorite)}
+                                aria-label={proj.favorite ? `Quitar ${proj.name} de favoritos` : `Marcar ${proj.name} favorito`}
+                                title={proj.favorite ? 'Favorito: siempre arriba. Clic para quitar.' : 'Marcar favorito: quedará arriba'}
+                                className="shrink-0 rounded p-1 text-slate-400 hover:text-amber-300 disabled:opacity-40"
+                              >
+                                <Star size={14} className={proj.favorite ? 'fill-amber-300 text-amber-300' : ''} />
+                              </button>
+                              {isGhostProject(proj) && !remoteOnly && (
+                                <span
+                                  className="tahoe-chip shrink-0 border border-rose-400/45 bg-rose-500/15 text-[10.5px] font-semibold text-rose-200"
+                                  title="Hay registro pero la carpeta local no existe en este equipo. No está sano: recupéralo o bórralo."
+                                >
+                                  Carpeta ausente
+                                </span>
+                              )}
                               <span
                                 title={proj.lastSyncError || syncBadge.label}
                                 className={`tahoe-chip shrink-0 border text-[10.5px] ${syncBadge.className}`}
@@ -397,6 +518,11 @@ export function WorkspaceHubView({
                                 );
                               })()}
                               <span>· {fileCountLabel}</span>
+                              {!remoteOnly && !isGhostProject(proj) && (
+                                <span title="Tamaño real en disco, sin node_modules/.git">
+                                  · {formatProjectBytes(projectSizeBytes(proj))}
+                                </span>
+                              )}
                               <span>· {proj.status}</span>
                               <span>· v{proj.versionCount || 0}</span>
                               {proj.lastRemoteBackupAt && (
@@ -442,8 +568,11 @@ export function WorkspaceHubView({
                             </div>
                           </div>
 
-                          <span className="shrink-0 font-mono text-[11px] text-[#64759B]">
-                            {formatDateShort(proj.updatedAt)}
+                          <span
+                            className="shrink-0 font-mono text-[11px] text-[#64759B]"
+                            title={proj.diskUpdatedAt ? 'Último cambio real en disco' : 'Fecha del registro (sin carpeta local que leer)'}
+                          >
+                            {formatDateShort(proj.diskUpdatedAt || proj.updatedAt)}
                           </span>
                         </div>
 
@@ -488,6 +617,9 @@ export function WorkspaceHubView({
                             Objetivo: {proj.goal}
                           </p>
                         )}
+                        <p className="text-[11.5px] text-[#98A8CA]" title="Qué corrida tocó este proyecto por última vez">
+                          {lastActivityLabel(proj)}
+                        </p>
                         <ProjectTechInventoryPanel
                           inventory={techInventories[proj.projectId] || null}
                           loading={techLoadingIds.has(proj.projectId)}
