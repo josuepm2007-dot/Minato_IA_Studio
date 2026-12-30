@@ -51,6 +51,7 @@ import {
   updateSharedPlanTask,
 } from './sharedRunPlan.ts';
 import { buildDeliveryChecklist, decideHeartbeat, hashContent, REPAIR_PLAYBOOK } from './coordinationPhysical.ts';
+import { buildAgentContractPrompt, buildStrictRetryPrompt, decideStrictAgentRetry, MAX_STRICT_AGENT_RETRIES, temperatureForAgent, validateAgentOutputContract, writerClaimsCompletion } from './agentStrictContract.ts';
 import {
   buildFinalRepairInstruction,
   collectPendingOwnershipWork,
@@ -1801,7 +1802,11 @@ export abstract class GlobalOrchestratorRunStreamLayer extends GlobalOrchestrato
       yield {
         event: 'orchestrator_plan',
         runId,
-        plan: planSummary,
+        // Fase 32: aviso de techo en manual, visible antes de arrancar.
+        plan:
+          (autonomousSelection.selectionWarnings || []).length > 0
+            ? `${(autonomousSelection.selectionWarnings || []).map((w) => `⚠️ ${w}`).join('\n')}\n\n${planSummary}`
+            : planSummary,
         tasks: taskAssignments,
         structuredPlan,
         assignments: structuredPlan.participatingAgents.map((m) => ({
@@ -2517,7 +2522,8 @@ export abstract class GlobalOrchestratorRunStreamLayer extends GlobalOrchestrato
                 ? memberPlan.authorizedPaths
                 : affectedPathsForTeam;
             const ownedPatterns = memberPlan?.ownedPathPatterns || [];
-            const proposalOnlyPatterns = memberPlan?.proposalOnlyPaths || [];
+            const proposalOnlyPatterns = [...(memberPlan?.proposalOnlyPaths || [])];
+            const reservationConflicts: Array<{ path: string; ownerAgentId: string; reason: string }> = [];
 
             if (canAgentWrite && projectPath) {
               const matchedWorkspaceOwned =
@@ -2538,10 +2544,14 @@ export abstract class GlobalOrchestratorRunStreamLayer extends GlobalOrchestrato
                   ).map((p) => normalizeRelPath(p, projectPath))
                 )
               );
+              // Fase 32: árbitro ANTES de escribir. El resultado de la
+              // reserva ya no se descarta: si otro agente es dueño, la
+              // ruta pasa a solo-propuesta para este agente y se le dice
+              // en el prompt; no sobrescribe el trabajo del dueño.
               for (const resPath of reserveTargets) {
                 if (!resPath || resPath.startsWith('..')) continue;
                 const snap = agentBaseSnapshots.get(resPath);
-                runPatchManager.reserveFile({
+                const patchReserve = runPatchManager.reserveFile({
                   runId,
                   agentId: agent.id,
                   taskId: `${runId}:${agent.id}:r${roundNum}`,
@@ -2550,7 +2560,7 @@ export abstract class GlobalOrchestratorRunStreamLayer extends GlobalOrchestrato
                   baseSha256: snap ? snap.sha256 : undefined,
                   allowSameAgentReuse: true,
                 });
-                this.leaseRegistry.reserveFile({
+                const leaseReserve = this.leaseRegistry.reserveFile({
                   runId,
                   agentId: agent.id,
                   taskId: `${runId}:${agent.id}:r${roundNum}`,
@@ -2559,15 +2569,31 @@ export abstract class GlobalOrchestratorRunStreamLayer extends GlobalOrchestrato
                   baseSha256: snap ? snap.sha256 : undefined,
                   allowSameAgentReuse: true,
                 });
+                const conflict = !patchReserve.acquired
+                  ? patchReserve
+                  : !leaseReserve.acquired
+                    ? leaseReserve
+                    : null;
+                if (conflict) {
+                  reservationConflicts.push({
+                    path: resPath,
+                    ownerAgentId: conflict.conflictOwner?.agentId || 'otro agente',
+                    reason: conflict.reason || 'reservado por otro agente',
+                  });
+                  if (!proposalOnlyPatterns.includes(resPath)) {
+                    proposalOnlyPatterns.push(resPath);
+                  }
+                }
               }
             }
 
             const ownershipHint =
-              canAgentWrite && (ownedPatterns.length > 0 || proposalOnlyPatterns.length > 0 || (run.touchedFiles?.length || 0) > 0 || (input.alreadyCompletedFiles?.length || 0) > 0)
+              canAgentWrite && (ownedPatterns.length > 0 || proposalOnlyPatterns.length > 0 || reservationConflicts.length > 0 || (run.touchedFiles?.length || 0) > 0 || (input.alreadyCompletedFiles?.length || 0) > 0)
                 ? `\n\nCOORDINACIÓN DE PROPIEDAD DE ARCHIVOS (OBLIGATORIO PARA CERO CONFLICTOS):
 ${ownedPatterns.length > 0 ? `- TUS ARCHIVOS EN PROPIEDAD EXCLUSIVA: ${ownedPatterns.join(', ')}. Eres el escritor principal de estas rutas.` : ''}
 ${proposalOnlyPatterns.length > 0 ? `- ARCHIVOS COMPARTIDOS (SOLO PROPUESTA / MERGE COORDINADO): ${proposalOnlyPatterns.join(', ')}. Si requieres agregar dependencias en package.json, etiquetas en index.html o tipos compartidos, usa "action": "modify" con "edits" o entrega solo los bloques necesarios para integrar sin sobrescribir el trabajo de otros especialistas.` : ''}
 ${(input.alreadyCompletedFiles?.length || 0) > 0 ? `- ARCHIVOS COMPLETADOS EN CHECKPOINT PREVIO (NO DUPLICAR NI RECREAR): ${input.alreadyCompletedFiles!.slice(0, 20).join(', ')}.` : ''}
+${reservationConflicts.length > 0 ? `- ÁRBITRO DE RESERVAS (Fase 32): estos archivos ya tienen dueño en esta corrida y para ti son SOLO PROPUESTA, no los sobrescribas: ${reservationConflicts.map((c) => `${c.path} (dueño: ${c.ownerAgentId})`).join(', ')}. Entrega tu propuesta en edits para que el dueño la integre.` : ''}
 ${(run.touchedFiles?.length || 0) > 0 ? `- ARCHIVOS YA ESCRITOS EN ESTA EJECUCIÓN: ${run.touchedFiles!.slice(0, 20).join(', ')}. No los regeneres ni los sobrescribas por completo si ya existen y cumplen su contrato.` : ''}`
                 : '';
 
@@ -2602,12 +2628,10 @@ REGLAS: Usa rutas relativas válidas (sin '..'), entrega el código completo y f
 NO tienes permiso para escribir archivos en disco en esta ejecución.
 REGLA DE HONESTIDAD: NUNCA afirmes que "los archivos fueron creados" o "guardados en el proyecto". Presenta el código completo como propuesta dentro de bloques markdown claramente etiquetados con el nombre de cada archivo (ejemplo: ### \`index.html\` seguido de \`\`\`html) para que el usuario pueda revisarlo o aplicarlo a Live Studio con un clic.`;
 
-            const roleStrictRules =
-              agent.role === 'auditor'
-                ? '\nREGLA CRÍTICA DE AUDITORÍA: Basa tus hallazgos EXCLUSIVAMENTE en archivos reales del proyecto y en las salidas reales de diagnóstico/pruebas/build ejecutadas arriba. Nunca apruebes a ciegas ni afirmes que un test pasó si no hay evidencia en la salida real.'
-                : agent.role === 'designer'
-                  ? '\nREGLA DE DISEÑO UI/UX: Define sistema visual coherente (paleta, tipografía, espaciado, jerarquía, estados vacío/error/carga, responsive) y revisa la coherencia visual real de los archivos del proyecto.'
-                  : '';
+            // Fase 32: el contrato completo de la ficha (deliverable,
+            // doNotDo, whenToIntervene, escalateTo, restrictions) y las
+            // reglas duras por specializedRole entran al prompt real.
+            const roleStrictRules = buildAgentContractPrompt(agent);
 
             const legacyBusContext = this.messageBus.buildContextForAgent(runId, agent.id, 8);
             const engBusContext = this.engineering
@@ -2917,6 +2941,7 @@ REGLA DE HONESTIDAD: NUNCA afirmes que "los archivos fueron creados" o "guardado
                   attemptProvider,
                   {
                     modelOverride: attemptModel,
+                    temperature: temperatureForAgent(agent),
                     freeModeOnly,
                     allowPaid,
                     allowProviderFallback: allowFallback || forceFallback,
@@ -3430,6 +3455,175 @@ REGLA DE HONESTIDAD: NUNCA afirmes que "los archivos fueron creados" o "guardado
                 } catch {
                   // Keep initial incomplete log if continuation call fails
                 }
+              }
+            }
+
+            // Fase 32 estricta: contrato de salida Zod + nadie termina en
+            // error/bloqueado sin reintentar SOLO su parte (con otro modelo
+            // gratis según Fase 31) hasta OK o límite declarado con causa.
+            {
+              let strictAttemptsDone = 0;
+              // Solo se valida la ÚLTIMA salida: el bloque rechazado queda
+              // en el historial y no debe condenar el reintento bueno.
+              let lastContractErrors = validateAgentOutputContract(
+                execObj.output || ''
+              ).errors;
+              for (;;) {
+                const contractVerdict = { errors: lastContractErrors };
+                const writerTouchedNothing = Boolean(
+                  canAgentWrite &&
+                    allowWorkspaceWrite &&
+                    (memberPlan?.authorizedPaths?.length || 0) > 0 &&
+                    applied.touched.length === 0 &&
+                    writerClaimsCompletion(execObj.output || '') &&
+                    !/solo an[aá]lisis|sin escribir archivos|no escrib[ií] archivos|propuesta sin aplicar/i.test(
+                      execObj.output || ''
+                    )
+                );
+                const strictDecision = decideStrictAgentRetry({
+                  contractErrors: contractVerdict.errors,
+                  writerTouchedNothing,
+                  strictAttemptsDone,
+                  cancelled: Boolean(
+                    ctrl.userCancelledRun || masterAbort.signal.aborted
+                  ),
+                });
+                if (!strictDecision.shouldRetry) {
+                  if (
+                    (contractVerdict.errors.length > 0 || writerTouchedNothing) &&
+                    strictAttemptsDone > 0
+                  ) {
+                    applied.logs.push({
+                      id: `tool-${crypto.randomUUID().slice(0, 8)}`,
+                      timestamp: new Date().toISOString(),
+                      agentId: agent.id,
+                      agentName: agent.name,
+                      tool: 'strict_agent_retry',
+                      status: 'blocked',
+                      summary: `Reintento estricto agotado (${MAX_STRICT_AGENT_RETRIES}): ${strictDecision.reason}. Causa final: ${contractVerdict.errors.join('; ') || 'no tocó archivos de su parte'}.`,
+                    });
+                  }
+                  break;
+                }
+                strictAttemptsDone += 1;
+                const strictCandidate =
+                  (assignment?.fallbackCandidates || []).find(
+                    (c) =>
+                      c.providerName !== (execObj.providerName || assignedProvider)
+                  ) || assignment?.fallbackCandidates?.[0];
+                const strictProvider =
+                  strictCandidate?.providerName || execObj.providerName || assignedProvider;
+                const strictModel =
+                  strictCandidate?.modelId || execObj.modelId || assignedModel;
+                applied.logs.push({
+                  id: `tool-${crypto.randomUUID().slice(0, 8)}`,
+                  timestamp: new Date().toISOString(),
+                  agentId: agent.id,
+                  agentName: agent.name,
+                  tool: 'strict_agent_retry',
+                  status: 'ok',
+                  summary: `Reintento estricto ${strictAttemptsDone}/${MAX_STRICT_AGENT_RETRIES} con ${strictProvider}/${strictModel}: ${strictDecision.reason}`,
+                });
+                let strictOutput = '';
+                try {
+                  for await (const sev of this.executionBridge.askStreamManaged(
+                    [
+                      { role: 'system', content: sysPrompt },
+                      {
+                        role: 'user',
+                        content: `${buildUserPrompt(true)}\n\n${buildStrictRetryPrompt({
+                          contractErrors: contractVerdict.errors,
+                          writerTouchedNothing,
+                          attempt: strictAttemptsDone,
+                        })}`,
+                      },
+                    ],
+                    strictProvider,
+                    {
+                      modelOverride: strictModel,
+                      temperature: temperatureForAgent(agent),
+                      freeModeOnly,
+                      allowPaid,
+                      allowProviderFallback: allowFallback,
+                      candidateOrder: assignment?.fallbackCandidates,
+                      signal: agentAbort.signal,
+                      scope: {
+                        ownerUid,
+                        projectId: verifiedProjectId || inputProjectId || existingSession?.projectId || 'global-chat',
+                        sessionId,
+                        runId,
+                        executionId: runId,
+                        taskId,
+                        agentId: agent.id,
+                        agentName: agent.name,
+                        taskType: 'strict_agent_retry',
+                        budgetMode: routingPlan.budgetMode,
+                        role: agent.role,
+                        requestId: `${runId}:${agent.id}:r${roundNum}:strict-retry-${strictAttemptsDone}`,
+                      },
+                    }
+                  )) {
+                    if (sev.event === 'chunk' && sev.delta) strictOutput += sev.delta;
+                    else if (sev.event === 'done' && sev.response) strictOutput = sev.response;
+                    if (
+                      (sev.event === 'start' || sev.event === 'chunk' || sev.event === 'done') &&
+                      sev.provider
+                    ) {
+                      execObj.providerName = sev.provider;
+                    }
+                    if (
+                      (sev.event === 'start' || sev.event === 'chunk' || sev.event === 'done') &&
+                      sev.model
+                    ) {
+                      execObj.modelId = sev.model;
+                    }
+                  }
+                } catch (strictErr: unknown) {
+                  applied.logs.push({
+                    id: `tool-${crypto.randomUUID().slice(0, 8)}`,
+                    timestamp: new Date().toISOString(),
+                    agentId: agent.id,
+                    agentName: agent.name,
+                    tool: 'strict_agent_retry',
+                    status: 'error',
+                    summary: `Reintento estricto ${strictAttemptsDone} falló: ${strictErr instanceof Error ? strictErr.message : String(strictErr)}`,
+                  });
+                  continue;
+                }
+                if (!strictOutput.trim()) continue;
+                lastContractErrors =
+                  validateAgentOutputContract(strictOutput).errors;
+                execObj.output += `\n\n[Reintento estricto ${strictAttemptsDone} con ${strictProvider}/${strictModel}]\n${strictOutput}`;
+                const strictApplied = await this.applyWorkspaceActionsForAgentLocked(
+                  agent,
+                  strictOutput,
+                  projectPath,
+                  allowWorkspaceWrite,
+                  override,
+                  ownerUid,
+                  runPatchManager,
+                  `${runId}:${agent.id}:r${roundNum}`,
+                  agentIncrementalOpts
+                );
+                applied = {
+                  touched: Array.from(new Set([...applied.touched, ...strictApplied.touched])),
+                  logs: [...applied.logs, ...strictApplied.logs],
+                  rewriteConversionFailures: [
+                    ...(applied.rewriteConversionFailures || []),
+                    ...(strictApplied.rewriteConversionFailures || []),
+                  ],
+                  metadataOnlyPaths: [
+                    ...(applied.metadataOnlyPaths || []),
+                    ...(strictApplied.metadataOnlyPaths || []),
+                  ],
+                  patchApplyFailures: [
+                    ...(applied.patchApplyFailures || []),
+                    ...(strictApplied.patchApplyFailures || []),
+                  ],
+                  incompleteFiles: applied.incompleteFiles.filter(
+                    (item) => !strictApplied.touched.includes(item.path)
+                  ),
+                };
               }
             }
 

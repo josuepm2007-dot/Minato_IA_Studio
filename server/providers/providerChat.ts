@@ -150,6 +150,7 @@ export async function callProviderChat(
     localBridge?: LocalLmBridgeManager | null;
     ownerUid?: string;
     maxTokensOverride?: number;
+    temperature?: number;
     skipSameProvider410Retry?: boolean;
     disableInternalRetry?: boolean;
   }
@@ -554,6 +555,10 @@ export async function callProviderChat(
         { providerUrl: validatedUrl }
       );
     }
+    // Fase 32: temperatura por rol del agente (ejecutores 0-0.1).
+    if (typeof bridgeCtx?.temperature === 'number') {
+      bodyObj.temperature = bridgeCtx.temperature;
+    }
     if (isNvidia && /reasoning/i.test(activeModel)) {
       bodyObj.temperature = 0.6;
       bodyObj.top_p = 0.95;
@@ -921,6 +926,7 @@ export async function* callProviderStream(
     localBridge?: LocalLmBridgeManager | null;
     ownerUid?: string;
     maxTokensOverride?: number;
+    temperature?: number;
     skipSameProvider410Retry?: boolean;
     disableInternalRetry?: boolean;
   }
@@ -1381,6 +1387,10 @@ export async function* callProviderStream(
         16384,
         { providerUrl: validatedUrl }
       );
+    }
+    // Fase 32: temperatura por rol del agente (ejecutores 0-0.1).
+    if (typeof bridgeCtx?.temperature === 'number') {
+      bodyObj.temperature = bridgeCtx.temperature;
     }
     if (isNvidia && /reasoning/i.test(activeModel)) {
       bodyObj.temperature = 0.6;

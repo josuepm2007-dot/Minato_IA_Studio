@@ -97,6 +97,8 @@ export interface ManagedCallScope {
 
 export interface ManagedCallOptions {
   modelOverride?: string;
+  /** Fase 32: temperatura por rol del agente. */
+  temperature?: number;
   freeModeOnly?: boolean;
   allowPaid?: boolean;
   allowProviderFallback?: boolean;
@@ -598,6 +600,7 @@ export class ProviderExecutionBridge {
         allowPaid,
         allowProviderFallback,
         candidateOrder: options.candidateOrder,
+        temperature: options.temperature,
         telemetry: {
           runId: options.scope.runId,
           agentId: options.scope.agentId,
@@ -634,6 +637,7 @@ export class ProviderExecutionBridge {
           allowPaid,
           allowProviderFallback,
           candidateOrder: options.candidateOrder,
+        temperature: options.temperature,
           telemetry: {
             runId: options.scope.runId,
             agentId: options.scope.agentId,
@@ -779,6 +783,7 @@ export class ProviderExecutionBridge {
           freeModeOnly,
           allowPaid,
           allowProviderFallback: false,
+          temperature: options.temperature,
           disableInternalRetry: true,
           telemetry: {
             runId: options.scope.runId,
@@ -857,6 +862,7 @@ export class ProviderExecutionBridge {
         allowPaid,
         allowProviderFallback,
         candidateOrder: options.candidateOrder,
+        temperature: options.temperature,
         telemetry: {
           runId: options.scope.runId,
           agentId: options.scope.agentId,
@@ -900,6 +906,7 @@ export class ProviderExecutionBridge {
           allowPaid,
           allowProviderFallback,
           candidateOrder: options.candidateOrder,
+        temperature: options.temperature,
           telemetry: {
             runId: options.scope.runId,
             agentId: options.scope.agentId,
@@ -1110,6 +1117,7 @@ export class ProviderExecutionBridge {
                 freeModeOnly,
                 allowPaid,
                 allowProviderFallback: false,
+          temperature: options.temperature,
                 disableInternalRetry: true,
                 telemetry: {
                   runId: options.scope.runId,

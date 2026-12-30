@@ -992,6 +992,7 @@ export class ProviderRegistry extends ProviderRegistryKeysLayer {
           allowPaid?: boolean;
           allowProviderFallback?: boolean;
           disableInternalRetry?: boolean;
+          temperature?: number;
           candidateOrder?: Array<{ providerName: string; modelId?: string }>;
           geminiOptions?: GeminiInteractionsOptions;
           telemetry?: {
@@ -1009,6 +1010,7 @@ export class ProviderRegistry extends ProviderRegistryKeysLayer {
       allowPaid?: boolean;
       allowProviderFallback?: boolean;
       disableInternalRetry?: boolean;
+          temperature?: number;
       candidateOrder?: Array<{ providerName: string; modelId?: string }>;
       geminiOptions?: GeminiInteractionsOptions;
       telemetry?: {
@@ -1318,6 +1320,7 @@ export class ProviderRegistry extends ProviderRegistryKeysLayer {
                 localBridge: this.localBridge,
                 ownerUid,
                 maxTokensOverride: activeMaxTokensOverride,
+                temperature: options?.temperature,
                 skipSameProvider410Retry: Boolean(
                   disableInternalRetry ||
                     (options?.allowProviderFallback && executionTargets.length > 1)
@@ -1651,6 +1654,7 @@ export class ProviderRegistry extends ProviderRegistryKeysLayer {
           allowPaid?: boolean;
           allowProviderFallback?: boolean;
           disableInternalRetry?: boolean;
+          temperature?: number;
           candidateOrder?: Array<{ providerName: string; modelId?: string }>;
           geminiOptions?: GeminiInteractionsOptions;
           telemetry?: {
@@ -1668,6 +1672,7 @@ export class ProviderRegistry extends ProviderRegistryKeysLayer {
       allowPaid?: boolean;
       allowProviderFallback?: boolean;
       disableInternalRetry?: boolean;
+          temperature?: number;
       candidateOrder?: Array<{ providerName: string; modelId?: string }>;
       geminiOptions?: GeminiInteractionsOptions;
       telemetry?: {
@@ -2057,6 +2062,7 @@ export class ProviderRegistry extends ProviderRegistryKeysLayer {
                 localBridge: this.localBridge,
                 ownerUid,
                 maxTokensOverride: activeMaxTokensOverride,
+                temperature: options?.temperature,
                 skipSameProvider410Retry: Boolean(
                   disableInternalRetry ||
                     (options?.allowProviderFallback && executionTargets.length > 1)

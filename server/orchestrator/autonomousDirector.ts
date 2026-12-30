@@ -1,4 +1,5 @@
 import crypto from 'node:crypto';
+import { manualCeilingWarning } from './agentStrictContract.ts';
 import { createInitialEngineeringAgents } from '../engineering/agents/catalog.ts';
 import type { EngineeringDomain } from '../engineering/types.ts';
 import {
@@ -997,7 +998,24 @@ export interface AutonomousSelectionResult {
   memberPlans: AutonomousTeamMemberPlan[];
   dag: TopologicalWavesResult;
   totalCatalogAgents: number;
+  /** Fase 32: avisos claros antes de arrancar (ej. manual sobre el techo). */
+  selectionWarnings?: string[];
 }
+
+/** Techo de agentes por tipo de petición (auto y referencia en manual). */
+export const TEAM_CAP_BY_KIND: Record<string, number> = {
+  simple_question: 1,
+  specific_technical: 2,
+  focused_analysis: 3,
+  research_docs: 3,
+  web_page: 3,
+  software_tool: 3,
+  app_3d: 4,
+  security_audit: 4,
+  bugfix_build: 3,
+  fullstack_app: 5,
+  enterprise_platform: 8,
+};
 
 
 // ---------------------------------------------------------------------------
@@ -1391,12 +1409,22 @@ export function selectAutonomousTeam(options: {
       incrementalMode: options.incrementalMode,
       affectedFiles: options.affectedFiles,
     });
+    // Fase 32: en manual la selección del operador se respeta, pero si
+    // supera el techo del tipo de petición se avisa claro antes de
+    // arrancar en vez de correr 40 agentes en silencio.
+    const ceiling = TEAM_CAP_BY_KIND[analysis.requestKind] ?? 8;
+    const warning = manualCeilingWarning({
+      selectedCount: chosen.length,
+      ceiling,
+      requestKind: analysis.requestKind,
+    });
     return {
       analysis,
       selectedAgents: chosen,
       memberPlans,
       dag,
       totalCatalogAgents: options.allAgents.length,
+      selectionWarnings: warning ? [warning] : [],
     };
   }
 
@@ -1762,22 +1790,13 @@ export function selectAutonomousTeam(options: {
   const contextTopicCentral = metaTopicIsCentral('context_manager', lowerInstruction, analysis.requestKind);
 
   const capByKind: Record<RequestKind, number> = {
-    simple_question: 1,
-    specific_technical: 2,
-    focused_analysis: 3,
-    research_docs: 3,
-    web_page: 3,
-    software_tool: 3,
-    app_3d: 4,
-    security_audit: 4,
+    ...(TEAM_CAP_BY_KIND as Record<RequestKind, number>),
     bugfix_build:
       analysis.complexityLevel === 'simple'
         ? 1
         : options.incrementalMode && options.incrementalScope === 'single_file'
           ? 1
           : 3,
-    fullstack_app: 5,
-    enterprise_platform: 8,
   };
   let teamCap = capByKind[analysis.requestKind];
   // Fase 14.1: front + back explícito necesita un constructor por capa,
