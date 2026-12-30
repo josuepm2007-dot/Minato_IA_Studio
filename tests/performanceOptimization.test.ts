@@ -95,11 +95,30 @@ describe('MINATO Performance Audit, DAG Parallelism & Real Monotonic Chronometry
       // Frontend must NOT be artificially delayed behind Backend
       expect(frontendPlan!.waveIndex).toBe(backendPlan!.waveIndex);
 
-      // Delay each agent model call by 120ms and synthesis by 20ms so parallel vs serial difference is clear
+      // Fase 23.1 (2026-12-30): la demora simulada por agente sube de 120 a
+      // 500 ms sin tocar ningún umbral (factor > 1.5, speedup > 25 %). Con
+      // 120 ms el overhead fijo de la corrida (arranque, síntesis, cierre)
+      // era comparable al trabajo medido y en CI, bajo contención, ese
+      // overhead hundió el factor a 1.42 aunque los 4 agentes sí corrían en
+      // paralelo (en local: factor 2.88, duración 202 ms). Con 500 ms el
+      // trabajo de agentes domina el cociente y el overhead deja de mandar.
+      // Además se mide el solape real de llamadas (trabajo, no reloj): el
+      // máximo de llamadas de agente en vuelo debe ser 1 en serie y >= 2 en
+      // paralelo, así la prueba de paralelismo no depende solo del reloj.
+      let agentCallsInFlight = 0;
+      let maxAgentCallsInFlight = 0;
       globalThis.fetch = vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => {
         const bodyStr = String(init?.body || '');
         const isSynth = bodyStr.includes('MINATO ORQUESTADOR CENTRAL');
-        await new Promise((r) => setTimeout(r, isSynth ? 20 : 120));
+        if (!isSynth) {
+          agentCallsInFlight += 1;
+          maxAgentCallsInFlight = Math.max(maxAgentCallsInFlight, agentCallsInFlight);
+        }
+        try {
+          await new Promise((r) => setTimeout(r, isSynth ? 20 : 500));
+        } finally {
+          if (!isSynth) agentCallsInFlight -= 1;
+        }
         const reply = isSynth
           ? 'Síntesis final consolidada.'
           : 'Implementación lista.';
@@ -130,6 +149,8 @@ describe('MINATO Performance Audit, DAG Parallelism & Real Monotonic Chronometry
       expect(serialDone?.event).toBe('run_done');
       const serialRun = serialDone!.event === 'run_done' ? serialDone!.run : null;
       expect(serialRun?.telemetry).toBeDefined();
+      const serialMaxInFlight = maxAgentCallsInFlight;
+      maxAgentCallsInFlight = 0;
 
       // Run 2: Concurrent DAG execution (defaultMaxConcurrentAgents = 8)
       h.studioStore.updateSettings({ defaultMaxConcurrentAgents: 8 });
@@ -155,6 +176,11 @@ describe('MINATO Performance Audit, DAG Parallelism & Real Monotonic Chronometry
       expect(pSnap.stages).toHaveLength(ORCHESTRATOR_STAGES.length);
       expect(pSnap.agents).toHaveLength(4);
       expect(pSnap.project.status).toBe('completed');
+      // Solape real medido en el mock: serie = 1 llamada en vuelo,
+      // paralelo = varias a la vez. Esto prueba el paralelismo aunque el
+      // reloj de CI venga cargado; los umbrales de abajo no se tocaron.
+      expect(serialMaxInFlight).toBe(1);
+      expect(maxAgentCallsInFlight).toBeGreaterThanOrEqual(2);
       expect(pSnap.project.parallelismFactor).toBeGreaterThan(1.5);
       expect(pSnap.project.durationMs).toBeLessThan(sSnap.project.durationMs);
 

@@ -996,3 +996,7 @@ Arreglo del CI en rojo (corrida 52573754300): dos mediciones en el mismo miliseg
 ## Fase 23 · Centro de tareas, módulo 11 de 17 (local, sin publicar, 2026-12-29)
 
 Botones contra el motor real (pausar/reanudar/cancelar con corrida viva o 409 sin tocar la etiqueta), reintento que re-ejecuta como tarea nueva declarada donde hay datos (imagen con prompt, repo con URL) y 409 honesto en Chat Global/sin datos, interrumpidas al reiniciar persistidas, contadores únicos con parcial aparte y tope 200 visible con expulsiones contadas. Pruebas `tests/fase23Tareas.test.ts` (7). Siguiente módulo: System Intelligence (12 de 17).
+
+## Fase 23.1 · Prueba de rendimiento endurecida (local, sin publicar, 2026-12-30)
+
+CI de la Fase 22 en rojo por `parallelismFactor` 1.42 contra umbral 1.5 en `tests/performanceOptimization.test.ts`: con demora simulada de 120 ms/agente el overhead fijo de la corrida mandaba en el cociente bajo contención de CI (local 2.88). Demora a 500 ms/agente (factor local 3.57) y aserción de solape real de llamadas en vuelo (serie 1, paralelo ≥2, medido 4); umbrales factor > 1.5 y speedup > 25 % intactos, sin cambios de producto. Siguiente módulo: System Intelligence (12 de 17).
