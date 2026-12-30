@@ -48,7 +48,10 @@ import {
 import type { LiveStudioSyncCoordinator } from '../liveStudioSync.ts';
 import type { WorkspaceManager } from '../workspace.ts';
 import { applyClientProviderConfigsSafe } from './providers.ts';
-import { buildDoctorReport } from '../../shared/doctorExecution.ts';
+import {
+  buildDoctorRealProbePlan,
+  buildDoctorReport,
+} from '../../shared/doctorExecution.ts';
 import { previewBackendRunner } from '../capabilities/previewBackendRunner.ts';
 import { getCredentialSystemStatus } from '../credentialService.ts';
 import { getZkVaultSessionState } from '../zeroKnowledgeVault.ts';
@@ -165,6 +168,35 @@ export function createIntelligenceRouter(params: {
       previewNotTestedReason,
     });
     res.json({ ok: true, doctor: report });
+  });
+
+  // Fase 44 · Plan de la prueba real opcional del Doctor. Solo
+  // planifica (cero llamadas a modelos, cero cuota): Gratis
+  // confirmados + Locales configurados; De paga, Desconocido,
+  // Inválido y aislados quedan fuera y declarados. La llamada real,
+  // solo tras confirmación explícita en la UI, reutiliza el
+  // POST /api/providers/test existente (Probar conexión).
+  router.get('/doctor/real-probe-plan', (req, res) => {
+    const ownerUid = resolveStrictVaultOwnerUid(req);
+    if (!ownerUid) {
+      res.status(401).json({ error: 'Sesión autenticada requerida.' });
+      return;
+    }
+    const plan = buildDoctorRealProbePlan(
+      providers.listPublic(ownerUid).map((p) => ({
+        name: p.name,
+        model: p.model,
+        type: p.type,
+        url: p.url,
+        enabled: p.enabled,
+        configured: p.configured,
+        isolatedKind: p.isolatedKind,
+        isolatedReason: p.isolatedReason,
+        isLocal: p.isLocal,
+        pricingClass: providers.getModelPricingClass(p.name, p.model, ownerUid),
+      }))
+    );
+    res.json({ ok: true, plan });
   });
 
   router.get('/logs', (req, res) => {

@@ -1131,3 +1131,10 @@ Remote `origin` normalizado como identidad canónica del `repo_scope` de leccion
 - Migración segura: `providers.json` en claro se importa y solo se retira tras round-trip cifrado verificado; sync navegador/Firestore persiste; claves en claro se re-sellan a `enc:v3` si se puede. Fallo de descifrado honesto: archivo conservado, escrituras bloqueadas, sin borrar.
 - Redacción extendida (token/admin/cabeceras) en logs/errores/exports; estado de persistencia con conteos en `GET /api/providers`. Sin rutas nuevas (406).
 - Pruebas `tests/fase42Credenciales.test.ts` (12). Limitación: FS efímero sin volumen no sobrevive reinicio de instancia (`durable: false`); perder la clave local hace el almacén indescifrable por diseño.
+
+## Fase 44 · Doctor con prueba real opcional (local, sin publicar, 2026-12-30)
+
+- Botón «Probar modelos reales (opcional)» en el Doctor: plan sin cuota (`GET /api/intelligence/doctor/real-probe-plan`, 407 rutas) con aviso de cuota, conteo y exclusiones declaradas antes de gastar; sin confirmación explícita no se prueba nada.
+- Solo Gratis confirmados (clase guardada) + Locales configurados, modelo principal por proveedor. De paga y Desconocido nunca en esta fase (sin opt-in), ni Inválido/aislados/deshabilitados/sin configurar; puerta defensiva también en la corrida.
+- Reuso sin duplicar: `POST /api/providers/test` + `decideAutoClass` + sincronización `invalid-models` (Fases 19.x/25.1/25.2/26.1/31). Segundos siempre en éxito/fallo, velocidad solo si respondió él mismo, temporal sin tocar clase ni velocidad, sustituto declarado, Detener entre modelos.
+- Pruebas `tests/fase44DoctorReal.test.ts` (8). Limitación: solo modelo principal; sin señal de precio del catálogo en esta corrida; detener no cancela la llamada en curso.

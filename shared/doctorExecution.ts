@@ -37,6 +37,9 @@ export interface DoctorCheck {
 export interface DoctorProviderInput {
   name: string;
   model?: string;
+  /** Tipo/endpoint públicos (sin clave), para la prueba real opcional. */
+  type?: string;
+  url?: string;
   enabled?: boolean;
   configured?: boolean;
   hasKey?: boolean;
@@ -248,7 +251,9 @@ export function buildDoctorReport(input: DoctorInput): DoctorReport {
     optional: true,
     detail:
       'No probado a propósito: el Doctor no hace llamadas reales a modelos ni gasta cuota. ' +
-      'Para probar respuesta real usa «Probar»/clasificación en Proveedores o Modelos.',
+      'La prueba real opcional (Fase 44) solo corre con confirmación explícita, solo sobre ' +
+      'Gratis confirmados y Locales; De paga y Desconocido quedan fuera. También sigue ' +
+      '«Probar»/clasificación en Proveedores o Modelos.',
     checked: [],
     notChecked: ['latencia y respuesta real de cada modelo', 'saldo/cuota restante'],
   });
@@ -424,6 +429,154 @@ export function buildDoctorReport(input: DoctorInput): DoctorReport {
       'Doctor determinista en código: cero llamadas a modelos, cero cuota gastada.',
       'Ningún secreto sale en este informe: solo estados, conteos y causas redactadas.',
       '«No probado» significa exactamente eso; nunca se disfraza de ok.',
+    ],
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Fase 44 · Doctor con prueba real opcional (plan sin gastar cuota)
+// ---------------------------------------------------------------------------
+//
+// El Doctor determinista sigue sin llamar a modelos. Esta capa solo
+// PLANIFICA la sonda real opcional: qué modelo principal por proveedor
+// se probaría si Josué confirma explícitamente. Reglas duras:
+// - Solo Gratis CONFIRMADO (clase sincronizada 'gratis', Fases 19/31) y
+//   Local configurado (Fase 26.1, sin cuota). El tier del catálogo NO
+//   confirma gratis: sin clase guardada es Desconocido y queda fuera.
+// - De paga y Desconocido jamás entran en esta fase (sin opt-in de paga).
+// - Aislado (410/404/temporal) queda fuera: no se reactiva desde aquí.
+// - Construir el plan no prueba nada ni gasta cuota; la confirmación
+//   explícita del usuario es la única puerta a la llamada real.
+
+export type DoctorRealProbeKind = 'gratis' | 'local';
+
+export interface DoctorRealProbeTarget {
+  provider: string;
+  model: string;
+  type?: string;
+  url?: string;
+  kind: DoctorRealProbeKind;
+  /** true solo en Gratis de nube: cada prueba consume cuota. */
+  consumesQuota: boolean;
+}
+
+export type DoctorRealProbeExcludeReason =
+  | 'paga'
+  | 'desconocido'
+  | 'invalido'
+  | 'aislado'
+  | 'deshabilitado'
+  | 'sin_configurar'
+  | 'sin_modelo';
+
+export interface DoctorRealProbeExcluded {
+  provider: string;
+  model?: string;
+  reason: DoctorRealProbeExcludeReason;
+  detail: string;
+}
+
+export interface DoctorRealProbePlan {
+  generatedAt: string;
+  targets: DoctorRealProbeTarget[];
+  excluded: DoctorRealProbeExcluded[];
+  counts: {
+    total: number;
+    gratis: number;
+    local: number;
+    /** Pruebas que consumirían cuota de proveedor si se confirma. */
+    quotaTargets: number;
+    excluded: number;
+  };
+  /** Aviso visible ANTES de gastar: cuota, conteo y exclusiones. */
+  warning: string;
+  declarations: string[];
+}
+
+const EXCLUDE_DETAIL: Record<DoctorRealProbeExcludeReason, string> = {
+  paga: 'De paga: nunca se prueba desde el Doctor en esta fase.',
+  desconocido:
+    'Desconocido (sin clase Gratis confirmada): se trata como de paga y queda fuera; clasifícalo antes en Proveedores/Modelos.',
+  invalido: 'Inválido: fuera de selección y fallbacks; no se prueba.',
+  aislado: 'Aislado: no se usa ni se reactiva desde el Doctor; revalidación explícita aparte.',
+  deshabilitado: 'Proveedor deshabilitado.',
+  sin_configurar: 'Sin configurar (falta clave o configuración válida).',
+  sin_modelo: 'Sin modelo principal declarado.',
+};
+
+export function buildDoctorRealProbePlan(
+  providers: DoctorProviderInput[] | undefined,
+  generatedAt?: string
+): DoctorRealProbePlan {
+  const targets: DoctorRealProbeTarget[] = [];
+  const excluded: DoctorRealProbeExcluded[] = [];
+  const exclude = (p: DoctorProviderInput, reason: DoctorRealProbeExcludeReason) => {
+    excluded.push({
+      provider: p.name,
+      model: p.model || undefined,
+      reason,
+      detail:
+        reason === 'aislado' && p.isolatedReason
+          ? `${EXCLUDE_DETAIL.aislado} Causa: ${redactDoctorText(p.isolatedReason)}`
+          : EXCLUDE_DETAIL[reason],
+    });
+  };
+
+  for (const p of providers ?? []) {
+    if (p.enabled === false) exclude(p, 'deshabilitado');
+    else if (!p.model?.trim()) exclude(p, 'sin_modelo');
+    else if (p.isolatedKind) exclude(p, 'aislado');
+    else if (p.pricingClass === 'invalido') exclude(p, 'invalido');
+    else if (!p.configured) exclude(p, 'sin_configurar');
+    else if (p.isLocal) {
+      targets.push({
+        provider: p.name,
+        model: p.model.trim(),
+        type: p.type,
+        url: p.url,
+        kind: 'local',
+        consumesQuota: false,
+      });
+    } else if (p.pricingClass === 'gratis') {
+      targets.push({
+        provider: p.name,
+        model: p.model.trim(),
+        type: p.type,
+        url: p.url,
+        kind: 'gratis',
+        consumesQuota: true,
+      });
+    } else if (p.pricingClass === 'paga') exclude(p, 'paga');
+    else exclude(p, 'desconocido');
+  }
+
+  const gratis = targets.filter((t) => t.kind === 'gratis').length;
+  const local = targets.filter((t) => t.kind === 'local').length;
+  return {
+    generatedAt: generatedAt || new Date().toISOString(),
+    targets,
+    excluded,
+    counts: {
+      total: targets.length,
+      gratis,
+      local,
+      quotaTargets: gratis,
+      excluded: excluded.length,
+    },
+    warning:
+      targets.length === 0
+        ? 'No hay modelos Gratis confirmados ni Locales configurados que probar: no se gastará cuota. ' +
+          'De paga y Desconocido no se prueban desde el Doctor.'
+        : `Esto consumirá cuota de proveedores: se probará(n) ${gratis} modelo(s) Gratis confirmado(s), ` +
+          `una llamada real corta por modelo` +
+          (local > 0 ? `, más ${local} local(es) sin cuota` : '') +
+          `. De paga y Desconocido quedan fuera siempre en esta fase. ` +
+          `Sin tu confirmación explícita no se prueba nada ni se gasta cuota.`,
+    declarations: [
+      'Plan sin cuota: construirlo no llama a ningún modelo.',
+      'Solo el modelo principal de cada proveedor; el resto de modelos se clasifica en Proveedores/Modelos.',
+      'Gratis confirmado = clase guardada «gratis»; el tier del catálogo solo no confirma nada.',
+      'En esta fase no hay opt-in para De paga ni Desconocido.',
     ],
   };
 }
