@@ -4,6 +4,8 @@ import { z } from 'zod';
 import { redactSecrets } from '../cryptoVault.ts';
 import { analyzeAndDesignDatabase } from '../dbArchitect.ts';
 import type { ErrorIntelligenceVault } from '../errorIntelligenceVault.ts';
+import { syncVaultForOwner, syncVaultFromIncident } from '../incidentVaultSync.ts';
+import { buildDiagnosisEvidence } from '../intelligenceLogs.ts';
 import {
   ALL_EXECUTION_SEVERITIES,
   ALL_EXECUTION_SOURCES,
@@ -122,8 +124,14 @@ export function createIntelligenceRouter(params: {
       errorTypes: Array.from(new Set(all.map((r) => r.errorType))).sort(),
     };
 
+    if (errorVault) syncVaultForOwner(supervisor.logs, errorVault, ownerUid);
     res.json({
-      incidents,
+      incidents: incidents.map((inc) => ({
+        ...inc,
+        diagnosisEvidence: buildDiagnosisEvidence(inc),
+      })),
+      shownCount: incidents.length,
+      matchingCount: supervisor.logs.countIncidents(query),
       stats: supervisor.logs.getStatsSummary(ownerUid),
       distinct,
     });
@@ -489,7 +497,8 @@ export function createIntelligenceRouter(params: {
           probableCause: obs.diagnosis.probableCause,
           diagnosis: obs.diagnosis.diagnosis,
           solutionAppliedOrProposed: obs.diagnosis.proposedSolution,
-          status: 'pending',
+          status: obs.record.finalStatus,
+          occurrenceCount: obs.record.occurrenceCount ?? 1,
         });
       }
       if (
@@ -603,6 +612,7 @@ export function createIntelligenceRouter(params: {
       });
       return;
     }
+    syncVaultForOwner(supervisor.logs, errorVault, ownerUid);
     const query = buildVaultQueryFromReq(req, ownerUid);
     const paged = errorVault.listPaged(query);
     const summary = errorVault.getSummary(ownerUid);
@@ -612,6 +622,7 @@ export function createIntelligenceRouter(params: {
       page: paged.page,
       pageSize: paged.pageSize,
       summary,
+      retention: errorVault.getRetention(),
     });
   });
 
@@ -711,6 +722,15 @@ export function createIntelligenceRouter(params: {
     if (!updated) {
       res.status(404).json({ error: 'Registro no encontrado.' });
       return;
+    }
+    // Fase 24: el cambio manual en el Vault se refleja en el incidente enlazado.
+    if (updated.sourceIncidentId && typeof body.status === 'string') {
+      const incident = supervisor.logs.getIncidentForOwner(updated.sourceIncidentId, ownerUid);
+      if (incident && incident.finalStatus !== updated.status) {
+        supervisor.logs.updateIncident(incident.id, {
+          finalStatus: updated.status as IncidentResolutionStatus,
+        });
+      }
     }
     res.json({ ok: true, entry: updated });
   });
@@ -854,6 +874,7 @@ export function createIntelligenceRouter(params: {
           .catch(() => {});
       }
 
+      if (errorVault && result.incident) syncVaultFromIncident(errorVault, result.incident);
       res.json({ ok: true, ...result });
     } catch (err: unknown) {
       res.status(400).json({

@@ -107,12 +107,21 @@ export function SystemIntelligenceTab({
     resolved: number;
     pending: number;
     bySeverity: Record<IntelligenceSeverity, number>;
+    totalOccurrences?: number;
+    retention?: {
+      stored: number;
+      cap: number;
+      evictedCount: number;
+      lastEvictedAt: string | null;
+    };
   }>({
     total: 0,
     resolved: 0,
     pending: 0,
     bySeverity: { info: 0, warning: 0, error: 0, critical: 0 },
   });
+  const [shownCount, setShownCount] = useState(0);
+  const [matchingCount, setMatchingCount] = useState(0);
   const [distinct, setDistinct] = useState<{
     agentNames: string[];
     providerNames: string[];
@@ -177,8 +186,12 @@ export function SystemIntelligenceTab({
         incidents: IntelligenceIncidentRecord[];
         stats: typeof stats;
         distinct: typeof distinct;
+        shownCount?: number;
+        matchingCount?: number;
       }>(res, 'No se pudieron cargar los registros del sistema.');
       setIncidents(data.incidents || []);
+      setShownCount(data.shownCount ?? data.incidents?.length ?? 0);
+      setMatchingCount(data.matchingCount ?? data.incidents?.length ?? 0);
       if (data.stats) setStats(data.stats);
       if (data.distinct) setDistinct(data.distinct);
       if (data.incidents?.length && !selectedIncidentId) {
@@ -602,9 +615,19 @@ export function SystemIntelligenceTab({
               {/* KPI Strip */}
               <section className="grid grid-cols-2 gap-3 sm:grid-cols-4">
                 <div className="surface-panel rounded-xl border p-3">
-                  <div className="text-[11px] text-slate-400">Eventos registrados</div>
+                  <div className="text-[11px] text-slate-400">
+                    Incidentes guardados
+                    {stats.retention ? ` (tope ${stats.retention.cap})` : ''}
+                  </div>
                   <div className="mt-1 font-mono text-[20px] font-semibold tabular-nums text-slate-100">
                     {stats.total}
+                    {stats.retention ? `/${stats.retention.cap}` : ''}
+                  </div>
+                  <div className="text-[10.5px] text-slate-500">
+                    {stats.totalOccurrences ?? stats.total} repeticiones en total
+                    {stats.retention && stats.retention.evictedCount > 0
+                      ? ` · ${stats.retention.evictedCount} expulsados por tope`
+                      : ''}
                   </div>
                 </div>
                 <div className="surface-panel rounded-xl border p-3">
@@ -759,9 +782,11 @@ export function SystemIntelligenceTab({
               <div className="grid grid-cols-1 gap-4 xl:grid-cols-[minmax(0,0.92fr)_minmax(0,1.28fr)]">
                 <section className="glass-card flex max-h-[620px] min-w-0 flex-col overflow-hidden rounded-2xl">
                   <div className="flex items-center justify-between border-b border-[var(--border-hairline)] px-4 py-3 text-[12.5px] font-semibold text-[#F1F5FF]">
-                    <span>Incidentes ({incidents.length})</span>
+                    <span>
+                      Incidentes (mostrando {shownCount} de {matchingCount})
+                    </span>
                     <span className="font-mono text-[10.5px] font-normal text-[#64759B]">
-                      Click para inspeccionar
+                      Orden: impacto real
                     </span>
                   </div>
                   <div className="min-w-0 flex-1 divide-y divide-[var(--border-hairline)] overflow-y-auto">
@@ -799,6 +824,9 @@ export function SystemIntelligenceTab({
                           <div className="flex min-w-0 items-center justify-between gap-2 font-mono text-[10.5px] text-[#64759B]">
                             <span className="min-w-0 truncate">
                               {inc.providerName}/{inc.modelId}
+                              {(inc.occurrenceCount ?? 1) > 1
+                                ? ` · ×${inc.occurrenceCount} veces`
+                                : ''}
                             </span>
                             <span className={`shrink-0 font-semibold ${STATUS_STYLE[inc.finalStatus]}`}>
                               {inc.finalStatus}
@@ -823,7 +851,13 @@ export function SystemIntelligenceTab({
                             {selectedIncident.id}
                           </div>
                           <div className="mt-1 text-[11.5px] text-[#98A8CA]">
-                            {new Date(selectedIncident.timestamp).toLocaleString()} · Origen:{' '}
+                            Primera vez {new Date(selectedIncident.timestamp).toLocaleString()}
+                            {' · '}Última vez{' '}
+                            {new Date(
+                              selectedIncident.lastSeenAt || selectedIncident.timestamp
+                            ).toLocaleString()}
+                            {' · '}Repetido ×{selectedIncident.occurrenceCount ?? 1}
+                            {' · '}Origen:{' '}
                             <strong className="text-[#00BFFF]">
                               {selectedIncident.origin}
                             </strong>{' '}
@@ -835,6 +869,7 @@ export function SystemIntelligenceTab({
                             type="button"
                             disabled={repairBusy}
                             onClick={() => handleRunRepair(false)}
+                            title="Puede consultar hasta 3 modelos y consume cuota; diagnosticar no marca resuelto"
                             className="btn-base py-1.5 text-[11.5px] text-[#7DD3FC]"
                           >
                             {repairBusy ? (
@@ -982,6 +1017,25 @@ export function SystemIntelligenceTab({
                           <p className="whitespace-pre-wrap text-slate-300">
                             {selectedIncident.diagnosis}
                           </p>
+                        </div>
+                      )}
+
+                      {selectedIncident.diagnosisEvidence && (
+                        <div className="rounded border border-amber-500/25 bg-amber-500/5 p-2.5">
+                          <div className="mb-1 text-[10.5px] font-semibold text-amber-200">
+                            Qué se revisó y qué no se sabe (base:{' '}
+                            {selectedIncident.diagnosisEvidence.basis})
+                          </div>
+                          {selectedIncident.diagnosisEvidence.checked.map((c) => (
+                            <div key={c} className="text-[11px] text-slate-300">
+                              ✓ {c}
+                            </div>
+                          ))}
+                          {selectedIncident.diagnosisEvidence.unknowns.map((u) => (
+                            <div key={u} className="text-[11px] text-amber-200/90">
+                              ? {u}
+                            </div>
+                          ))}
                         </div>
                       )}
 

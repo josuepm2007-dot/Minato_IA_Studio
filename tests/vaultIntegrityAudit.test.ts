@@ -379,7 +379,7 @@ describe('Auditoría final de integridad y persistencia del Error Intelligence V
             ownerUid: 'uid-alice',
             agent: 'AgentA',
             errorType: 'runtime_error',
-            technicalMessage: `Concurrente Alice #${i}`,
+            technicalMessage: `Concurrente Alice fallo-${'abcdefghijklmno'[i]} distinto`,
           })
         )
       );
@@ -389,7 +389,7 @@ describe('Auditoría final de integridad y persistencia del Error Intelligence V
             ownerUid: 'uid-bob',
             agent: 'AgentB',
             errorType: 'network_error',
-            technicalMessage: `Concurrente Bob #${i}`,
+            technicalMessage: `Concurrente Bob fallo-${'abcdefghijklmno'[i]} distinto`,
           })
         )
       );

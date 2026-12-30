@@ -1760,13 +1760,12 @@ Si el error es externo (API Key, cuota, red) y no requiere editar código del pr
     }
 
     // Phase 7: Documentation
+    // Fase 24: diagnosticar no resuelve. Resuelto exige cambios ejecutados
+    // y verificación en verde; sin cambios queda pendiente aunque no haya
+    // errores de base o el origen sea proveedor/modelo.
     const finalStatus = rolledBack
       ? 'escalated'
-      : verification.passed &&
-          (executedChanges.length > 0 ||
-            incident.origin === 'provider' ||
-            incident.origin === 'model' ||
-            baselineErrors === 0)
+      : verification.passed && executedChanges.length > 0
         ? 'resolved'
         : 'pending';
 

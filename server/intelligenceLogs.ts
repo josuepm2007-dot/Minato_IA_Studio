@@ -46,6 +46,72 @@ function escapeHtml(text: string): string {
 /** Fase 9: window in which identical incidents collapse into one record. */
 export const INCIDENT_DEDUPE_WINDOW_MS = 10 * 60 * 1000;
 
+/** Fase 24: tope visible de incidentes guardados; expulsiones contadas. */
+export const MAX_INCIDENTS = 600;
+
+export interface IncidentRetention {
+  stored: number;
+  cap: number;
+  evictedCount: number;
+  lastEvictedAt: string | null;
+  lastEvictedId: string | null;
+}
+
+export interface DiagnosisEvidence {
+  basis: 'modelos' | 'reglas' | 'sin_diagnostico';
+  consultedModels: number;
+  okModels: number;
+  executedChanges: number;
+  testsExecuted: boolean;
+  checked: string[];
+  unknowns: string[];
+}
+
+/** Fase 24: qué se revisó de verdad y qué no se sabe; sin seguridad fingida. */
+export function buildDiagnosisEvidence(r: IntelligenceIncidentRecord): DiagnosisEvidence {
+  const consulted = r.consultedModels?.length ?? 0;
+  const ok = (r.consultedModels ?? []).filter((m) => m.ok).length;
+  const changes = r.executedChanges?.length ?? 0;
+  const tests = Boolean(r.testResults?.testsExecuted);
+  const checked: string[] = [];
+  const unknowns: string[] = [];
+  if (consulted > 0) checked.push(`${ok}/${consulted} modelo(s) consultados respondieron`);
+  else unknowns.push('ningún modelo consultado: la causa viene de reglas por patrón, sin verificar');
+  if (changes > 0) checked.push(`${changes} cambio(s) ejecutados`);
+  else unknowns.push('sin cambios ejecutados: diagnosticar no resolvió nada');
+  if (tests) checked.push('pruebas ejecutadas tras el cambio');
+  else unknowns.push('sin pruebas ejecutadas que confirmen la causa o el arreglo');
+  if (!r.diagnosis?.trim()) unknowns.push('sin diagnóstico registrado');
+  if (!r.probableCause?.trim() || r.probableCause.startsWith('Pendiente'))
+    unknowns.push('causa probable pendiente de análisis');
+  return {
+    basis: consulted > 0 ? 'modelos' : r.diagnosis?.trim() || r.probableCause?.trim() ? 'reglas' : 'sin_diagnostico',
+    consultedModels: consulted,
+    okModels: ok,
+    executedChanges: changes,
+    testsExecuted: tests,
+    checked,
+    unknowns,
+  };
+}
+
+const SEVERITY_WEIGHT: Record<string, number> = { critical: 4, error: 3, warning: 2, info: 1 };
+
+/** Fase 24: impacto real primero — sin resolver, severidad, repeticiones, recencia. */
+export function compareIncidentImpact(
+  a: IntelligenceIncidentRecord,
+  b: IntelligenceIncidentRecord
+): number {
+  const openA = a.finalStatus === 'resolved' ? 0 : 1;
+  const openB = b.finalStatus === 'resolved' ? 0 : 1;
+  if (openA !== openB) return openB - openA;
+  const sev = (SEVERITY_WEIGHT[b.severity] ?? 0) - (SEVERITY_WEIGHT[a.severity] ?? 0);
+  if (sev !== 0) return sev;
+  const occ = (b.occurrenceCount ?? 1) - (a.occurrenceCount ?? 1);
+  if (occ !== 0) return occ;
+  return String(b.lastSeenAt || b.timestamp).localeCompare(String(a.lastSeenAt || a.timestamp));
+}
+
 export function normalizeIncidentMessage(message: string): string {
   return String(message || '')
     .toLowerCase()
@@ -92,14 +158,37 @@ export class IntelligenceLogCenter {
   private readonly jsonlPath: string;
   private records: IntelligenceIncidentRecord[];
   private events = new EventEmitter();
+  private readonly metaPath: string;
+  private evictedCount = 0;
+  private lastEvictedAt: string | null = null;
+  private lastEvictedId: string | null = null;
 
   constructor(dataRoot = STUDIO_DATA_ROOT) {
     this.jsonPath = path.join(dataRoot, 'intelligence-logs.json');
     this.jsonlPath = path.join(dataRoot, 'intelligence-logs.jsonl');
+    this.metaPath = path.join(dataRoot, 'intelligence-logs-meta.json');
     this.records = readJsonFile<IntelligenceIncidentRecord[]>(this.jsonPath, []);
     if (!Array.isArray(this.records)) {
       this.records = [];
     }
+    const meta = readJsonFile<{
+      evictedCount?: number;
+      lastEvictedAt?: string | null;
+      lastEvictedId?: string | null;
+    }>(this.metaPath, {});
+    this.evictedCount = Math.max(0, Math.floor(Number(meta.evictedCount) || 0));
+    this.lastEvictedAt = typeof meta.lastEvictedAt === 'string' ? meta.lastEvictedAt : null;
+    this.lastEvictedId = typeof meta.lastEvictedId === 'string' ? meta.lastEvictedId : null;
+  }
+
+  getRetention(): IncidentRetention {
+    return {
+      stored: this.records.length,
+      cap: MAX_INCIDENTS,
+      evictedCount: this.evictedCount,
+      lastEvictedAt: this.lastEvictedAt,
+      lastEvictedId: this.lastEvictedId,
+    };
   }
 
   subscribe(listener: (record: IntelligenceIncidentRecord) => void): () => void {
@@ -110,8 +199,30 @@ export class IntelligenceLogCenter {
   }
 
   private persist(): void {
-    if (this.records.length > 600) {
-      this.records.length = 600;
+    if (this.records.length > MAX_INCIDENTS) {
+      // Fase 24: salen primero resueltos/info más viejos; expulsión contada.
+      const excess = this.records.length - MAX_INCIDENTS;
+      const evictable = [...this.records]
+        .filter((r) => r.finalStatus === 'resolved' || r.severity === 'info')
+        .sort((a, b) => String(a.timestamp).localeCompare(String(b.timestamp)));
+      const rest = [...this.records]
+        .filter((r) => r.finalStatus !== 'resolved' && r.severity !== 'info')
+        .sort((a, b) => String(a.timestamp).localeCompare(String(b.timestamp)));
+      const evicted = [...evictable, ...rest].slice(0, excess);
+      const evictedIds = new Set(evicted.map((r) => r.id));
+      this.records = this.records.filter((r) => !evictedIds.has(r.id));
+      this.evictedCount += evicted.length;
+      this.lastEvictedAt = new Date().toISOString();
+      this.lastEvictedId = evicted[evicted.length - 1]?.id ?? null;
+      try {
+        atomicWriteJson(this.metaPath, {
+          evictedCount: this.evictedCount,
+          lastEvictedAt: this.lastEvictedAt,
+          lastEvictedId: this.lastEvictedId,
+        });
+      } catch {
+        // meta no bloquea el registro
+      }
     }
     const clean = sanitizeForExport(this.records);
     atomicWriteJson(this.jsonPath, clean);
@@ -268,10 +379,9 @@ export class IntelligenceLogCenter {
     return this.matchesOwner(found, ownerUid) ? found : null;
   }
 
-  listIncidents(query: IntelligenceFilterQuery = {}): IntelligenceIncidentRecord[] {
+  private filterIncidents(query: IntelligenceFilterQuery): IntelligenceIncidentRecord[] {
     const search = (query.search || '').trim().toLowerCase();
-    const limit = Math.max(1, Math.min(500, query.limit ?? 200));
-    const filtered = this.records.filter((r) => {
+    return this.records.filter((r) => {
       if (!this.matchesOwner(r, query.ownerUid)) return false;
       if (query.agentName && r.agentName !== query.agentName) return false;
       if (query.providerName && r.providerName !== query.providerName) return false;
@@ -299,7 +409,17 @@ export class IntelligenceLogCenter {
       }
       return true;
     });
-    return sanitizeForExport(filtered.slice(0, limit));
+  }
+
+  listIncidents(query: IntelligenceFilterQuery = {}): IntelligenceIncidentRecord[] {
+    const limit = Math.max(1, Math.min(500, query.limit ?? 200));
+    const filtered = this.filterIncidents(query);
+    return sanitizeForExport([...filtered].sort(compareIncidentImpact).slice(0, limit));
+  }
+
+  /** Fase 24: cuántos coinciden con el filtro, para declarar mostrados/total. */
+  countIncidents(query: IntelligenceFilterQuery = {}): number {
+    return this.filterIncidents(query).length;
   }
 
   getStatsSummary(ownerUid?: string) {
@@ -320,7 +440,8 @@ export class IntelligenceLogCenter {
       if (r.finalStatus === 'resolved') resolved += 1;
       else if (r.severity !== 'info') pending += 1;
     }
-    return { total, bySeverity, resolved, pending };
+    const totalOccurrences = scoped.reduce((acc, r) => acc + (r.occurrenceCount ?? 1), 0);
+    return { total, bySeverity, resolved, pending, totalOccurrences, retention: this.getRetention() };
   }
 
   clearNonCriticalInfo(): number {

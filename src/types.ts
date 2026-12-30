@@ -2094,6 +2094,18 @@ export interface IntelligenceIncidentRecord {
   patchHash?: string;
   repairOutcome?: RepairOutcomeStatus;
   updatedAt: string;
+  /** Fase 24: repeticiones deduplicadas y última vez vista. */
+  occurrenceCount?: number;
+  lastSeenAt?: string;
+  diagnosisEvidence?: {
+    basis: 'modelos' | 'reglas' | 'sin_diagnostico';
+    consultedModels: number;
+    okModels: number;
+    executedChanges: number;
+    testsExecuted: boolean;
+    checked: string[];
+    unknowns: string[];
+  };
 }
 
 export interface TaskCheckpointRecord {
@@ -3749,6 +3761,9 @@ export interface ErrorVaultRecord {
   nonReproducible: boolean;
   unresolvedDetails: string;
   contextSummary: string;
+  sourceIncidentId?: string;
+  occurrenceCount?: number;
+  lastSeenAt?: string;
 }
 
 export interface ErrorVaultSummary {

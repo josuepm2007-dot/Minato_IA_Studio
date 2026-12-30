@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { redactSecrets, sanitizeForExport } from './cryptoVault.ts';
 import { resolveStudioDataRoot } from './studioStore.ts';
+import { normalizeIncidentMessage } from './intelligenceLogs.ts';
 import type {
   ErrorVaultExportFormat,
   ErrorVaultFilterQuery,
@@ -13,7 +14,14 @@ import type {
   ErrorVaultValidationSnapshot,
 } from './types.ts';
 
-const MAX_VAULT_RECORDS = 1200;
+export const MAX_VAULT_RECORDS = 1200;
+
+export interface VaultRetention {
+  stored: number;
+  cap: number;
+  evictedCount: number;
+  lastEvictedAt: string | null;
+}
 
 const VALID_STATUSES: ErrorVaultStatus[] = [
   'pending',
@@ -186,6 +194,11 @@ function normalizeLoadedRecord(raw: Record<string, unknown>): ErrorVaultRecord {
     ...(typeof raw.sourceIncidentId === 'string' && raw.sourceIncidentId.trim()
       ? { sourceIncidentId: raw.sourceIncidentId.trim() }
       : {}),
+    occurrenceCount: Math.max(1, Math.floor(Number(raw.occurrenceCount) || 1)),
+    lastSeenAt:
+      typeof raw.lastSeenAt === 'string' && !Number.isNaN(Date.parse(raw.lastSeenAt))
+        ? raw.lastSeenAt
+        : updatedAt,
   };
 }
 
@@ -328,6 +341,7 @@ export interface RecordVaultErrorInput {
   diagnosis?: string;
   solutionAppliedOrProposed?: string;
   retryCount?: number;
+  occurrenceCount?: number;
   validationResults?: ErrorVaultValidationSnapshot;
   status?: ErrorVaultStatus;
   nonReproducible?: boolean;
@@ -362,10 +376,24 @@ export class ErrorIntelligenceVault {
   private malformedEntriesSkipped = 0;
   private lastWriteAt: string | null = null;
   private lastLoadError: string | null = null;
+  private readonly metaPath: string;
+  private evictedCount = 0;
+  private lastEvictedAt: string | null = null;
 
   constructor(dataRoot = resolveStudioDataRoot()) {
     this.filePath = path.join(dataRoot, 'error-intelligence-vault.json');
     this.backupPath = `${this.filePath}.bak`;
+    this.metaPath = path.join(dataRoot, 'error-intelligence-vault-meta.json');
+    try {
+      const meta = JSON.parse(fs.readFileSync(this.metaPath, 'utf-8')) as {
+        evictedCount?: number;
+        lastEvictedAt?: string | null;
+      };
+      this.evictedCount = Math.max(0, Math.floor(Number(meta.evictedCount) || 0));
+      this.lastEvictedAt = typeof meta.lastEvictedAt === 'string' ? meta.lastEvictedAt : null;
+    } catch {
+      // sin meta previa
+    }
     this.records = this.loadWithRecovery();
     this.captureFileSignature();
   }
@@ -450,7 +478,24 @@ export class ErrorIntelligenceVault {
         this.lastLoadError = disk.error || 'Archivo principal corrupto antes de escritura';
       }
     }
+    const beforeRotate = this.records.length;
     this.records = sortAndRotateRecords(this.records);
+    if (this.records.length < beforeRotate) {
+      this.evictedCount += beforeRotate - this.records.length;
+      this.lastEvictedAt = new Date().toISOString();
+      try {
+        writeFileFsyncAtomic(
+          this.metaPath,
+          JSON.stringify(
+            { evictedCount: this.evictedCount, lastEvictedAt: this.lastEvictedAt },
+            null,
+            2
+          )
+        );
+      } catch {
+        // meta no bloquea el vault
+      }
+    }
     atomicWriteJsonWithBackup(this.filePath, this.backupPath, this.records);
     this.lastWriteAt = new Date().toISOString();
     this.captureFileSignature();
@@ -474,6 +519,27 @@ export class ErrorIntelligenceVault {
       lastWriteAt: this.lastWriteAt,
       lastLoadError: this.lastLoadError,
     };
+  }
+
+  getRetention(): VaultRetention {
+    this.syncFromDiskIfChanged();
+    return {
+      stored: this.records.length,
+      cap: MAX_VAULT_RECORDS,
+      evictedCount: this.evictedCount,
+      lastEvictedAt: this.lastEvictedAt,
+    };
+  }
+
+  /** Fase 24: entrada enlazada a un incidente de System Intelligence. */
+  findBySourceIncidentId(sourceIncidentId: string, ownerUid: string): ErrorVaultRecord | null {
+    const safeOwner = normalizeStrictOwner(ownerUid);
+    if (!safeOwner) return null;
+    this.syncFromDiskIfChanged();
+    const found = this.records.find(
+      (r) => r.ownerUid === safeOwner && r.sourceIncidentId === sourceIncidentId
+    );
+    return found ? sanitizeRecord(found) : null;
   }
 
   /**
@@ -519,24 +585,59 @@ export class ErrorIntelligenceVault {
           existing.project === 'ui-client' ||
           existing.project === 'workspace' ||
           existing.project === 'general';
-        if (
-          nextProject &&
+        // Fase 24: misma avería enlazada — contador y última vez, un solo estado.
+        const updated = sanitizeRecord({
+          ...existing,
+          ...(nextProject &&
           isGenericExistingProject &&
           nextProject !== existing.project &&
           nextProject !== 'ui-client' &&
           nextProject !== 'workspace'
-        ) {
-          const updated = sanitizeRecord({
-            ...existing,
-            project: nextProject,
-            updatedAt: now,
-          });
-          this.records[existingIdx] = updated;
-          this.persist();
-          return updated;
-        }
-        return sanitizeRecord(existing);
+            ? { project: nextProject }
+            : {}),
+          occurrenceCount: Math.max(
+            (existing.occurrenceCount ?? 1) + 1,
+            Math.floor(Number(input.occurrenceCount) || 0)
+          ),
+          lastSeenAt: now,
+          updatedAt: now,
+        });
+        this.records[existingIdx] = updated;
+        this.persist();
+        return updated;
       }
+    }
+
+    // Fase 24: sin enlace, la misma avería sin resolver dentro de 10 min
+    // suma repetición en vez de crear otra entrada que se contradiga.
+    const normalizedMsg = normalizeIncidentMessage(cleanMsg);
+    const dedupeCutoff = Date.now() - 10 * 60 * 1000;
+    const dupIdx = this.records.findIndex((r) => {
+      if (r.ownerUid !== ownerUid || r.status === 'resolved') return false;
+      if (r.errorType !== String(input.errorType || 'runtime_error').trim()) return false;
+      if (
+        r.affectedFileOrComponent !==
+        (String(input.affectedFileOrComponent || 'system').trim() || 'system')
+      )
+        return false;
+      const lastSeen = Date.parse(r.lastSeenAt || r.updatedAt || r.timestamp);
+      if (!Number.isFinite(lastSeen) || lastSeen < dedupeCutoff) return false;
+      return normalizeIncidentMessage(r.technicalMessage) === normalizedMsg;
+    });
+    if (dupIdx >= 0) {
+      const prev = this.records[dupIdx];
+      const updated = sanitizeRecord({
+        ...prev,
+        occurrenceCount: (prev.occurrenceCount ?? 1) + 1,
+        lastSeenAt: now,
+        updatedAt: now,
+        retryCount: Math.max(prev.retryCount, Math.floor(Number(input.retryCount) || 0)),
+        ...(sourceIncidentId ? { sourceIncidentId } : {}),
+      });
+      this.records.splice(dupIdx, 1);
+      this.records.unshift(updated);
+      this.persist();
+      return updated;
     }
 
     const status: ErrorVaultStatus = VALID_STATUSES.includes(input.status as ErrorVaultStatus)
@@ -604,6 +705,8 @@ export class ErrorIntelligenceVault {
       unresolvedDetails: String(input.unresolvedDetails || '').trim(),
       contextSummary: String(input.contextSummary || '').trim().slice(0, 1200),
       ...(sourceIncidentId ? { sourceIncidentId } : {}),
+      occurrenceCount: Math.max(1, Math.floor(Number(input.occurrenceCount) || 1)),
+      lastSeenAt: ts,
     });
 
     this.records.unshift(record);
@@ -633,6 +736,8 @@ export class ErrorIntelligenceVault {
       nonReproducible: boolean;
       unresolvedDetails: string;
       contextSummary: string;
+      occurrenceCount: number;
+      lastSeenAt: string;
     }>
   ): ErrorVaultRecord | null {
     const safeOwner = normalizeStrictOwner(ownerUid);
@@ -666,6 +771,11 @@ export class ErrorIntelligenceVault {
           : prev.nonReproducible,
       unresolvedDetails: patch.unresolvedDetails ?? prev.unresolvedDetails,
       contextSummary: patch.contextSummary ?? prev.contextSummary,
+      occurrenceCount:
+        typeof patch.occurrenceCount === 'number' && Number.isFinite(patch.occurrenceCount)
+          ? Math.max(prev.occurrenceCount ?? 1, Math.floor(patch.occurrenceCount))
+          : prev.occurrenceCount,
+      lastSeenAt: patch.lastSeenAt ?? prev.lastSeenAt,
       updatedAt: new Date().toISOString(),
     });
     this.records[idx] = updated;

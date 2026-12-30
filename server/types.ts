@@ -2739,6 +2739,9 @@ export interface ErrorVaultRecord {
   contextSummary: string;
   /** Optional originating IntelligenceIncidentRecord ID for idempotent deduplication. */
   sourceIncidentId?: string;
+  /** Fase 24: repeticiones de la misma avería y última vez vista. */
+  occurrenceCount?: number;
+  lastSeenAt?: string;
 }
 
 export interface ErrorVaultFilterQuery {

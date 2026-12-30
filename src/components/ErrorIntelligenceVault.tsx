@@ -93,6 +93,12 @@ export function ErrorIntelligenceVault({ onAlert }: ErrorIntelligenceVaultProps)
   const [entries, setEntries] = useState<ErrorVaultRecord[]>([]);
   const [summary, setSummary] = useState<ErrorVaultSummary>(EMPTY_SUMMARY);
   const [totalCount, setTotalCount] = useState(0);
+  const [retention, setRetention] = useState<{
+    stored: number;
+    cap: number;
+    evictedCount: number;
+    lastEvictedAt: string | null;
+  } | null>(null);
   const [page, setPage] = useState(1);
   const pageSize = 20;
 
@@ -158,9 +164,16 @@ export function ErrorIntelligenceVault({ onAlert }: ErrorIntelligenceVaultProps)
         totalCount: number;
         page: number;
         summary: ErrorVaultSummary;
+        retention?: {
+          stored: number;
+          cap: number;
+          evictedCount: number;
+          lastEvictedAt: string | null;
+        };
       }>(res, '');
       setEntries(data.entries || []);
       setTotalCount(data.totalCount || 0);
+      setRetention(data.retention || null);
       setPage(data.page || 1);
       setSummary(data.summary || EMPTY_SUMMARY);
     } catch (err) {
@@ -339,11 +352,17 @@ export function ErrorIntelligenceVault({ onAlert }: ErrorIntelligenceVaultProps)
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <div className="glass-surface rounded-lg px-3.5 py-2.5">
           <div className="text-[11px] font-medium uppercase tracking-wider text-[#8EA0C2]">
-            Total archivados
+            Total archivados{retention ? ` (tope ${retention.cap})` : ''}
           </div>
           <div className="mt-1 font-mono text-xl font-semibold tabular-nums text-[#EEF2FF]">
             {summary.total}
+            {retention ? `/${retention.cap}` : ''}
           </div>
+          {retention && retention.evictedCount > 0 && (
+            <div className="text-[10.5px] text-amber-200/90">
+              {retention.evictedCount} expulsados por tope
+            </div>
+          )}
         </div>
         <div className="glass-surface rounded-lg px-3.5 py-2.5">
           <div className="text-[11px] font-medium uppercase tracking-wider text-emerald-300/85">
@@ -622,6 +641,12 @@ export function ErrorIntelligenceVault({ onAlert }: ErrorIntelligenceVaultProps)
                         <span className={`inline-block rounded border px-1.5 py-0.5 text-[10.5px] font-semibold ${st.cls}`}>
                           {st.label}
                         </span>
+                        {(item.occurrenceCount ?? 1) > 1 && (
+                          <div className="mt-0.5 font-mono text-[10px] text-amber-200">
+                            ×{item.occurrenceCount} veces · última{' '}
+                            {(item.lastSeenAt || item.timestamp).replace('T', ' ').slice(0, 19)}
+                          </div>
+                        )}
                         {item.nonReproducible && (
                           <div className="mt-0.5 font-mono text-[10px] text-[#7DD3FC]">
                             No reproducible
