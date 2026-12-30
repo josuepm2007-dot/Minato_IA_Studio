@@ -1383,6 +1383,12 @@ export interface SharedPlanOwnershipBlock {
   proposedContent?: string;
   proposedEdits?: Array<{ search: string; replace: string }>;
   action?: string;
+  /** Fase 35: propuesta que espera al dueño/ronda final (no escribió). */
+  proposalOnly?: boolean;
+  /** Fase 35: orden monótono en el plan (la hora puede empatar en ms). */
+  seq?: number;
+  /** Fase 35: el dueño/ronda final ya integró (o descartó) la propuesta. */
+  integrated?: boolean;
 }
 
 /** Fase 14: plan compartido creado antes de escribir, igual para todo el equipo. */
@@ -1404,6 +1410,13 @@ export interface SharedRunPlan {
   deliveryChecklist?: Array<{ id: string; label: string; ok: boolean; detail: string }>;
   /** Fase 18.1: archivos pendientes tras la ronda final (botón terminar). */
   pendingOwnershipPaths?: string[];
+  /** Fase 35: última escritura real por archivo (ISO), para saber si una
+   * propuesta ya fue integrada por el dueño o sigue esperando. */
+  touchedFileAt?: Record<string, string>;
+  /** Fase 35: contador monótono compartido por propuestas y escrituras. */
+  ownershipSeq?: number;
+  /** Fase 35: seq de la última escritura real por archivo. */
+  touchedFileSeq?: Record<string, number>;
 }
 
 export interface StructuredExecutionPlan {

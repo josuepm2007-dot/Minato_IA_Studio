@@ -1,4 +1,8 @@
 // Fase 17 · Coordinación física + Agentes IA (módulo 5 de 17).
+// Fase 35 · Un archivo, un dueño de verdad: la revisión del plan resuelve
+// también solapes entre patrones (el más específico gana; el otro queda
+// solo-propuesta en la zona solapada) y la fusión no deja que una creación
+// con base inexistente pise el archivo que otro ya creó.
 // Módulo puro (sin red ni disco) con las decisiones que el flujo real
 // conecta: topología, fundación primero, revisión del plan antes de
 // ejecutar, fusión validada desde staging, heartbeat de escritor sin
@@ -42,6 +46,140 @@ function isExactPath(p: string): boolean {
   return !p.includes('*');
 }
 
+export function normOwnershipPath(p: string): string {
+  return p.replace(/\\/g, '/').replace(/^\/+/, '').replace(/^\.\//, '');
+}
+
+/**
+ * ¿La ruta cae dentro del patrón de propiedad? Misma semántica que
+ * matchesDomainPathPattern: `dir/**` cubre el árbol, `*` no cruza `/` y
+ * una ruta exacta también cubre lo que cuelga de ella (carpeta dueña).
+ */
+export function matchesOwnershipPattern(relPath: string, pattern: string): boolean {
+  const rel = normOwnershipPath(relPath);
+  const pat = normOwnershipPath(pattern);
+  if (!rel || !pat) return false;
+  if (pat.endsWith('/**')) {
+    const prefix = pat.slice(0, -3);
+    return rel === prefix || rel.startsWith(`${prefix}/`);
+  }
+  if (pat.includes('*')) {
+    const escaped = pat
+      .replace(/[.+^${}()|[\]\\]/g, '\\$&')
+      .replace(/\*/g, '[^/]*');
+    return new RegExp(`^${escaped}$`, 'i').test(rel);
+  }
+  return rel === pat || rel.startsWith(`${pat}/`);
+}
+
+/**
+ * Especificidad de un patrón de propiedad: ruta exacta manda sobre
+ * patrón; entre patrones, más segmentos literales y más texto literal
+ * ganan (`backend/src/routes/**` > `backend/**`, `tests/e2e/**` >
+ * `tests/**`). Patrones idénticos empatan: gana el primero del plan.
+ */
+export function ownershipPatternSpecificity(pattern: string): number {
+  const pat = normOwnershipPath(pattern);
+  const segments = pat.split('/').filter(Boolean);
+  const literalSegments = segments.filter((seg) => !seg.includes('*')).length;
+  const literalChars = pat.replace(/\*/g, '').length;
+  const wildcards = (pat.match(/\*/g) || []).length;
+  return (
+    (isExactPath(pat) ? 100_000 : 0) +
+    literalSegments * 1_000 +
+    literalChars * 10 -
+    wildcards * 100 +
+    segments.length
+  );
+}
+
+/** ¿Existe una cadena que calce con ambos glob de un segmento (`*` libre)? */
+function segmentGlobsOverlap(a: string, b: string): boolean {
+  const x = a.toLowerCase();
+  const y = b.toLowerCase();
+  const memo = new Map<string, boolean>();
+  const go = (i: number, j: number): boolean => {
+    const key = `${i}:${j}`;
+    const hit = memo.get(key);
+    if (hit !== undefined) return hit;
+    let result: boolean;
+    if (i >= x.length) {
+      result = /^\**$/.test(y.slice(j));
+    } else if (j >= y.length) {
+      result = /^\**$/.test(x.slice(i));
+    } else if (x[i] === '*' && y[j] === '*') {
+      result = go(i + 1, j) || go(i, j + 1);
+    } else if (x[i] === '*') {
+      result = go(i + 1, j) || go(i, j + 1);
+    } else if (y[j] === '*') {
+      result = go(i, j + 1) || go(i + 1, j);
+    } else {
+      result = x[i] === y[j] && go(i + 1, j + 1);
+    }
+    memo.set(key, result);
+    return result;
+  };
+  return go(0, 0);
+}
+
+function patternSegments(pattern: string): string[] {
+  const pat = normOwnershipPath(pattern);
+  const segments = pat.split('/').filter(Boolean);
+  // Una ruta exacta también es dueña de lo que cuelga de ella.
+  if (isExactPath(pat)) segments.push('**');
+  return segments;
+}
+
+/**
+ * ¿Dos patrones de propiedad pueden reclamar el mismo archivo?
+ * Fase 35: antes los patrones con `*` se dejaban pasar y dos agentes de
+ * la misma ola podían ser «dueños» del mismo archivo nuevo.
+ */
+export function ownershipPatternsOverlap(a: string, b: string): boolean {
+  const segA = patternSegments(a);
+  const segB = patternSegments(b);
+  const memo = new Map<string, boolean>();
+  const go = (i: number, j: number): boolean => {
+    const key = `${i}:${j}`;
+    const hit = memo.get(key);
+    if (hit !== undefined) return hit;
+    let result: boolean;
+    if (i >= segA.length && j >= segB.length) {
+      result = true;
+    } else if (segA[i] === '**' && segB[j] === '**') {
+      result = go(i + 1, j) || go(i, j + 1) || go(i + 1, j + 1);
+    } else if (segA[i] === '**') {
+      // ** calza cero segmentos o consume uno del otro patrón.
+      result = go(i + 1, j) || (j < segB.length && go(i, j + 1));
+    } else if (segB[j] === '**') {
+      result = go(i, j + 1) || (i < segA.length && go(i + 1, j));
+    } else if (i >= segA.length || j >= segB.length) {
+      result = false;
+    } else {
+      result = segmentGlobsOverlap(segA[i], segB[j]) && go(i + 1, j + 1);
+    }
+    memo.set(key, result);
+    return result;
+  };
+  return go(0, 0);
+}
+
+/** ¿Todo lo que calza `loser` también calza `winner`? (subconjunto) */
+function patternCoversPattern(winner: string, loser: string): boolean {
+  const w = normOwnershipPath(winner);
+  const l = normOwnershipPath(loser);
+  if (w === l) return true;
+  if (w.endsWith('/**')) {
+    const prefix = w.slice(0, -3);
+    const loserBase = l.endsWith('/**') ? l.slice(0, -3) : l;
+    return (
+      !loserBase.includes('*') &&
+      (loserBase === prefix || loserBase.startsWith(`${prefix}/`))
+    );
+  }
+  return false;
+}
+
 /**
  * Topología según la forma real del equipo: 0-1 agentes = único/directo,
  * dependencias entre tareas = fases, resto en paralelo.
@@ -57,8 +195,14 @@ export function decideTopology(tasks: PlanTaskLike[]): CoordinationTopology {
 
 /**
  * Revisión del plan ANTES de ejecutar + fundación primero.
- * - Solape de propiedad exacta entre dos agentes: el primero (o el dueño
- *   de fundación) conserva, el resto pasa a propuesta-al-dueño.
+ * - Fase 35: solape de propiedad entre dos agentes, también entre
+ *   patrones con `*` (antes se dejaban pasar): el patrón más específico
+ *   gana y el otro pasa a solo-propuesta en la zona solapada. Si el
+ *   patrón perdedor está entero dentro del ganador (idénticos incluidos:
+ *   gana el primero del plan), sale de propiedad y queda solo-propuesta;
+ *   si solo se cruzan en parte (`backend/**` vs `backend/src/routes/**`),
+ *   el amplio conserva el resto y la zona específica entra en su
+ *   solo-propuesta como recorte. Un archivo, un dueño de verdad.
  * - Dueños de archivos de fundación van en ola 0; el resto se desplaza
  *   una ola para no escribir contra una fundación a medias.
  * - Dependencias circulares se reportan y se rompen (se quita la arista
@@ -76,33 +220,128 @@ export function reviewAndOrderPlan<T extends PlanTaskLike>(input: {
     dependsOnAgentIds: [...t.dependsOnAgentIds],
   })) as T[];
 
-  // Solapes de propiedad exacta.
-  const ownerByPath = new Map<string, string>();
-  for (const [file, ownerId] of Object.entries(input.sharedFileOwners || {})) {
-    ownerByPath.set(file, ownerId);
+  // Solapes de propiedad: rutas exactas y patrones (Fase 35).
+  interface OwnershipClaim {
+    taskIndex: number;
+    agentId: string;
+    pattern: string;
+    specificity: number;
+    /** Dueño único de archivo compartido: manda sobre cualquier patrón. */
+    shared: boolean;
   }
-  for (const task of tasks) {
-    const kept: string[] = [];
-    for (const p of task.ownedPaths) {
-      if (!isExactPath(p)) {
-        kept.push(p);
-        continue;
-      }
-      const existing = ownerByPath.get(p);
-      if (existing && existing !== task.agentId) {
-        issues.push({
-          kind: 'solape_propiedad',
-          detail: `"${p}" tenía dos dueños (${existing} y ${task.agentId}); conserva ${existing} y ${task.agentName} propone al dueño.`,
-          agentIds: [existing, task.agentId],
-          path: p,
-        });
-        if (!task.proposalOnlyPaths.includes(p)) task.proposalOnlyPaths.push(p);
-        continue;
-      }
-      ownerByPath.set(p, task.agentId);
-      kept.push(p);
+  const claims: OwnershipClaim[] = [];
+  for (const [file, ownerId] of Object.entries(input.sharedFileOwners || {})) {
+    claims.push({
+      taskIndex: tasks.findIndex((t) => t.agentId === ownerId),
+      agentId: ownerId,
+      pattern: file,
+      specificity: ownershipPatternSpecificity(file) + 1_000_000,
+      shared: true,
+    });
+  }
+  tasks.forEach((task, taskIndex) => {
+    for (const pattern of task.ownedPaths) {
+      claims.push({
+        taskIndex,
+        agentId: task.agentId,
+        pattern,
+        specificity: ownershipPatternSpecificity(pattern),
+        shared: false,
+      });
     }
-    task.ownedPaths = kept;
+  });
+
+  const removedOwned = new Map<number, Set<string>>();
+  // Cambios agregados por (perdedor → ganador) para no inundar el plan.
+  const changes = new Map<
+    string,
+    { loser: T; winnerId: string; removed: string[]; carved: string[] }
+  >();
+  const recordChange = (
+    loser: T,
+    winnerId: string,
+    kind: 'removed' | 'carved',
+    pattern: string
+  ) => {
+    const key = `${loser.agentId}→${winnerId}`;
+    const entry =
+      changes.get(key) || { loser, winnerId, removed: [], carved: [] };
+    if (!entry[kind].includes(pattern)) entry[kind].push(pattern);
+    changes.set(key, entry);
+  };
+
+  for (let i = 0; i < claims.length; i++) {
+    for (let j = i + 1; j < claims.length; j++) {
+      const a = claims[i];
+      const b = claims[j];
+      if (a.agentId === b.agentId) continue;
+      if (!ownershipPatternsOverlap(a.pattern, b.pattern)) continue;
+      // Gana el más específico; en empate, el reclamo compartido y luego
+      // el primero del plan (orden de claims = orden de tareas).
+      const winner =
+        a.specificity !== b.specificity
+          ? a.specificity > b.specificity
+            ? a
+            : b
+          : a.shared !== b.shared
+            ? a.shared
+              ? a
+              : b
+            : a;
+      const loser = winner === a ? b : a;
+      if (loser.shared || loser.taskIndex < 0) continue;
+      const loserTask = tasks[loser.taskIndex];
+      if (patternCoversPattern(winner.pattern, loser.pattern)) {
+        // El patrón perdedor entero es del ganador: sale de propiedad.
+        if (!removedOwned.has(loser.taskIndex)) {
+          removedOwned.set(loser.taskIndex, new Set());
+        }
+        if (!removedOwned.get(loser.taskIndex)!.has(loser.pattern)) {
+          removedOwned.get(loser.taskIndex)!.add(loser.pattern);
+          if (!loserTask.proposalOnlyPaths.includes(loser.pattern)) {
+            loserTask.proposalOnlyPaths.push(loser.pattern);
+          }
+          recordChange(loserTask, winner.agentId, 'removed', loser.pattern);
+        }
+      } else {
+        // Cruce parcial: el amplio conserva el resto; la zona del
+        // específico queda solo-propuesta para él (recorte).
+        const alreadyCarved = loserTask.proposalOnlyPaths.some(
+          (p) => p === winner.pattern || patternCoversPattern(p, winner.pattern)
+        );
+        if (!alreadyCarved) {
+          loserTask.proposalOnlyPaths.push(winner.pattern);
+          recordChange(loserTask, winner.agentId, 'carved', winner.pattern);
+        }
+      }
+    }
+  }
+  for (const [taskIndex, removed] of removedOwned) {
+    tasks[taskIndex].ownedPaths = tasks[taskIndex].ownedPaths.filter(
+      (p) => !removed.has(p)
+    );
+  }
+  for (const change of changes.values()) {
+    const parts: string[] = [];
+    if (change.removed.length) {
+      parts.push(
+        `${change.removed.map((p) => `"${p}"`).join(', ')} pasa a solo-propuesta`
+      );
+    }
+    if (change.carved.length) {
+      parts.push(
+        `la zona ${change.carved.map((p) => `"${p}"`).join(', ')} queda solo-propuesta`
+      );
+    }
+    issues.push({
+      kind: 'solape_propiedad',
+      detail:
+        `Solape de propiedad entre ${change.winnerId} y ${change.loser.agentId}: ` +
+        `gana el patrón más específico (${change.winnerId}) y para ` +
+        `${change.loser.agentName} ${parts.join(' y ')}; un archivo, un dueño.`,
+      agentIds: [change.winnerId, change.loser.agentId],
+      path: change.removed[0] || change.carved[0],
+    });
   }
 
   // Dependencias circulares: DFS, se quita la arista que cierra el ciclo.
@@ -165,7 +404,12 @@ export interface StagedWrite {
   agentId: string;
   path: string;
   contentHash: string;
-  baseHash: string | null;
+  /**
+   * Hash de la base sobre la que escribió. `null` = el archivo NO existía
+   * cuando el agente empezó (creación); `undefined` = sin snapshot, no se
+   * sabe. La distinción importa en la Fase 35 (carrera de creación).
+   */
+  baseHash?: string | null;
 }
 
 export interface MergeDecision {
@@ -198,8 +442,22 @@ export function decideStagedMerge(input: {
       reason: `"${write.path}" ya se aplicó con el mismo contenido (checkpoint); no se duplica.`,
     };
   }
+  // Fase 35 · carrera de creación: el archivo no existía cuando este
+  // agente empezó (base null) y ahora existe con otro contenido: otro
+  // agente lo creó primero y gana; esta escritura queda como propuesta
+  // al dueño / ronda final, nunca sobrescribe al primero.
   if (
-    write.baseHash !== null &&
+    write.baseHash === null &&
+    input.currentHash !== null &&
+    write.contentHash !== input.currentHash
+  ) {
+    return {
+      merge: false,
+      reason: `"${write.path}" no existía cuando ${write.agentId} empezó y otro agente ya lo creó; el primer escritor gana y esta versión queda como propuesta, sin sobrescribir.`,
+    };
+  }
+  if (
+    write.baseHash != null &&
     input.currentHash !== null &&
     write.baseHash !== input.currentHash &&
     write.contentHash !== input.currentHash

@@ -12,7 +12,11 @@ import type {
 } from '../types.ts';
 import { matchesDomainPathPattern } from './autonomousDirector.ts';
 import { isMetadataOnlyPath } from '../../shared/runModes.ts';
-import { reviewAndOrderPlan } from './coordinationPhysical.ts';
+import {
+  matchesOwnershipPattern,
+  ownershipPatternSpecificity,
+  reviewAndOrderPlan,
+} from './coordinationPhysical.ts';
 
 export const SHARED_FILE_OWNER_CANDIDATES = [
   'package.json',
@@ -228,9 +232,12 @@ export interface OwnershipDecision {
 }
 
 /**
- * ¿Puede `agentId` escribir `relPath` según el plan? Un archivo con dueño
- * distinto se bloquea. Sin plan o sin dueño conocido no se inventa un bloqueo
- * (las demás guardas siguen aplicando), salvo archivos compartidos con dueño.
+ * ¿Puede `agentId` escribir `relPath` según el plan? Fase 35: un archivo,
+ * un dueño de verdad. No basta que tu patrón coincida: si otro agente es
+ * dueño con un patrón más específico (o igual pero primero en el plan, o
+ * dueño único de archivo compartido), él manda y tú propones. Sin plan o
+ * sin dueño conocido no se inventa un bloqueo (las demás guardas y la
+ * reserva de creación siguen aplicando).
  */
 export function checkFileOwnership(
   plan: SharedRunPlan | undefined,
@@ -240,47 +247,78 @@ export function checkFileOwnership(
   if (!plan || plan.tasks.length < 2) return { allowed: true };
   const rel = normPath(relPath);
   const selfTask = plan.tasks.find((t) => t.agentId === agentId);
-  // Vía de propuesta al dueño: si el plan marca la ruta como proposal-only
-  // para este agente, la escritura entra por el merge coordinado existente
-  // (StagedPatchManager), no como pisada directa.
-  if (selfTask?.proposalOnlyPaths.some((pat) => matchesDomainPathPattern(rel, pat))) {
-    const sharedOwner = plan.sharedFileOwners[rel];
-    if (sharedOwner && sharedOwner !== agentId) {
-      const owner = plan.tasks.find((t) => t.agentId === sharedOwner);
+  const selfProposalPatterns = (selfTask?.proposalOnlyPaths || []).filter((pat) =>
+    matchesOwnershipPattern(rel, pat)
+  );
+  const selfProposalOnly = selfProposalPatterns.length > 0;
+  const selfProposalExact = selfProposalPatterns.includes(rel);
+  const selfProposalSpecificity = selfProposalPatterns.reduce(
+    (max, pat) => Math.max(max, ownershipPatternSpecificity(pat)),
+    Number.NEGATIVE_INFINITY
+  );
+
+  // Dueño ganador: mayor especificidad entre los patrones que calzan;
+  // empate = primero en el plan. El dueño único compartido manda siempre.
+  let winner: { agentId: string; agentName: string; specificity: number } | undefined;
+  plan.tasks.forEach((task) => {
+    for (const pat of task.ownedPaths) {
+      if (!matchesOwnershipPattern(rel, pat)) continue;
+      const specificity = ownershipPatternSpecificity(pat);
+      if (!winner || specificity > winner.specificity) {
+        winner = { agentId: task.agentId, agentName: task.agentName, specificity };
+      }
+    }
+  });
+  const sharedOwner = plan.sharedFileOwners[rel];
+  if (sharedOwner) {
+    const ownerTask = plan.tasks.find((t) => t.agentId === sharedOwner);
+    winner = {
+      agentId: sharedOwner,
+      agentName: ownerTask?.agentName || sharedOwner,
+      specificity: Number.POSITIVE_INFINITY,
+    };
+  }
+
+  // Eres el dueño ganador: un solo-propuesta AMPLIO (p. ej. Database
+  // propone en backend/** pero es dueño de backend/db/**, o la ronda
+  // final hereda un archivo bajo tu src/** solo-propuesta) no te bloquea.
+  // Solo manda la propuesta exacta (reserva perdida) o un recorte más
+  // específico que tu reclamo ganador.
+  if (
+    winner &&
+    winner.agentId === agentId &&
+    !selfProposalExact &&
+    selfProposalSpecificity <= winner.specificity
+  ) {
+    return { allowed: true, ownerAgentId: agentId };
+  }
+  if (winner && winner.agentId !== agentId) {
+    if (selfProposalOnly) {
+      // Vía de propuesta al dueño: entra registrada para que el dueño o
+      // la ronda final la integre; NO se escribe directo (Fase 35).
       return {
         allowed: true,
         viaProposal: true,
-        ownerAgentId: sharedOwner,
-        ownerName: owner?.agentName || sharedOwner,
-        reason: `"${rel}" es de ${owner?.agentName || sharedOwner}; entra como propuesta al dueño por merge coordinado.`,
+        ownerAgentId: winner.agentId,
+        ownerName: winner.agentName,
+        reason: `"${rel}" es de ${winner.agentName}; queda como propuesta al dueño y espera su integración, sin escritura directa.`,
       };
     }
-    return { allowed: true, viaProposal: true };
-  }
-  const sharedOwner = plan.sharedFileOwners[rel];
-  if (sharedOwner && sharedOwner !== agentId) {
-    const owner = plan.tasks.find((t) => t.agentId === sharedOwner);
     return {
       allowed: false,
-      ownerAgentId: sharedOwner,
-      ownerName: owner?.agentName || sharedOwner,
-      reason: `"${rel}" es un archivo compartido con dueño único en esta corrida: ${owner?.agentName || sharedOwner}. Propón el cambio a su dueño; no lo escribas directamente.`,
+      ownerAgentId: winner.agentId,
+      ownerName: winner.agentName,
+      reason: `"${rel}" pertenece a ${winner.agentName} en el plan compartido de esta corrida (dueño más específico). Escritura bloqueada para evitar pisadas; propón el cambio a su dueño.`,
     };
   }
-  const selfOwns = Boolean(
-    selfTask && selfTask.ownedPaths.some((pat) => matchesDomainPathPattern(rel, pat))
-  );
-  if (selfOwns) return { allowed: true, ownerAgentId: agentId };
-  for (const task of plan.tasks) {
-    if (task.agentId === agentId) continue;
-    if (task.ownedPaths.some((pat) => matchesDomainPathPattern(rel, pat))) {
-      return {
-        allowed: false,
-        ownerAgentId: task.agentId,
-        ownerName: task.agentName,
-        reason: `"${rel}" pertenece a ${task.agentName} en el plan compartido de esta corrida. Escritura bloqueada para evitar pisadas; propón el cambio a su dueño.`,
-      };
-    }
+  // Sin dueño ganador ajeno: si el plan te marca solo-propuesta (p. ej.
+  // perdiste una reserva de creación), la propuesta espera igual.
+  if (selfProposalOnly) {
+    return {
+      allowed: true,
+      viaProposal: true,
+      reason: `"${rel}" es solo-propuesta para ti en esta corrida; queda registrada para el dueño o la ronda final, sin escritura directa.`,
+    };
   }
   return { allowed: true };
 }
@@ -298,9 +336,13 @@ export function recordOwnershipBlock(
     proposedContent?: string;
     proposedEdits?: Array<{ search: string; replace: string }>;
     action?: string;
+    /** Fase 35: propuesta que espera al dueño/ronda final, no pisada. */
+    proposalOnly?: boolean;
   }
 ): void {
+  plan.ownershipSeq = (plan.ownershipSeq || 0) + 1;
   plan.ownershipBlocks.push({
+    seq: plan.ownershipSeq,
     agentId: input.agentId,
     agentName: input.agentName,
     path: normPath(input.path),
@@ -314,9 +356,12 @@ export function recordOwnershipBlock(
       : undefined,
     proposedEdits: input.proposedEdits?.slice(0, 20),
     action: input.action,
+    proposalOnly: input.proposalOnly,
   });
   updateSharedPlanTask(plan, input.agentId, {
-    evidence: `Intento de escritura bloqueado por propiedad: ${normPath(input.path)} (dueño: ${input.ownerName || 'otro agente'})`,
+    evidence: input.proposalOnly
+      ? `Propuesta registrada para el dueño: ${normPath(input.path)} (dueño: ${input.ownerName || 'ronda final'}); espera integración, sin escritura directa`
+      : `Intento de escritura bloqueado por propiedad: ${normPath(input.path)} (dueño: ${input.ownerName || 'otro agente'})`,
   });
 }
 

@@ -10,10 +10,10 @@ import { resolveExecutionContext } from '../engineering/coordination/contextIsol
 import { inferProjectBlueprint, PROJECT_LIFECYCLE_LABELS, type ProjectLifecycleSnapshot, type ProjectLifecycleStageId } from './projectBlueprint.ts';
 import { formatAttachmentsForPrompt } from '../fileAnalyzer.ts';
 import fs from 'node:fs';
-import { normalizeRelPath, sha256Text, StagedPatchManager } from '../engineering/coordination/integration.ts';
+import { mergeCodeOrTextDocuments, normalizeRelPath, sha256Text, StagedPatchManager } from '../engineering/coordination/integration.ts';
 import { redactSecrets } from '../cryptoVault.ts';
 import { diagnoseRuntimeError, formatDiagnosticPromptBlock, validateReactAndRouterHealth, type RuntimeErrorDiagnosis } from '../diagnostics/runtimeErrorEngine.ts';
-import { detectIncrementalRepairMode, localizeAffectedFiles, type IncrementalRepairModeDecision, type WorkspaceLocalizationResult } from '../engineering/incrementalRepair.ts';
+import { applyIncrementalEditsToText, detectIncrementalRepairMode, localizeAffectedFiles, type IncrementalRepairModeDecision, type WorkspaceLocalizationResult } from '../engineering/incrementalRepair.ts';
 import { SkillExecutionEngine } from '../autonomous/skillExecutionEngine.ts';
 import { type AgentRouteBinding, findCompatibleStandbyReassignment, planUniversalRouting, recordOrchestratorSkillEvidence, summarizeSkillExecutionsForRun } from './intelligentRoutingCoordinator.ts';
 import type { SkillExecutionRecord } from '../autonomous/types.ts';
@@ -1725,6 +1725,149 @@ export abstract class GlobalOrchestratorRunStreamLayer extends GlobalOrchestrato
         members: structuredPlan.participatingAgents,
       });
       structuredPlan.sharedPlan = sharedPlan;
+      // Fase 35 · integración determinista de la ronda final: las
+      // propuestas que esperaron al dueño y siguen pendientes se
+      // fusionan/crean aquí con la fusión coordinada existente, sin
+      // depender de que el modelo de reparación las copie a mano. Solo
+      // propuestas (proposalOnly); un bloqueo por propiedad sin vía de
+      // propuesta sigue necesitando agente/ronda final. Si la fusión no
+      // es limpia, la propuesta queda pendiente y honesta.
+      const integratePendingProposalsDeterministically = (
+        ownerTerminalIds?: Set<string>
+      ): string[] => {
+        if (!allowWorkspaceWrite || !projectPath) return [];
+        const integratedPaths: string[] = [];
+        const pending = collectPendingOwnershipWork({
+          plan: sharedPlan,
+          touchedFiles: run.touchedFiles || [],
+        });
+        for (const work of pending) {
+          const blocks = sharedPlan.ownershipBlocks.filter(
+            (b) =>
+              b.path === work.path &&
+              b.proposalOnly &&
+              !b.integrated &&
+              (b.proposedContent || b.proposedEdits?.length) &&
+              // Entre olas solo se integra si el dueño ya terminó su
+              // turno; si sigue pendiente, la propuesta espera su
+              // escritura (se fusiona ahí). Sin filtro = ronda final.
+              (!ownerTerminalIds ||
+                !b.ownerAgentId ||
+                ownerTerminalIds.has(b.ownerAgentId))
+          );
+          if (blocks.length === 0) continue;
+          const abs = path.join(projectPath, ...work.path.split('/'));
+          const exists = fs.existsSync(abs) && fs.statSync(abs).isFile();
+          let content = exists ? fs.readFileSync(abs, 'utf8') : null;
+          let ok = true;
+          for (const block of blocks) {
+            if (block.proposedEdits?.length) {
+              if (content === null) {
+                ok = false;
+                break;
+              }
+              try {
+                content = applyIncrementalEditsToText(content, block.proposedEdits);
+              } catch {
+                ok = false;
+                break;
+              }
+            } else if (block.proposedContent) {
+              if (content === null) {
+                content = block.proposedContent;
+              } else if (
+                work.path === 'package.json' &&
+                content.includes('"minatoScaffold"')
+              ) {
+                // El scaffold no es un agente dueño: su package.json es
+                // plantilla. La propuesta completa manda (scripts/nombre)
+                // y solo se conservan las dependencias declaradas del
+                // esqueleto, igual que la escritura greenfield directa.
+                try {
+                  const scaffoldPkg = JSON.parse(content) as Record<string, unknown>;
+                  const proposedPkg = JSON.parse(block.proposedContent) as Record<
+                    string,
+                    unknown
+                  >;
+                  if (scaffoldPkg.minatoScaffold === true) {
+                    for (const key of ['dependencies', 'devDependencies'] as const) {
+                      const scaffoldDeps =
+                        scaffoldPkg[key] && typeof scaffoldPkg[key] === 'object'
+                          ? (scaffoldPkg[key] as Record<string, unknown>)
+                          : {};
+                      const proposedDeps =
+                        proposedPkg[key] && typeof proposedPkg[key] === 'object'
+                          ? (proposedPkg[key] as Record<string, unknown>)
+                          : {};
+                      proposedPkg[key] = { ...scaffoldDeps, ...proposedDeps };
+                    }
+                    proposedPkg.minatoScaffold = true;
+                    content = `${JSON.stringify(proposedPkg, null, 2)}\n`;
+                  } else {
+                    const mergeAttempt = mergeCodeOrTextDocuments(
+                      null,
+                      content,
+                      block.proposedContent,
+                      work.path
+                    );
+                    if (!mergeAttempt.ok || mergeAttempt.merged === undefined) {
+                      ok = false;
+                      break;
+                    }
+                    content = mergeAttempt.merged;
+                  }
+                } catch {
+                  ok = false;
+                  break;
+                }
+              } else {
+                const mergeAttempt = mergeCodeOrTextDocuments(
+                  null,
+                  content,
+                  block.proposedContent,
+                  work.path
+                );
+                if (!mergeAttempt.ok || mergeAttempt.merged === undefined) {
+                  ok = false;
+                  break;
+                }
+                content = mergeAttempt.merged;
+              }
+            }
+          }
+          if (!ok || content === null) continue;
+          const meta = {
+            agentId: work.ownerAgentId || 'ronda-final',
+            agentName: 'Ronda final (integración de propuestas)',
+            summary: `Propuesta(s) en espera integradas en ${work.path} por la ronda final (Fase 35)`,
+            projectId: resolvedRunProjectId,
+            sessionId,
+            runId,
+            executionId: runId,
+            source: 'orchestrator' as const,
+          };
+          if (exists) {
+            this.workspace.saveFile(work.path, content, true, projectPath, meta, ownerUid);
+          } else {
+            this.workspace.createFile(work.path, content, true, projectPath, meta, ownerUid);
+          }
+          for (const block of blocks) block.integrated = true;
+          sharedPlan.ownershipSeq = (sharedPlan.ownershipSeq || 0) + 1;
+          sharedPlan.touchedFileAt = {
+            ...(sharedPlan.touchedFileAt || {}),
+            [work.path]: new Date().toISOString(),
+          };
+          sharedPlan.touchedFileSeq = {
+            ...(sharedPlan.touchedFileSeq || {}),
+            [work.path]: sharedPlan.ownershipSeq,
+          };
+          if (!run.touchedFiles) run.touchedFiles = [];
+          if (!run.touchedFiles.includes(work.path)) run.touchedFiles.push(work.path);
+          integratedPaths.push(work.path);
+        }
+        return integratedPaths;
+      };
+
       // Fase 17: la revisión del plan manda en la ejecución real: olas y
       // dependencias del DAG se sincronizan con fundación primero y con
       // los solapes/ciclos corregidos antes de que nadie escriba.
@@ -1868,7 +2011,7 @@ export abstract class GlobalOrchestratorRunStreamLayer extends GlobalOrchestrato
         if (masterAbort.signal.aborted) break;
         const isFinalRepairRound = roundNum > effectiveRounds;
         if (isFinalRepairRound) {
-          const pendingWork = collectPendingOwnershipWork({
+          let pendingWork = collectPendingOwnershipWork({
             plan: sharedPlan,
             touchedFiles: run.touchedFiles || [],
           });
@@ -1878,6 +2021,17 @@ export abstract class GlobalOrchestratorRunStreamLayer extends GlobalOrchestrato
             pendingWork.length === 0 ||
             ctrl.userCancelledRun
           ) {
+            break;
+          }
+          // Fase 35: primero la integración determinista de propuestas
+          // en espera; si todo se resuelve, no hace falta agente.
+          integratePendingProposalsDeterministically();
+          pendingWork = collectPendingOwnershipWork({
+            plan: sharedPlan,
+            touchedFiles: run.touchedFiles || [],
+          });
+          if (pendingWork.length === 0) {
+            finalRepairDone = true;
             break;
           }
           finalRepairDone = true;
@@ -2488,6 +2642,15 @@ export abstract class GlobalOrchestratorRunStreamLayer extends GlobalOrchestrato
               const candidateRelPaths = new Set<string>([
                 ...(this.workspace.listFiles('', projectPath, 80, ownerUid).map((f) => normalizeRelPath(f.path, projectPath))),
                 ...(memberPlan?.authorizedPaths || []).map((p) => normalizeRelPath(p, projectPath)),
+                // Fase 35: rutas exactas declaradas en propiedad, existan
+                // o no todavía: su snapshot base null detecta la carrera
+                // de creación si otro agente las crea primero.
+                ...(memberPlan?.ownedPathPatterns || [])
+                  .filter((p) => !p.includes('*'))
+                  .map((p) => normalizeRelPath(p, projectPath)),
+                ...extractNamedInstructionPaths(input.instruction).map((p) =>
+                  normalizeRelPath(p, projectPath)
+                ),
                 'package.json',
                 'tsconfig.json',
                 'vite.config.ts',
@@ -2533,14 +2696,27 @@ export abstract class GlobalOrchestratorRunStreamLayer extends GlobalOrchestrato
                       .map(([rel]) => rel)
                       .filter((rel) => ownedPatterns.some((pat) => matchesDomainPathPattern(rel, pat)))
                   : [];
+              // Fase 35 · reserva de creación: el plan reserva también
+              // las rutas NUEVAS declaradas (autorizadas exactas, exactas
+              // en propiedad, exactas del plan compartido y nombradas en
+              // la instrucción dentro de tu propiedad), no solo archivos
+              // existentes. El primer agente que reserva un archivo nuevo
+              // es su dueño; el segundo entrega propuesta.
+              const declaredExactPaths = [
+                ...(memberPlan?.authorizedPaths || []),
+                ...ownedPatterns.filter((p) => !p.includes('*')),
+                ...(sharedPlan.tasks
+                  .find((t) => t.agentId === agent.id)
+                  ?.ownedPaths.filter((p) => !p.includes('*')) || []),
+                ...extractNamedInstructionPaths(input.instruction).filter((p) =>
+                  ownedPatterns.some((pat) => matchesDomainPathPattern(p, pat))
+                ),
+              ].filter((p) => p && !p.includes('*'));
               const reserveTargets = Array.from(
                 new Set(
                   (incrementalDecision.enabled && agentAuthorizedPaths.length > 0
-                    ? agentAuthorizedPaths
-                    : [
-                        ...ownedPatterns.filter((p) => !p.includes('*')),
-                        ...matchedWorkspaceOwned,
-                      ]
+                    ? [...agentAuthorizedPaths, ...declaredExactPaths]
+                    : [...declaredExactPaths, ...matchedWorkspaceOwned]
                   ).map((p) => normalizeRelPath(p, projectPath))
                 )
               );
@@ -2582,6 +2758,15 @@ export abstract class GlobalOrchestratorRunStreamLayer extends GlobalOrchestrato
                   });
                   if (!proposalOnlyPatterns.includes(resPath)) {
                     proposalOnlyPatterns.push(resPath);
+                  }
+                  // Fase 35: el conflicto también vive en el plan
+                  // compartido, para que la guarda de escritura lo haga
+                  // cumplir (propuesta que espera), no solo el prompt.
+                  const selfTask = sharedPlan.tasks.find(
+                    (t) => t.agentId === agent.id
+                  );
+                  if (selfTask && !selfTask.proposalOnlyPaths.includes(resPath)) {
+                    selfTask.proposalOnlyPaths.push(resPath);
                   }
                 }
               }
@@ -5231,7 +5416,9 @@ REGLA DE HONESTIDAD: NUNCA afirmes que "los archivos fueron creados" o "guardado
                   // Fase 14.9/18.1: pase al dueño / reemplazo si el
                   // dueño cayó o no está en el equipo.
                   ownershipBlocks: [
-                    ...(structuredPlan?.sharedPlan?.ownershipBlocks || []).map((b) => ({
+                    ...(structuredPlan?.sharedPlan?.ownershipBlocks || [])
+                      .filter((b) => !b.integrated)
+                      .map((b) => ({
                       path: b.path,
                       agentId: b.agentId,
                       ownerAgentId: b.ownerAgentId,
@@ -5553,6 +5740,17 @@ REGLA DE HONESTIDAD: NUNCA afirmes que "los archivos fueron creados" o "guardado
             while (!masterAbort.signal.aborted) {
               await this.waitIfPaused(ctrl);
               if (masterAbort.signal.aborted) break;
+
+              // Fase 35: propuestas cuyo dueño ya terminó se integran
+              // antes de despachar a los siguientes agentes (que no
+              // corran herramientas contra un scaffold a medio integrar).
+              if (
+                sharedPlan.ownershipBlocks.some(
+                  (b) => b.proposalOnly && !b.integrated
+                )
+              ) {
+                integratePendingProposalsDeterministically(terminalIds);
+              }
 
               evaluateAdaptationForCompletedWaves();
 
@@ -6020,6 +6218,10 @@ REGLA DE HONESTIDAD: NUNCA afirmes que "los archivos fueron creados" o "guardado
           };
         }
       }
+
+      // Fase 35: propuestas nacidas en la propia ronda final también se
+      // integran deterministamente antes de validar.
+      integratePendingProposalsDeterministically();
 
       // Step 2.5: Post-wave validation & autonomous repair loop on real workspace files
       let validationSummary: NonNullable<NonNullable<GlobalChatRun['engineering']>['validationSummary']> | undefined;

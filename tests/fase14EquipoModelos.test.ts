@@ -79,7 +79,10 @@ describe('Fase 14.9 · reclutamiento por dueño y agente nombrado', () => {
       'prisma/schema.prisma',
     ]);
     expect(ownerRolesForPath('prisma/schema.prisma')).toEqual(['database_engineer']);
-    expect(ownerRolesForPath('backend/src/routes/books.ts')[0]).toBe('backend_developer');
+    // Fase 35: rutas/contratos son del API Developer; Backend conserva
+    // servicios. Antes ambos compartían backend/** y mandaba Backend.
+    expect(ownerRolesForPath('backend/src/routes/books.ts')[0]).toBe('api_developer');
+    expect(ownerRolesForPath('backend/src/services/books.ts')[0]).toBe('backend_developer');
     expect(ownerRolesForPath('src/components/TasksView.tsx')).toEqual(['frontend_developer']);
     const selection = select('Corrige los índices sueltos de prisma/schema.prisma');
     expect(selection.selectedAgents.map((a) => a.specializedRole)).toContain(

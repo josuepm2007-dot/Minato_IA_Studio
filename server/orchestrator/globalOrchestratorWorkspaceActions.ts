@@ -3,7 +3,7 @@
 // comportamiento): el código se movió tal cual; solo cambiaron imports,
 // exports y visibilidad entre capas (private -> protected).
 import type { AgentProfile, AgentToolExecutionLog, GlobalAgentExecution, ManualAgentOverride } from '../types.ts';
-import { sha256Text, StagedPatchManager } from '../engineering/coordination/integration.ts';
+import { mergeCodeOrTextDocuments, sha256Text, StagedPatchManager } from '../engineering/coordination/integration.ts';
 import path from 'node:path';
 import { type FileCompletenessReport, inspectFileCompleteness } from '../engineering/incrementalBuilder.ts';
 import { validateAgentActionPermission } from '../engineering/agents/catalog.ts';
@@ -339,6 +339,40 @@ export abstract class GlobalOrchestratorWorkspaceActionsLayer extends GlobalOrch
             agent.id,
             normItemPath
           );
+          // Fase 35: la propuesta al dueño ESPERA de verdad. Antes
+          // viaProposal dejaba pasar y el proponente escribía directo
+          // (merge coordinado) aunque hubiera otro dueño; ahora queda
+          // registrada con su contenido y la integra el dueño en su
+          // turno o la ronda final de reparación. No se toca disco.
+          if (ownership.allowed && ownership.viaProposal) {
+            recordOwnershipBlock(incrementalOpts.sharedPlan, {
+              agentId: agent.id,
+              agentName: agent.name,
+              path: normItemPath,
+              ownerName: ownership.ownerName,
+              ownerAgentId: ownership.ownerAgentId,
+              reason:
+                ownership.reason ||
+                `"${normItemPath}" es de otro dueño; propuesta registrada sin escritura directa.`,
+              proposedContent: fileItem.content || undefined,
+              proposedEdits: fileItem.edits?.length ? fileItem.edits : undefined,
+              action: fileItem.action,
+              proposalOnly: true,
+            });
+            logs.push({
+              id: `tool-${crypto.randomUUID().slice(0, 8)}`,
+              timestamp: new Date().toISOString(),
+              agentId: agent.id,
+              agentName: agent.name,
+              tool: 'file_ownership_proposal',
+              target: fileItem.path,
+              status: 'ok',
+              summary:
+                ownership.reason ||
+                `Propuesta sobre "${normItemPath}" registrada para su dueño; no se escribió directo.`,
+            });
+            continue;
+          }
           if (!ownership.allowed) {
             recordOwnershipBlock(incrementalOpts.sharedPlan, {
               agentId: agent.id,
@@ -795,6 +829,64 @@ export abstract class GlobalOrchestratorWorkspaceActionsLayer extends GlobalOrch
           }
         }
 
+        // Fase 35 · reserva de creación en el momento de escribir: si
+        // otro agente ya creó este archivo en la corrida y tú partías de
+        // que no existía (o lo entregas como create), el primer escritor
+        // gana y tu versión queda como propuesta al dueño/ronda final.
+        // Editar secuencialmente lo que ya leíste (base = contenido
+        // actual, action modify) sigue permitido por el merge coordinado.
+        if (patchManager && fileItem.action !== 'delete' && preExists) {
+          const firstWriterPatch = patchManager
+            .getPatches()
+            .find(
+              (p) =>
+                p.filePath === normItemPath &&
+                p.agentId !== agent.id &&
+                p.action !== 'delete' &&
+                p.proposedContent !== resolvedFileContent
+            );
+          const snapForRace = incrementalOpts?.agentBaseSnapshots?.get(normItemPath);
+          const startedFromAbsent = snapForRace !== undefined && snapForRace.sha256 === null;
+          const selfIsPlanOwner =
+            incrementalOpts?.sharedPlan &&
+            checkFileOwnership(incrementalOpts.sharedPlan, agent.id, normItemPath)
+              .ownerAgentId === agent.id;
+          if (
+            firstWriterPatch &&
+            (startedFromAbsent || fileItem.action === 'create') &&
+            !selfIsPlanOwner
+          ) {
+            const reason =
+              `"${normItemPath}" ya lo creó ${firstWriterPatch.agentId} en esta corrida; ` +
+              `el primer escritor gana y la versión de ${agent.name} queda como propuesta, sin sobrescribir.`;
+            if (incrementalOpts?.sharedPlan) {
+              recordOwnershipBlock(incrementalOpts.sharedPlan, {
+                agentId: agent.id,
+                agentName: agent.name,
+                path: normItemPath,
+                ownerName: firstWriterPatch.agentId,
+                ownerAgentId: firstWriterPatch.agentId,
+                reason,
+                proposedContent: resolvedFileContent || undefined,
+                proposedEdits: fileItem.edits?.length ? fileItem.edits : undefined,
+                action: fileItem.action,
+                proposalOnly: true,
+              });
+            }
+            logs.push({
+              id: `tool-${crypto.randomUUID().slice(0, 8)}`,
+              timestamp: new Date().toISOString(),
+              agentId: agent.id,
+              agentName: agent.name,
+              tool: 'file_ownership_proposal',
+              target: fileItem.path,
+              status: incrementalOpts?.sharedPlan ? 'ok' : 'blocked',
+              summary: reason,
+            });
+            continue;
+          }
+        }
+
         // Track staged patch & coordinate multi-agent proposals cleanly without silent overwrite or spurious blocks
         if (patchManager) {
           const identicalExisting = patchManager
@@ -934,6 +1026,18 @@ export abstract class GlobalOrchestratorWorkspaceActionsLayer extends GlobalOrch
             ownerUid
           );
           touched.push(fileItem.path);
+          if (incrementalOpts?.sharedPlan) {
+            const plan = incrementalOpts.sharedPlan;
+            plan.ownershipSeq = (plan.ownershipSeq || 0) + 1;
+            plan.touchedFileAt = {
+              ...(plan.touchedFileAt || {}),
+              [normItemPath]: new Date().toISOString(),
+            };
+            plan.touchedFileSeq = {
+              ...(plan.touchedFileSeq || {}),
+              [normItemPath]: plan.ownershipSeq,
+            };
+          }
           logs.push({
             id: `tool-${crypto.randomUUID().slice(0, 8)}`,
             timestamp: new Date().toISOString(),
@@ -1115,6 +1219,78 @@ export abstract class GlobalOrchestratorWorkspaceActionsLayer extends GlobalOrch
           } catch { /* JSON inválido: lo maneja json_integrity_guard */ }
         }
 
+        // Fase 35 · integración determinista de propuestas en espera:
+        // cuando el DUEÑO (o la ronda final, que hereda la propiedad)
+        // escribe el archivo, las propuestas registradas de otros
+        // agentes se fusionan en su contenido con la fusión coordinada
+        // existente. La propuesta esperó; no dependemos de que el modelo
+        // dueño la copie a mano ni se pierde si la ignora. Si la fusión
+        // no es limpia, manda el contenido del dueño y queda registrado.
+        if (incrementalOpts?.sharedPlan) {
+          const plan = incrementalOpts.sharedPlan;
+          const normalizedForProposals = resolvedTargetPath.replace(/\\/g, '/');
+          const isOwnerWriter =
+            plan.sharedFileOwners[normalizedForProposals] === agent.id ||
+            checkFileOwnership(plan, agent.id, normalizedForProposals)
+              .ownerAgentId === agent.id ||
+            plan.tasks
+              .find((t) => t.agentId === agent.id)
+              ?.ownedPaths.includes(normalizedForProposals);
+          if (isOwnerWriter) {
+            for (const block of plan.ownershipBlocks) {
+              if (
+                block.path !== normalizedForProposals ||
+                block.agentId === agent.id ||
+                !block.proposalOnly ||
+                block.integrated ||
+                (!block.proposedContent && !block.proposedEdits?.length)
+              ) {
+                continue;
+              }
+              let mergedOk = false;
+              let mergeReason = '';
+              if (block.proposedEdits?.length) {
+                try {
+                  resolvedFileContent = applyIncrementalEditsToText(
+                    resolvedFileContent,
+                    block.proposedEdits
+                  );
+                  mergedOk = true;
+                  mergeReason = 'edits de la propuesta aplicados sobre el contenido del dueño';
+                } catch (editErr: unknown) {
+                  mergeReason =
+                    editErr instanceof Error ? editErr.message : String(editErr);
+                }
+              } else if (block.proposedContent) {
+                const mergeAttempt = mergeCodeOrTextDocuments(
+                  null,
+                  resolvedFileContent,
+                  block.proposedContent,
+                  normalizedForProposals
+                );
+                if (mergeAttempt.ok && mergeAttempt.merged !== undefined) {
+                  resolvedFileContent = mergeAttempt.merged;
+                  mergedOk = true;
+                }
+                mergeReason = mergeAttempt.reason;
+              }
+              block.integrated = true;
+              logs.push({
+                id: `tool-${crypto.randomUUID().slice(0, 8)}`,
+                timestamp: new Date().toISOString(),
+                agentId: agent.id,
+                agentName: agent.name,
+                tool: 'file_ownership_proposal_merged',
+                target: resolvedTargetPath,
+                status: 'ok',
+                summary: mergedOk
+                  ? `Propuesta de ${block.agentName} sobre "${normalizedForProposals}" integrada por el dueño ${agent.name}: ${mergeReason}`
+                  : `Propuesta de ${block.agentName} sobre "${normalizedForProposals}" no fusionable (${mergeReason}); manda el contenido del dueño ${agent.name}.`,
+              });
+            }
+          }
+        }
+
         // Never write standalone ellipsis or comment/prose placeholder stubs to disk
         const stubCheck = detectPlaceholderOrStubContent(resolvedTargetPath, resolvedFileContent);
         if (isStandaloneEllipsisPlaceholder(resolvedFileContent) || stubCheck.isPlaceholder) {
@@ -1178,14 +1354,20 @@ export abstract class GlobalOrchestratorWorkspaceActionsLayer extends GlobalOrch
               agentId: agent.id,
               path: normalized,
               contentHash: hashContent(resolvedFileContent),
-              baseHash: incrementalOpts?.agentBaseSnapshots?.get(normalized)?.sha256 ?? null,
+              // Fase 35: sin snapshot = undefined (no se sabe); snapshot
+              // con sha null = no existía al empezar (carrera de
+              // creación si ahora existe con otro contenido).
+              baseHash: incrementalOpts?.agentBaseSnapshots?.has(normalized)
+                ? incrementalOpts.agentBaseSnapshots.get(normalized)!.sha256
+                : undefined,
             },
-            // Propuesta al dueño (merge coordinado Fase 14) no es pisada.
-            ownerAgentId: incrementalOpts?.sharedPlan?.tasks
-              .find((t) => t.agentId === agent.id)
-              ?.proposalOnlyPaths.includes(normalized)
-              ? undefined
-              : incrementalOpts?.sharedPlan?.sharedFileOwners?.[normalized],
+            // La propuesta al dueño ya no llega aquí: espera registrada
+            // (Fase 35). Esto queda como red si el dueño compartido es otro.
+            ownerAgentId:
+              incrementalOpts?.sharedPlan?.sharedFileOwners?.[normalized] &&
+              incrementalOpts.sharedPlan.sharedFileOwners[normalized] !== agent.id
+                ? incrementalOpts.sharedPlan.sharedFileOwners[normalized]
+                : undefined,
             currentHash,
             alreadyAppliedHashes: incrementalOpts?.alreadyAppliedFileHashes,
           });
@@ -1230,6 +1412,19 @@ export abstract class GlobalOrchestratorWorkspaceActionsLayer extends GlobalOrch
           }, ownerUid);
         }
         touched.push(resolvedTargetPath);
+        if (incrementalOpts?.sharedPlan) {
+          const plan = incrementalOpts.sharedPlan;
+          const stampedPath = resolvedTargetPath.replace(/\\/g, '/');
+          plan.ownershipSeq = (plan.ownershipSeq || 0) + 1;
+          plan.touchedFileAt = {
+            ...(plan.touchedFileAt || {}),
+            [stampedPath]: new Date().toISOString(),
+          };
+          plan.touchedFileSeq = {
+            ...(plan.touchedFileSeq || {}),
+            [stampedPath]: plan.ownershipSeq,
+          };
+        }
         logs.push({
           id: `tool-${crypto.randomUUID().slice(0, 8)}`,
           timestamp: new Date().toISOString(),

@@ -1122,7 +1122,7 @@ export function extractNamedInstructionPaths(instruction: string): string[] {
   return found;
 }
 
-/** Roles dueños de una ruta, en orden, según los patrones de propiedad Fase 14. */
+/** Roles dueños de una ruta, en orden, según los patrones de propiedad Fase 14/35. */
 export function ownerRolesForPath(relPath: string): string[] {
   const p = relPath.replace(/\\/g, '/').replace(/^\/+/, '').replace(/^\.\//, '');
   const lower = p.toLowerCase();
@@ -1133,23 +1133,60 @@ export function ownerRolesForPath(relPath: string): string[] {
   ) {
     return ['database_engineer'];
   }
-  if (/(^|\/)(tests?|__tests__|e2e)(\/|$)/.test(lower) || /\.(test|spec)\.[tj]sx?$/.test(lower)) {
-    return ['testing_specialist', 'qa_engineer'];
+  // Fase 35: Testing (unitario/integración) y E2E ya no comparten carpeta.
+  if (/(^|\/)(tests?\/e2e|e2e)(\/|$)/.test(lower) || /\.spec\.[tj]sx?$/.test(lower)) {
+    return ['e2e_automation_engineer', 'testing_specialist'];
   }
+  if (/(^|\/)(tests?|__tests__)(\/|$)/.test(lower) || /\.test\.[tj]sx?$/.test(lower)) {
+    return ['testing_specialist', 'e2e_automation_engineer'];
+  }
+  if (/^\.github\/workflows\/release/.test(lower) || lower === 'changelog.md') {
+    return ['release_manager', 'devops_engineer'];
+  }
+  // Fase 35: DevOps = despliegue/CI; Build Fixer = tooling de build.
   if (
-    /^(package\.json|tsconfig(\.[a-z0-9_-]+)?\.json|vite\.config\.|tailwind\.config\.|postcss\.config\.|dockerfile|\.github\/)/.test(
-      lower
-    )
+    /^(dockerfile|docker-compose\.|\.github\/|deploy\/|cloudflare\/|cloudrun)/.test(lower)
   ) {
     return ['devops_engineer', 'build_fixer'];
   }
-  if (/(^|\/)(backend|server|api|routes?|controllers?|middlewares?|services?|repositories)(\/|$)/.test(lower)) {
+  if (
+    /^(package\.json|tsconfig(\.[a-z0-9_-]+)?\.json|vite\.config\.|tailwind\.config\.|postcss\.config\.)/.test(
+      lower
+    )
+  ) {
+    return ['build_fixer', 'devops_engineer'];
+  }
+  if (/(^|\/)(mobile|android|ios)(\/|$)/.test(lower)) {
+    return ['mobile_developer'];
+  }
+  if (/(^|\/)(pipelines?|etl)(\/|$)/.test(lower)) {
+    return ['data_engineer'];
+  }
+  if (/(^|\/)integrations?(\/|$)/.test(lower)) {
+    return ['integration_specialist'];
+  }
+  if (/(^|\/)(resilience|reliability)(\/|$)/.test(lower)) {
+    return ['reliability_engineer'];
+  }
+  if (/(^|\/)(observability|monitoring)(\/|$)/.test(lower)) {
+    return ['observability_engineer'];
+  }
+  // Fase 35: API es dueño de contratos/rutas/controladores; Backend, de
+  // servicios/repositorios y el resto del servidor.
+  if (/(^|\/)(routes?|controllers?|api|contracts?)(\/|$)/.test(lower)) {
+    if (/(^|\/)(frontend|client|web)\//.test(lower) && !/(^|\/)backend\//.test(lower)) {
+      return ['frontend_developer'];
+    }
+    return ['api_developer', 'backend_developer'];
+  }
+  if (/(^|\/)(backend|server|middlewares?|services?|repositories)(\/|$)/.test(lower)) {
     // backend/src/... es backend aunque contenga src/ (Fase 14.1).
     if (/(^|\/)(frontend|client|web)\//.test(lower) && !/(^|\/)backend\//.test(lower)) {
       return ['frontend_developer'];
     }
     return ['backend_developer', 'api_developer'];
   }
+  if (/^docs\//.test(lower) || /\.md$/.test(lower)) return ['documentation_agent'];
   if (
     /(^|\/)(frontend|client|web|src|components?|pages?|views?|hooks?|styles?)(\/|$)/.test(lower) ||
     /\.(tsx|jsx|css|scss|html)$/.test(lower) ||
@@ -1157,29 +1194,42 @@ export function ownerRolesForPath(relPath: string): string[] {
   ) {
     return ['frontend_developer'];
   }
-  if (/\.md$/.test(lower)) return ['documentation_agent'];
   return [];
 }
 
+// Fase 35 · patrones diferenciados por rol: ningún par de roles comparte
+// el mismo juego de patrones ni cae en una carpeta genérica compartida
+// (antes Backend/API compartían backend/**, ocho roles caían en
+// src/modules/**, DevOps/Build Fixer compartían tooling y Testing/E2E
+// compartían tests/**). Donde un patrón específico vive dentro de uno
+// amplio (rutas dentro de backend/**), la revisión del plan recorta.
+export const ROLE_OWNED_PATTERNS: Record<string, string[]> = {
+  database_engineer: ['db/**', 'backend/db/**', 'backend/prisma/**', 'prisma/**', 'drizzle/**', 'migrations/**', 'backend/migrations/**', '*.sql'],
+  backend_developer: ['backend/**', 'server/**', 'services/**', 'repositories/**', 'middleware/**', 'middlewares/**'],
+  api_developer: ['api/**', 'routes/**', 'controllers/**', 'contracts/**', 'backend/src/routes/**', 'backend/src/controllers/**', 'backend/src/api/**', 'backend/src/contracts/**', 'server/routes/**', 'server/controllers/**', 'server/api/**', 'shared/contracts/**'],
+  frontend_developer: ['frontend/**', 'client/**', 'web/**', 'index.html', 'src/**'],
+  fullstack_developer: ['src/services/**', 'src/lib/**', 'shared/**'],
+  mobile_developer: ['mobile/**', 'src/mobile/**', 'android/**', 'ios/**'],
+  testing_specialist: ['tests/unit/**', 'tests/integration/**', 'test/unit/**', '*.test.*'],
+  e2e_automation_engineer: ['tests/e2e/**', 'e2e/**', '*.spec.*'],
+  qa_engineer: ['tests/qa/**'],
+  devops_engineer: ['Dockerfile', 'docker-compose.*', '.github/**', 'deploy/**', 'cloudflare/**', 'cloudrun.service.yaml', 'scripts/deploy.*'],
+  build_fixer: ['package.json', 'tsconfig.json', 'tsconfig.*.json', 'vite.config.*', 'tailwind.config.*', 'postcss.config.*'],
+  data_engineer: ['pipelines/**', 'etl/**', 'src/pipelines/**', 'backend/src/pipelines/**', 'src/data/**'],
+  integration_specialist: ['integrations/**', 'src/integrations/**', 'backend/src/integrations/**'],
+  reliability_engineer: ['src/resilience/**', 'backend/src/resilience/**', 'src/reliability/**', 'backend/src/reliability/**'],
+  observability_engineer: ['monitoring/**', 'src/observability/**', 'backend/src/observability/**'],
+  performance_optimizer: ['src/performance/**', 'backend/src/performance/**'],
+  release_manager: ['CHANGELOG.md', 'docs/releases/**', '.github/workflows/release.*'],
+  documentation_agent: ['docs/**', 'README.md', '*.md'],
+  // Refactoring trabaja sobre archivos de otros dueños: sin carpeta
+  // propia, propone al dueño o hereda rutas exactas declaradas.
+  refactoring_specialist: [],
+};
+
 /** Patrones de propiedad por rol (mismos que assignCentralizedFileOwnership). */
 export function ownerPatternsForRole(specializedRole: string): string[] {
-  switch (specializedRole) {
-    case 'database_engineer':
-      return ['db/**', 'backend/db/**', 'backend/prisma/**', 'prisma/**', 'drizzle/**', 'migrations/**', 'backend/migrations/**', '*.sql'];
-    case 'backend_developer':
-    case 'api_developer':
-      return ['backend/**', 'server/**', 'api/**', 'routes/**', 'controllers/**', 'middleware/**', 'middlewares/**'];
-    case 'frontend_developer':
-      return ['frontend/**', 'client/**', 'web/**', 'index.html', 'src/**'];
-    case 'testing_specialist':
-    case 'e2e_automation_engineer':
-      return ['tests/**', 'test/**', '*.test.*', '*.spec.*'];
-    case 'devops_engineer':
-    case 'build_fixer':
-      return ['package.json', 'tsconfig.json', 'tsconfig.*.json', 'vite.config.*', 'tailwind.config.*', 'postcss.config.*'];
-    default:
-      return [];
-  }
+  return [...(ROLE_OWNED_PATTERNS[String(specializedRole || '').toLowerCase()] || [])];
 }
 
 function escapeRegExpText(text: string): string {
@@ -1975,7 +2025,20 @@ export function selectAutonomousTeam(options: {
   // (14.3) sigue mandando: un dueño de la capa prohibida no se recluta.
   // El techo explícito del usuario (máximo/exacto) también manda: los
   // obligatorios ocupan los primeros lugares dentro de ese techo.
-  const namedPaths = extractNamedInstructionPaths(options.instruction);
+  const allNamedPaths = extractNamedInstructionPaths(options.instruction);
+  // Fase 35: con dueños diferenciados (rutas=API, servicios=Backend), una
+  // tarea acotada a un archivo que solo REFERENCIA otro como contrato no
+  // debe reclutar también al dueño del referenciado: en single_file con
+  // afectados declarados, obligatorios solo los dueños de los afectados.
+  const namedPaths =
+    options.incrementalScope === 'single_file' &&
+    (options.affectedFiles || []).length > 0
+      ? allNamedPaths.filter((p) =>
+          (options.affectedFiles || []).some(
+            (f) => f.replace(/\\/g, '/').replace(/^\.\//, '') === p
+          )
+        )
+      : allNamedPaths;
   const mandatoryReasons = new Map<string, string>();
   const layerBlocksRole = (spec: string): boolean => {
     if (!hasLayerRestriction(analysis.layerRestriction)) return false;
@@ -2485,24 +2548,17 @@ export function assignCentralizedFileOwnership(
     return memberPlans;
   }
 
-  const hasToolingOwner = writerPlans.some((w) =>
-    w.specializedRole === 'devops_engineer' || w.specializedRole === 'build_fixer'
-  );
+  const hasRole = (role: string) =>
+    writerPlans.some((w) => w.specializedRole === role);
+  const hasToolingOwner = hasRole('devops_engineer') || hasRole('build_fixer');
   const hasDesignerWriter = writerPlans.some((w) => w.role === 'designer' && agentById.get(w.agentId)?.canWriteFiles);
   const hasBackendWriter = writerPlans.some((w) =>
     ['backend_developer', 'api_developer', 'database_engineer'].includes(w.specializedRole || '')
   );
-  const hasFrontendWriter = writerPlans.some((w) => w.specializedRole === 'frontend_developer');
+  const hasFrontendWriter = hasRole('frontend_developer');
 
   const SHARED_FILES = ['package.json', 'tsconfig.json', 'index.html', 'src/types/index.ts'];
-  const TOOLING_PATTERNS = [
-    'package.json',
-    'tsconfig.json',
-    'tsconfig.*.json',
-    'vite.config.*',
-    'tailwind.config.*',
-    'postcss.config.*',
-  ];
+  const TOOLING_PATTERNS = [...ROLE_OWNED_PATTERNS.build_fixer];
 
   return memberPlans.map((m) => {
     const ag = agentById.get(m.agentId);
@@ -2513,16 +2569,55 @@ export function assignCentralizedFileOwnership(
     let ownedPathPatterns: string[] = [];
     let proposalOnlyPaths: string[] = [];
 
-    if (spec === 'devops_engineer' || spec === 'build_fixer') {
-      ownedPathPatterns = [...TOOLING_PATTERNS];
+    // Fase 35: patrones diferenciados por rol (ROLE_OWNED_PATTERNS). Si la
+    // contraparte no está en el equipo, el presente hereda su zona para
+    // que ningún archivo quede sin dueño por ausencia.
+    if (spec === 'devops_engineer') {
+      ownedPathPatterns = [
+        ...ROLE_OWNED_PATTERNS.devops_engineer,
+        ...(hasRole('build_fixer') ? [] : TOOLING_PATTERNS),
+      ];
+      proposalOnlyPaths = ['index.html', 'src/**'];
+    } else if (spec === 'build_fixer') {
+      ownedPathPatterns = [
+        ...TOOLING_PATTERNS,
+        ...(hasRole('devops_engineer')
+          ? []
+          : ['Dockerfile', 'docker-compose.*', '.github/**']),
+      ];
       proposalOnlyPaths = ['index.html', 'src/**'];
     } else if (spec === 'database_engineer') {
-      ownedPathPatterns = ['db/**', 'backend/db/**', 'backend/prisma/**', 'prisma/**', 'drizzle/**', 'migrations/**', 'backend/migrations/**', '*.sql'];
+      ownedPathPatterns = [...ROLE_OWNED_PATTERNS.database_engineer];
       proposalOnlyPaths = ['package.json', 'backend/**', 'server/**', 'src/types/index.ts'];
-    } else if (spec === 'backend_developer' || spec === 'api_developer') {
-      // Fase 14: backend/** faltaba; un proyecto frontend/ + backend/ quedaba sin dueño.
-      ownedPathPatterns = ['backend/**', 'server/**', 'api/**', 'routes/**', 'controllers/**', 'middleware/**', 'middlewares/**'];
-      proposalOnlyPaths = ['package.json', 'tsconfig.json', 'src/types/index.ts'];
+    } else if (spec === 'backend_developer') {
+      // Backend: servicios y resto del servidor; rutas/contratos son de
+      // API si está (la revisión del plan recorta backend/** ahí).
+      ownedPathPatterns = [
+        ...ROLE_OWNED_PATTERNS.backend_developer,
+        ...(hasRole('api_developer') ? [] : ROLE_OWNED_PATTERNS.api_developer),
+      ];
+      proposalOnlyPaths = [
+        'package.json',
+        'tsconfig.json',
+        'src/types/index.ts',
+        ...(hasRole('api_developer')
+          ? ['api/**', 'routes/**', 'controllers/**', 'contracts/**']
+          : []),
+      ];
+    } else if (spec === 'api_developer') {
+      // API: contratos, rutas y controladores.
+      ownedPathPatterns = [
+        ...ROLE_OWNED_PATTERNS.api_developer,
+        ...(hasRole('backend_developer')
+          ? []
+          : ['backend/**', 'server/**', 'middleware/**', 'middlewares/**']),
+      ];
+      proposalOnlyPaths = [
+        'package.json',
+        'tsconfig.json',
+        'src/types/index.ts',
+        ...(hasRole('backend_developer') ? ['backend/**', 'server/**'] : []),
+      ];
     } else if (ag.role === 'designer' && hasFrontendWriter) {
       ownedPathPatterns = ['src/styles/**', 'src/index.css', 'src/App.css', 'public/assets/**'];
       proposalOnlyPaths = ['index.html', 'src/components/**', 'tailwind.config.*'];
@@ -2545,17 +2640,48 @@ export function assignCentralizedFileOwnership(
       ];
       proposalOnlyPaths = hasToolingOwner ? ['package.json', 'tsconfig.json', 'vite.config.*', 'tailwind.config.*'] : ['package.json'];
     } else if (spec === 'fullstack_developer') {
+      // Programador: sin carpeta genérica compartida; su zona depende de
+      // qué capas ya tienen dueño en el equipo.
       ownedPathPatterns = hasFrontendWriter && hasBackendWriter
-        ? ['src/services/**', 'src/lib/**', 'shared/**']
+        ? [...ROLE_OWNED_PATTERNS.fullstack_developer]
         : hasFrontendWriter
-          ? ['backend/**', 'server/**', 'api/**', 'src/services/**']
+          ? [
+              ...ROLE_OWNED_PATTERNS.backend_developer,
+              ...ROLE_OWNED_PATTERNS.api_developer,
+              'src/services/**',
+            ]
           : ['frontend/**', 'src/**', 'index.html'];
       proposalOnlyPaths = SHARED_FILES;
-    } else if (spec === 'testing_specialist' || spec === 'e2e_automation_engineer') {
-      ownedPathPatterns = ['tests/**', 'test/**', '*.test.*', '*.spec.*'];
+    } else if (spec === 'testing_specialist') {
+      ownedPathPatterns = [
+        ...ROLE_OWNED_PATTERNS.testing_specialist,
+        ...(hasRole('e2e_automation_engineer')
+          ? []
+          : ROLE_OWNED_PATTERNS.e2e_automation_engineer),
+      ];
       proposalOnlyPaths = ['package.json', 'vite.config.*'];
+    } else if (spec === 'e2e_automation_engineer') {
+      ownedPathPatterns = [
+        ...ROLE_OWNED_PATTERNS.e2e_automation_engineer,
+        ...(hasRole('testing_specialist')
+          ? []
+          : ROLE_OWNED_PATTERNS.testing_specialist),
+      ];
+      proposalOnlyPaths = ['package.json', 'vite.config.*'];
+    } else if (ROLE_OWNED_PATTERNS[spec]) {
+      // Mobile, Data Pipeline, Integration, Reliability, Observability,
+      // Performance Optimizer, Release Manager, Documentador, Refactoring
+      // (este último sin carpeta propia: propone al dueño).
+      ownedPathPatterns = [...ROLE_OWNED_PATTERNS[spec]];
+      proposalOnlyPaths =
+        spec === 'refactoring_specialist'
+          ? [...SHARED_FILES, 'src/**', 'backend/**', 'server/**']
+          : SHARED_FILES;
     } else {
-      ownedPathPatterns = ['src/modules/**'];
+      // Rol escritor desconocido: ninguna carpeta genérica compartida
+      // (antes src/modules/** para ocho roles). Escribe solo rutas
+      // exactas declaradas/autorizadas; el resto, propuesta.
+      ownedPathPatterns = [];
       proposalOnlyPaths = SHARED_FILES;
     }
 

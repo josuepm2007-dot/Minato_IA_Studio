@@ -23,9 +23,12 @@ function norm(p: string): string {
 }
 
 /**
- * Trabajo pendiente real: bloqueos por propiedad cuyo archivo NO terminó
- * escrito en la corrida. Si el dueño (o la ronda final) ya lo escribió,
- * deja de ser pendiente y no debe seguir bloqueando la certificación.
+ * Trabajo pendiente real: bloqueos/propuestas por propiedad cuyo archivo
+ * NO terminó escrito DESPUÉS de registrarse. Fase 35: una propuesta que
+ * espera al dueño sobre un archivo ya tocado antes de proponerse sigue
+ * pendiente (nadie la integró todavía); si el dueño o la ronda final lo
+ * escribió después, deja de ser pendiente. Sin marcas de tiempo (datos
+ * viejos), tocar el archivo cuenta como resuelto, como antes.
  * Por archivo manda la última propuesta con contenido.
  */
 export function collectPendingOwnershipWork(input: {
@@ -34,11 +37,28 @@ export function collectPendingOwnershipWork(input: {
   touchedFiles?: string[];
 }): PendingOwnershipWork[] {
   const touched = new Set((input.touchedFiles || []).map(norm));
+  const touchedAt = input.plan?.touchedFileAt || {};
+  const touchedSeq = input.plan?.touchedFileSeq || {};
   const blocks = input.blocks || input.plan?.ownershipBlocks || [];
   const byPath = new Map<string, PendingOwnershipWork>();
   for (const b of blocks) {
     const path = norm(b.path);
-    if (!path || touched.has(path)) continue;
+    if (!path || b.integrated) continue;
+    if (touched.has(path)) {
+      // Escrito después de la propuesta = integrada; escrito solo antes
+      // = la propuesta sigue esperando dueño/ronda final. El seq manda
+      // sobre la hora (dos eventos pueden caer en el mismo milisegundo).
+      const writtenSeq = touchedSeq[path];
+      if (b.seq !== undefined) {
+        // Con seq en la propuesta, solo una escritura con seq mayor la
+        // resuelve; un archivo tocado sin marca (scaffold) no prueba
+        // que la propuesta se haya integrado.
+        if (writtenSeq !== undefined && writtenSeq > b.seq) continue;
+      } else {
+        const writtenAt = touchedAt[path];
+        if (!writtenAt || !b.at || writtenAt >= b.at) continue;
+      }
+    }
     const prev = byPath.get(path);
     byPath.set(path, {
       path,

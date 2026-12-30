@@ -1064,3 +1064,11 @@ Tokens únicos (acento violeta, semánticos, foco violeta), grises AA 4.5:1, tip
 - Estado manual por proyecto con selector e insignia de color: Iniciado (azul), Semi terminado (cian), Falta (ámbar), Con errores (rojo), Terminado (verde), Por mejorar (violeta), Sin estado (neutro).
 - Filtro «Mi estado» con conteos; persistencia en servidor por proyecto (sobrevive reinicio), aparte del status del sistema.
 - Fuente única `shared/projectManualState.ts`; rutas 401 sin rutas nuevas. Pruebas `tests/fase34Estados.test.ts` (7).
+## Fase 35 · Un archivo, un dueño de verdad (local, sin publicar, 2026-12-30)
+
+- Revisión del plan resuelve solapes entre patrones: más específico gana, amplio conserva el resto con recorte solo-propuesta, idénticos para el primero.
+- Patrones diferenciados por rol (`ROLE_OWNED_PATTERNS`): API contratos/rutas, Backend servicios, Testing vs E2E, DevOps vs Build Fixer, carpeta propia para Mobile/Data/Integration/Reliability/Observability/Performance/Release; fuera `src/modules/**`.
+- Reserva de creación: rutas nuevas declaradas se reservan antes de escribir; primer agente dueño, segundo propuesta (conflicto en el plan compartido).
+- Guarda: coincidir tu patrón no basta si otro es dueño más específico.
+- Propuesta al dueño espera de verdad (no escribe directo): la integra el dueño (fusión determinista al escribir), al cerrar su ola o la ronda final; carrera de creación con base inexistente no sobrescribe al primero.
+- Pruebas `tests/fase35Dueno.test.ts` (12). Limitación: archivo nuevo no declarado sin reserva previa (guarda al escribir); propuesta puede costar ronda final.
