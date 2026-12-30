@@ -1,6 +1,13 @@
 import crypto from 'node:crypto';
 import { manualCeilingWarning } from './agentStrictContract.ts';
 import {
+  arbitratePlanAtStart,
+  criticalPathRank,
+  isBarrierWriter,
+  isQualityBarrierAgent,
+  type ArbiterIssue,
+} from './qualityBarrier.ts';
+import {
   contractSignerRank,
   isContractConsumer,
   isDesignerAgent,
@@ -694,7 +701,16 @@ export function getBaseWaveTier(agent: AgentProfile): number {
     spec === 'code_reviewer' ||
     spec === 'qa_engineer' ||
     spec === 'testing_specialist' ||
-    spec === 'performance_analyst'
+    spec === 'performance_analyst' ||
+    // Fase 37: seguridad en la misma ola que QA, tras implementación
+    // (antes ola 4: hallazgo crítico sin vuelta de reparación).
+    spec === 'appsec_auditor' ||
+    spec === 'security_engineer' ||
+    spec === 'secrets_auditor' ||
+    spec === 'dependency_auditor' ||
+    spec === 'permission_auditor' ||
+    spec === 'accessibility_auditor' ||
+    spec === 'e2e_automation_engineer'
   ) {
     return 3;
   }
@@ -720,7 +736,7 @@ export function getBaseWaveTier(agent: AgentProfile): number {
     agent.role === 'auditor'
   ) {
     if (spec === 'agent_supervisor') return 5;
-    return 4;
+    return 3; // Fase 37: auditoría junto a QA, no después
   }
   if (
     spec === 'documentation_agent' ||
@@ -738,8 +754,8 @@ const WAVE_FOCUS_LABELS: Record<number, string> = {
   0: 'Fundación, Contexto, Requisitos, Investigación y Arquitectura',
   1: 'Contrato congelado (firma API) + Diseño (tokens/estilos cerrados)',
   2: 'Implementación Paralela contra el contrato (Backend/DB + Frontend/Mobile/Integration)',
-  3: 'Revisión de Código, QA, Testing y Rendimiento',
-  4: 'Auditoría Integral de Seguridad, Secretos, Dependencias y Permisos',
+  3: 'Barrera de calidad: Revisión, QA, Testing, E2E y Seguridad en paralelo',
+  4: 'Barrera de calidad: Revisión, QA, Testing, E2E y Seguridad en paralelo',
   5: 'Documentación, Evaluación, Aprendizaje y Supervisión Final',
 };
 
@@ -788,6 +804,8 @@ export interface TopologicalWavesResult {
   optionalDependencies: Record<string, string[]>;
   dagValidated: boolean;
   dagCycleWarnings: string[];
+  /** Fase 37: árbitro determinista al inicio (Supervisor en código). */
+  arbiterIssues: ArbiterIssue[];
 }
 
 export function buildMultiWaveExecutionDag(
@@ -966,12 +984,33 @@ export function buildMultiWaveExecutionDag(
         .map((item) => item.id);
     }
   } else if (options.allowWorkspaceWrite) {
-    const builders = agents
-      .filter((a) => a.role === 'developer' || a.role === 'designer')
-      .map((a) => a.id);
+    const builders = agents.filter(isBarrierWriter).map((a) => a.id);
     for (const agent of agents) {
-      if (agent.role === 'auditor' && builders.length > 0 && dependencies[agent.id].length === 0) {
+      if (
+        (agent.role === 'auditor' || isQualityBarrierAgent(agent)) &&
+        builders.length > 0 &&
+        dependencies[agent.id].length === 0
+      ) {
         dependencies[agent.id] = builders.filter((id) => id !== agent.id);
+      }
+    }
+  }
+
+  // Fase 37 · barrera de calidad: QA/Testing/E2E/seguridad dependen de
+  // TODOS los escritores de su capa, también si traían dependencias
+  // explícitas (antes: máximo 2-4 de la ola anterior o solo las
+  // explícitas; auditaban código a medias).
+  if (!options.parallelMode) {
+    const writers = agents.filter(isBarrierWriter);
+    for (const agent of agents) {
+      if (!isQualityBarrierAgent(agent)) continue;
+      const myWave = waveByAgentId.get(agent.id) ?? 0;
+      for (const writer of writers) {
+        if (writer.id === agent.id) continue;
+        if ((waveByAgentId.get(writer.id) ?? 0) >= myWave) continue;
+        if (!dependencies[agent.id].includes(writer.id)) {
+          dependencies[agent.id].push(writer.id);
+        }
       }
     }
   }
@@ -1034,7 +1073,12 @@ export function buildMultiWaveExecutionDag(
       return {
         waveIndex,
         focus: WAVE_FOCUS_LABELS[dominantTier] || `Ola de ejecución #${waveIndex + 1}`,
-        agentIds,
+        // Fase 37: dentro de la ola, ruta crítica primero.
+        agentIds: [...agentIds].sort(
+          (x, y) =>
+            criticalPathRank(byId.get(x)!) - criticalPathRank(byId.get(y)!) ||
+            x.localeCompare(y)
+        ),
       };
     });
 
@@ -1046,6 +1090,11 @@ export function buildMultiWaveExecutionDag(
     optionalDependencies,
     dagValidated: acyclicCheck.valid,
     dagCycleWarnings,
+    arbiterIssues: arbitratePlanAtStart({
+      agents,
+      dependencies,
+      waveByAgentId,
+    }),
   };
 }
 

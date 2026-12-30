@@ -53,6 +53,15 @@ import {
   updateSharedPlanTask,
 } from './sharedRunPlan.ts';
 import { CONTRACT_ARTIFACT_PATH } from './frozenContract.ts';
+import {
+  buildQualityRepairPlan,
+  buildReauditInstruction,
+  compareByCriticalPath,
+  detectCriticalQualityFindings,
+  qualityGateVerdict,
+  type CriticalQualityFinding,
+  type QualityRepairPlan,
+} from './qualityBarrier.ts';
 import { buildDeliveryChecklist, decideHeartbeat, hashContent, REPAIR_PLAYBOOK } from './coordinationPhysical.ts';
 import { buildAgentContractPrompt, buildStrictRetryPrompt, decideStrictAgentRetry, MAX_STRICT_AGENT_RETRIES, temperatureForAgent, validateAgentOutputContract, writerClaimsCompletion } from './agentStrictContract.ts';
 import {
@@ -1705,6 +1714,8 @@ export abstract class GlobalOrchestratorRunStreamLayer extends GlobalOrchestrato
       structuredPlan.optionalDependencies = finalDag.optionalDependencies;
       structuredPlan.dagValidated = finalDag.dagValidated;
       structuredPlan.dagCycleWarnings = finalDag.dagCycleWarnings;
+      // Fase 37: árbitro determinista al inicio (Supervisor en código).
+      structuredPlan.arbiterIssues = finalDag.arbiterIssues;
       structuredPlan.participatingAgents = structuredPlan.participatingAgents.map((m) => {
         const updatedWave = finalDag.waveByAgentId.get(m.agentId) ?? m.waveIndex;
         const updated = {
@@ -2032,10 +2043,39 @@ export abstract class GlobalOrchestratorRunStreamLayer extends GlobalOrchestrato
       // archivos pendientes por propiedad tras las rondas normales.
       let finalRepairDone = false;
       let finalRepairAgentId = '';
-      for (let roundNum = 1; roundNum <= effectiveRounds + 1; roundNum++) {
+      // Fase 37: hallazgo crítico → reparación (ronda +1) → re-auditoría
+      // solo de lo afectado (ronda +2). Sin eso no se certifica.
+      let qualityFindings: CriticalQualityFinding[] = [];
+      let qualityRepairPlan: QualityRepairPlan | null = null;
+      let reauditExecutions: GlobalAgentExecution[] = [];
+      let touchedSeqBeforeQualityRepair: Record<string, number> = {};
+      for (let roundNum = 1; roundNum <= effectiveRounds + 2; roundNum++) {
         await this.waitIfPaused(ctrl);
         if (masterAbort.signal.aborted) break;
-        const isFinalRepairRound = roundNum > effectiveRounds;
+        const isFinalRepairRound = roundNum === effectiveRounds + 1;
+        const isReauditRound = roundNum === effectiveRounds + 2;
+        if (isReauditRound) {
+          if (
+            !qualityRepairPlan ||
+            qualityRepairPlan.reauditAgentIds.length === 0 ||
+            ctrl.userCancelledRun
+          ) {
+            break;
+          }
+          for (const agentId of qualityRepairPlan.reauditAgentIds) {
+            taskAssignments[agentId] = buildReauditInstruction(
+              qualityRepairPlan,
+              input.instruction
+            );
+            dependencyMap[agentId] = [];
+          }
+          yield {
+            event: 'stage_change',
+            runId,
+            stageId: 'fixing',
+            label: `Re-auditoría Fase 37: solo lo afectado (${qualityRepairPlan.affectedPaths.join(', ') || 'hallazgos críticos'})`,
+          };
+        }
         if (isFinalRepairRound) {
           let pendingWork = collectPendingOwnershipWork({
             plan: sharedPlan,
@@ -2044,7 +2084,6 @@ export abstract class GlobalOrchestratorRunStreamLayer extends GlobalOrchestrato
           if (
             !allowWorkspaceWrite ||
             finalRepairDone ||
-            pendingWork.length === 0 ||
             ctrl.userCancelledRun
           ) {
             break;
@@ -2056,6 +2095,34 @@ export abstract class GlobalOrchestratorRunStreamLayer extends GlobalOrchestrato
             plan: sharedPlan,
             touchedFiles: run.touchedFiles || [],
           });
+          // Fase 37: los archivos con hallazgo crítico de calidad/
+          // seguridad entran a la misma ronda, un solo dueño por archivo.
+          qualityFindings = detectCriticalQualityFindings(
+            previousRoundExecutions
+          );
+          if (qualityFindings.length > 0) {
+            qualityRepairPlan = buildQualityRepairPlan(
+              qualityFindings,
+              sharedPlan.sharedFileOwners || {},
+              ''
+            );
+            touchedSeqBeforeQualityRepair = {
+              ...(sharedPlan.touchedFileSeq || {}),
+            };
+            for (const finding of qualityFindings) {
+              for (const path of finding.paths) {
+                if (!pendingWork.some((w) => w.path === path)) {
+                  pendingWork.push({
+                    path,
+                    ownerAgentId: sharedPlan.sharedFileOwners?.[path],
+                    proposedByAgentId: finding.agentId,
+                    proposedByName: finding.agentName,
+                    reason: `Hallazgo crítico Fase 37 (${finding.agentName}): ${finding.excerpt}`,
+                  });
+                }
+              }
+            }
+          }
           if (pendingWork.length === 0) {
             finalRepairDone = true;
             break;
@@ -2174,6 +2241,7 @@ export abstract class GlobalOrchestratorRunStreamLayer extends GlobalOrchestrato
         // Smart early-convergence in multi-round mode: skip redundant Round 2+ when Round 1 converged with 0 errors/contradictions
         if (
           !isFinalRepairRound &&
+          !isReauditRound &&
           roundNum > 1 &&
           input.mode === 'rounds' &&
           previousRoundExecutions.length > 0 &&
@@ -2247,11 +2315,21 @@ export abstract class GlobalOrchestratorRunStreamLayer extends GlobalOrchestrato
                 .join('\n')
             : '';
 
-        const waveQueue = isFinalRepairRound
+        const waveQueue = isReauditRound
           ? [
               {
                 waveIndex: 0,
-                focus: 'Ronda final de reparación (Fase 18.1): un solo dueño de lo pendiente',
+                focus: 'Re-auditoría Fase 37: solo lo afectado, solo quien reportó',
+                agentIds: (qualityRepairPlan?.reauditAgentIds || []).filter(
+                  (id) => selectedAgents.some((a) => a.id === id)
+                ),
+              },
+            ]
+          : isFinalRepairRound
+          ? [
+              {
+                waveIndex: 0,
+                focus: 'Ronda final de reparación (Fase 18.1/37): un solo dueño de lo pendiente',
                 agentIds: [finalRepairAgentId],
               },
             ]
@@ -2260,7 +2338,7 @@ export abstract class GlobalOrchestratorRunStreamLayer extends GlobalOrchestrato
               focus: w.focus,
               agentIds: [...w.agentIds],
             }));
-        if (!isFinalRepairRound && roundNum > 1 && coordinationMode === 'auto') {
+        if (!isFinalRepairRound && !isReauditRound && roundNum > 1 && coordinationMode === 'auto') {
           // Fase 11: la segunda ronda no repite todo el equipo. Solo los
           // responsables de errores/contradicciones/criterios pendientes y
           // un verificador si hace falta.
@@ -5916,7 +5994,7 @@ REGLA DE HONESTIDAD: NUNCA afirmes que "los archivos fueron creados" o "guardado
                     (depId) => !nodeMap.has(depId) || terminalIds.has(depId)
                   );
                 })
-                .sort((a, b) => a.waveIndex - b.waveIndex);
+                .sort(compareByCriticalPath); // Fase 37: ruta crítica
 
               const attemptStandbyReassignment = (
                 failedNode: { agent: AgentProfile; waveIndex: number },
@@ -6218,12 +6296,17 @@ REGLA DE HONESTIDAD: NUNCA afirmes que "los archivos fueron creados" o "guardado
           .filter((e): e is GlobalAgentExecution => Boolean(e));
 
         // Fase 18.1: la ronda final no borra la evidencia del equipo.
-        previousRoundExecutions = isFinalRepairRound
-          ? [
-              ...previousRoundExecutions.filter((e) => e.agentId !== finalRepairAgentId),
-              ...roundExecutions.filter((e) => e.agentId === finalRepairAgentId),
-            ]
-          : roundExecutions;
+        if (isReauditRound) {
+          // La re-auditoría no borra la evidencia original del hallazgo.
+          reauditExecutions = roundExecutions;
+        } else {
+          previousRoundExecutions = isFinalRepairRound
+            ? [
+                ...previousRoundExecutions.filter((e) => e.agentId !== finalRepairAgentId),
+                ...roundExecutions.filter((e) => e.agentId === finalRepairAgentId),
+              ]
+            : roundExecutions;
+        }
         const contradictions = this.detectRoundContradictions(
           roundExecutions,
           roundAuditorErrors
@@ -8764,6 +8847,32 @@ REGLA DE HONESTIDAD: NUNCA afirmes que "los archivos fueron creados" o "guardado
         // de la corrida lo sigue decidiendo la certificación existente,
         // porque un bloqueo correcto (ruta protegida) no invalida el resto.
       }
+      // Fase 37: hallazgo crítico sin reparar + re-auditoría limpia de
+      // lo afectado no certifica, aunque el resto salga verde.
+      const fase37Findings =
+        qualityFindings.length > 0
+          ? qualityFindings
+          : detectCriticalQualityFindings(previousRoundExecutions);
+      const fase37RepairedPaths = (qualityRepairPlan?.affectedPaths || []).filter(
+        (path) =>
+          (sharedPlan.touchedFileSeq?.[path] ?? -1) >
+          (touchedSeqBeforeQualityRepair[path] ?? -1)
+      );
+      const fase37Gate = qualityGateVerdict({
+        findings: fase37Findings,
+        repairedPaths: fase37RepairedPaths,
+        reauditExecutions,
+      });
+      if (
+        certResult.certification.verdict === 'CERTIFIED' &&
+        !fase37Gate.canCertify
+      ) {
+        certResult.certification.verdict = 'BLOCKED';
+        certResult.certification.reasons = [
+          ...(certResult.certification.reasons || []),
+          ...fase37Gate.reasons,
+        ];
+      }
       const honestHeader = buildHonestSynthesisHeader({
         blockedWrites: fase14BlockedWrites,
         validation: fase14Validation,
@@ -8813,6 +8922,15 @@ REGLA DE HONESTIDAD: NUNCA afirmes que "los archivos fueron creados" o "guardado
         })),
         touchedFiles: run.touchedFiles || [],
         validationOk: fase14Validation.ok,
+        qualityGate: {
+          ok: fase37Gate.canCertify,
+          detail:
+            fase37Findings.length === 0
+              ? 'Sin hallazgos críticos de calidad/seguridad.'
+              : fase37Gate.canCertify
+                ? 'Hallazgo crítico reparado y re-auditado limpio en lo afectado.'
+                : fase37Gate.reasons.join(' '),
+        },
       });
       const checklistText =
         '\n\nCHECKLIST DE ENTREGA (Fase 17, determinista):\n' +

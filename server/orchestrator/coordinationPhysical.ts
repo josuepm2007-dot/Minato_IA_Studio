@@ -550,6 +550,8 @@ export function buildDeliveryChecklist(input: {
   planIssues: PlanReviewIssue[];
   touchedFiles: string[];
   validationOk?: boolean | null;
+  /** Fase 37: barrera de calidad (reparación + re-auditoría). */
+  qualityGate?: { ok: boolean; detail: string };
 }): DeliveryChecklistItem[] {
   const blocked = input.tasks.filter((t) => t.status === 'bloqueada');
   const completed = input.tasks.filter((t) => t.status === 'completada');
@@ -584,6 +586,16 @@ export function buildDeliveryChecklist(input: {
       ok: input.touchedFiles.length > 0 || completed.length > 0,
       detail: `${input.touchedFiles.length} archivo(s) tocado(s) verificados.`,
     },
+    ...(input.qualityGate
+      ? [
+          {
+            id: 'barrera_calidad',
+            label: 'Barrera de calidad Fase 37',
+            ok: input.qualityGate.ok,
+            detail: input.qualityGate.detail,
+          },
+        ]
+      : []),
     {
       id: 'validacion',
       label: 'Validación del proyecto',

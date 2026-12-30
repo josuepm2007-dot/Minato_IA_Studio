@@ -1073,6 +1073,13 @@ Tokens únicos (acento violeta, semánticos, foco violeta), grises AA 4.5:1, tip
 - Propuesta al dueño espera de verdad (no escribe directo): la integra el dueño (fusión determinista al escribir), al cerrar su ola o la ronda final; carrera de creación con base inexistente no sobrescribe al primero.
 - Pruebas `tests/fase35Dueno.test.ts` (12). Limitación: archivo nuevo no declarado sin reserva previa (guarda al escribir); propuesta puede costar ronda final.
 
+## Fase 37 · Barrera de calidad y árbitro (local, sin publicar, 2026-12-30)
+
+- QA/Testing/E2E/seguridad dependen de **todos** los escritores de su capa (también con dependencias explícitas); seguridad en la misma ola que QA tras implementación.
+- Hallazgo crítico → ronda final de reparación (un dueño por archivo) → re-auditoría solo de lo afectado por quien reportó; sin reparación + re-auditoría limpia no se certifica (BLOCKED + checklist).
+- Supervisor: árbitro determinista en código al inicio (`qualityBarrier.ts`, `arbiterIssues` en el plan) y agente al cierre. Orden dentro de la ola por ruta crítica.
+- Pruebas `tests/fase37Barrera.test.ts` (8). Limitación: detección de hallazgo crítico por texto explícito del agente de calidad; sin archivo nombrado no hay reparación automática y la puerta lo declara.
+
 ## Fase 36 · Contrato congelado antes de escribir (local, sin publicar, 2026-12-30)
 
 - Olas: 0 fundación/contexto/arquitectura (DevOps en ola 0), 1 sub-ola de contrato (API firma) + diseño (tokens/estilos cerrados antes de Frontend), 2 implementación contra el contrato, 3 revisión/QA, 4 auditoría, 5 documentación.

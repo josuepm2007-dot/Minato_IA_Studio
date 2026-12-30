@@ -1460,6 +1460,8 @@ export interface StructuredExecutionPlan {
   optionalDependencies?: Record<string, string[]>;
   dagValidated?: boolean;
   dagCycleWarnings?: string[];
+  /** Fase 37: árbitro determinista al inicio (Supervisor en código). */
+  arbiterIssues?: Array<{ code: string; detail: string }>;
   fileConflictZones?: string[];
   waves: ExecutionWavePlan[];
   validations: string[];
