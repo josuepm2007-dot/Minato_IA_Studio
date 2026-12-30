@@ -194,6 +194,24 @@ const memoryUpsertSchema = z.object({
   ttlMs: z.number().int().min(1000).max(365 * 24 * 60 * 60 * 1000).optional(),
 });
 
+const governorSettingsSchema = z.object({
+  paused: z.boolean().optional(),
+  window: z
+    .object({
+      enabled: z.boolean().optional(),
+      startMinutes: z.number().int().min(0).max(1439).optional(),
+      endMinutes: z.number().int().min(0).max(1439).optional(),
+    })
+    .optional(),
+});
+
+const governorEnqueueSchema = z.object({
+  instruction: z.string().trim().min(1).max(4000),
+  projectId: z.string().max(160).optional(),
+  projectPath: z.string().max(600).optional(),
+  sessionId: z.string().max(160).optional(),
+});
+
 export function createAutonomousRouter(hub: AutonomousControlHub): Router {
   const router = Router();
 
@@ -276,6 +294,88 @@ export function createAutonomousRouter(hub: AutonomousControlHub): Router {
     }
     const stoppedCount = hub.permissions.cancelAllForOwner(ownerUid);
     res.json({ ok: true, stoppedCount });
+  });
+
+  // --- Fase 26: gobernador (horario, pausa, pánico, cola, resumen) ---
+  router.get('/governor', (req, res) => {
+    const ownerUid = resolveOwnerUid(req);
+    res.json({
+      ok: true,
+      governor: hub.governor.getState(ownerUid),
+      awaySummary: hub.governor.awaySummary(ownerUid),
+    });
+  });
+
+  router.put('/governor/settings', (req, res) => {
+    try {
+      const ownerUid = resolveOwnerUid(req);
+      const parsed = parseWithSchema(governorSettingsSchema, req.body || {});
+      const governor =
+        parsed.paused === true
+          ? hub.pauseAutonomous(ownerUid).state
+          : hub.governor.updateSettings(ownerUid, parsed);
+      res.json({ ok: true, governor, awaySummary: hub.governor.awaySummary(ownerUid) });
+    } catch (err) {
+      res.status(400).json({ error: redactSecrets(err instanceof Error ? err.message : String(err)) });
+    }
+  });
+
+  router.post('/governor/pause', (req, res) => {
+    const ownerUid = resolveOwnerUid(req);
+    const { stoppedCount, state } = hub.pauseAutonomous(ownerUid);
+    res.json({ ok: true, stoppedCount, governor: state });
+  });
+
+  router.post('/governor/resume', (req, res) => {
+    const ownerUid = resolveOwnerUid(req);
+    const governor = hub.resumeAutonomous(ownerUid);
+    res.json({ ok: true, governor, awaySummary: hub.governor.awaySummary(ownerUid) });
+  });
+
+  router.post('/governor/panic', (req, res) => {
+    const ownerUid = resolveOwnerUid(req);
+    const result = hub.panicAutonomous(ownerUid);
+    res.json({ ok: true, ...result, governor: result.state });
+  });
+
+  router.post('/governor/queue', (req, res) => {
+    try {
+      const ownerUid = resolveOwnerUid(req);
+      const parsed = parseWithSchema(governorEnqueueSchema, req.body || {});
+      const result = hub.enqueueAutonomous(ownerUid, {
+        instruction: parsed.instruction,
+        projectId: parsed.projectId?.trim() || undefined,
+        projectPath: parsed.projectPath?.trim() || undefined,
+        sessionId: parsed.sessionId?.trim() || undefined,
+      });
+      res.json({
+        ok: true,
+        item: result.item,
+        evicted: result.evicted
+          ? { id: result.evicted.id, instruction: result.evicted.instruction.slice(0, 120) }
+          : undefined,
+        blockedReason: result.blockedReason,
+        governor: hub.governor.getState(ownerUid),
+      });
+    } catch (err) {
+      res.status(400).json({ error: redactSecrets(err instanceof Error ? err.message : String(err)) });
+    }
+  });
+
+  router.delete('/governor/queue/:id', (req, res) => {
+    const ownerUid = resolveOwnerUid(req);
+    const removed = hub.governor.cancelQueued(ownerUid, req.params.id);
+    if (!removed) {
+      res.status(404).json({ error: 'Encargo en cola no encontrado.' });
+      return;
+    }
+    res.json({ ok: true, governor: hub.governor.getState(ownerUid) });
+  });
+
+  router.post('/governor/seen', (req, res) => {
+    const ownerUid = resolveOwnerUid(req);
+    const awaySummary = hub.governor.markSeen(ownerUid);
+    res.json({ ok: true, awaySummary, governor: hub.governor.getState(ownerUid) });
   });
 
   // Real-time SSE progress stream (scoped to caller ownerUid)

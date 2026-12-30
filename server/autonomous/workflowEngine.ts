@@ -74,6 +74,7 @@ export class WorkflowEngine {
   private readonly workspace: WorkspaceManager;
   private readonly mcpManager: McpClientManager;
   private readonly budgetManager?: AgentBudgetManager;
+  private readonly canRunScheduled?: (ownerUid: string) => { ok: boolean; reason?: string };
 
   private workflows = new Map<string, WorkflowDefinition>();
   private runs = new Map<string, WorkflowRunRecord>();
@@ -97,6 +98,8 @@ export class WorkflowEngine {
     mcpManager: McpClientManager;
     budgetManager?: AgentBudgetManager;
     autoRestoreSchedules?: boolean;
+    /** Fase 26: pausa/horario del gobernador; false = no corre solo. */
+    canRunScheduled?: (ownerUid: string) => { ok: boolean; reason?: string };
   }) {
     this.permissions = options.permissions;
     this.verifier = options.verifier;
@@ -107,6 +110,7 @@ export class WorkflowEngine {
     this.workspace = options.workspace;
     this.mcpManager = options.mcpManager;
     this.budgetManager = options.budgetManager;
+    this.canRunScheduled = options.canRunScheduled;
 
     if (options.dataDir) {
       this.persistPath = path.join(options.dataDir, 'autonomous-workflows.json');
@@ -205,6 +209,11 @@ export class WorkflowEngine {
         continue;
       }
       if (ownerFilter && wf.ownerUid !== ownerFilter) continue;
+      // Fase 26: tras reiniciar, con pausa/horario en contra no se recupera solo.
+      if (this.canRunScheduled && !this.canRunScheduled(wf.ownerUid).ok) {
+        skipped.push(wf.id);
+        continue;
+      }
 
       const slot = `sched:${wf.id}:${wf.nextRunAt || 'overdue'}`;
       if (wf.lastScheduledSlot === slot || this.activeScheduledSlots.has(slot)) {
@@ -415,6 +424,9 @@ export class WorkflowEngine {
     const intervalMin = Math.max(5, Math.min(1440, wf.scheduleIntervalMinutes));
     const intervalMs = intervalMin * 60_000;
     const timer = setInterval(() => {
+      // Fase 26: fuera de horario o en pausa, el flujo programado no
+      // corre solo ni consume el slot: queda para cuando se pueda.
+      if (this.canRunScheduled && !this.canRunScheduled(wf.ownerUid).ok) return;
       const slot = `${wf.id}:${new Date(Math.floor(Date.now() / intervalMs) * intervalMs).toISOString()}`;
       if (this.activeScheduledSlots.has(slot) || wf.lastScheduledSlot === slot) return;
       this.activeScheduledSlots.add(slot);
@@ -430,6 +442,19 @@ export class WorkflowEngine {
     }, intervalMs);
     timer.unref();
     this.scheduleTimers.set(wf.id, timer);
+  }
+
+  /** Fase 26 · botón de pánico: apaga todos los horarios del dueño. */
+  disableAllSchedules(ownerUid: string): number {
+    let disabled = 0;
+    for (const wf of this.workflows.values()) {
+      if (wf.ownerUid !== ownerUid || !wf.scheduleEnabled) continue;
+      wf.scheduleEnabled = false;
+      this.clearScheduleTimer(wf.id);
+      disabled += 1;
+    }
+    if (disabled > 0) this.saveToDisk();
+    return disabled;
   }
 
   shutdown(): void {

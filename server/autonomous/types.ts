@@ -2,6 +2,11 @@ import type { UnifiedPipelineState } from './pipelineSemantics.ts';
 import type { AgentBudgetSummarySnapshot } from './agentBudgetManager.ts';
 import type { ProviderRecoverySummarySnapshot } from './providerRetryManager.ts';
 import type { IntelligentProviderObservabilitySnapshot } from './intelligentProviderManager.ts';
+import type {
+  AutonomousAwaySummary,
+  AutonomousGovernorState,
+  AutonomousRoundReport,
+} from './autonomousGovernor.ts';
 
 export type { UnifiedPipelineState } from './pipelineSemantics.ts';
 export type { AgentBudgetSummarySnapshot, BudgetMode } from './agentBudgetManager.ts';
@@ -1014,6 +1019,10 @@ export interface UniversalExecutionResult {
   summary: string;
   verified: boolean;
   durationMs: number;
+  /** Fase 26: qué hizo / qué falló / qué sigue en esta ronda. */
+  roundReport?: AutonomousRoundReport;
+  /** Fase 26: se pidió modificar código y no se modificó nada. */
+  mutationBlocked?: boolean;
 }
 
 export type ToolDispatchStatus =
@@ -1392,4 +1401,7 @@ export interface AutonomousDashboardSnapshot {
   budgetSnapshot?: AgentBudgetSummarySnapshot;
   providerRecoverySnapshot?: ProviderRecoverySummarySnapshot;
   providerAvailabilitySnapshot?: IntelligentProviderObservabilitySnapshot;
+  /** Fase 26: horario/pausa/cola/rondas del gobernador autónomo. */
+  governor?: AutonomousGovernorState;
+  awaySummary?: AutonomousAwaySummary;
 }

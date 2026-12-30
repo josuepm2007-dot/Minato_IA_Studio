@@ -17,6 +17,11 @@ import type { ProviderRegistry } from '../providers.ts';
 import type { WorkspaceManager } from '../workspace.ts';
 import type { AgentProfile } from '../types.ts';
 import { AcpAdapter } from './acpAdapter.ts';
+import {
+  AutonomousGovernor,
+  type AutonomousQueueItem,
+  type AutonomousRoundReport,
+} from './autonomousGovernor.ts';
 import { BrowserAutomationEngine } from './browserAutomationEngine.ts';
 import { ComputerUseEngine } from './computerUseEngine.ts';
 import { ComputerUseLinuxWorker } from './computerUseLinuxWorker.ts';
@@ -235,6 +240,8 @@ export class AutonomousControlHub {
   readonly budgets: AgentBudgetManager;
   readonly providerRetry: ProviderRetryManager;
   readonly providerManager: IntelligentProviderManager;
+  /** Fase 26: horario, pausa, cola, rondas y resumen al volver. */
+  readonly governor: AutonomousGovernor;
   readonly mcpManager: McpClientManager;
   readonly toolRegistry?: ToolCapabilityRegistry;
   readonly skillRegistry?: SkillRegistry;
@@ -272,6 +279,7 @@ export class AutonomousControlHub {
     this.agentProfilesProvider = options.agentProfilesProvider;
     this.emitter.setMaxListeners(50);
 
+    this.governor = new AutonomousGovernor({ dataDir: options.dataDir });
     this.permissions = new AutonomousPermissionManager({ dataDir: options.dataDir });
     this.verifier = new ExecutionVerifier({ dataDir: options.dataDir });
     this.taskMemory = new TaskMemoryStore({ dataDir: options.dataDir });
@@ -313,6 +321,8 @@ export class AutonomousControlHub {
       mcpManager: options.mcpManager,
       budgetManager: this.budgets,
       autoRestoreSchedules: options.autoRestoreSchedules,
+      // Fase 26: pausa/horario del gobernador mandan sobre lo programado.
+      canRunScheduled: (ownerUid) => this.governor.canWorkNow(ownerUid),
     });
     if (options.messageBus && options.dataDir) {
       options.messageBus.attachStorageFile(
@@ -707,7 +717,7 @@ export class AutonomousControlHub {
         sanitizedForMutation
       );
     const hasAffirmativeMutation =
-      /\b(?:modific(?:ar|a|as|an|ando)|modifiqu(?:e|es|en)|cambi(?:ar|a|as|an|e|es|en|ando)|actualiz(?:ar|a|as|an|ando)|actualic(?:e|es|en)|alter(?:ar|a|as|an|e|es|en|ando)|edit(?:ar|a|as|an|e|es|en|ando)|reescrib(?:ir|e|es|en|a|as|an|iendo)|escrib(?:ir|e|es|en|a|as|an|iendo)|guard(?:ar|a|as|an|e|es|en|ando)|cre(?:ar|a|as|an|e|es|en|ando)|agreg(?:ar|a|as|an|ando)|agregu(?:e|es|en)|a[ñn]ad(?:ir|e|es|en|a|as|an|iendo)|desactiv(?:ar|a|as|an|e|es|en|ando)|activ(?:ar|a|as|an|e|es|en|ando)|habilit(?:ar|a|as|an|e|es|en|ando)|deshabilit(?:ar|a|as|an|e|es|en|ando)|revoc(?:ar|a|as|an|ando)|revoqu(?:e|es|en)|rot(?:ar|a|as|an|e|es|en|ando)|renov(?:ar|ando)|renuev(?:a|as|an|e|es|en)|reemplaz(?:ar|a|as|an|e|es|en|ando)|sobrescrib(?:ir|e|es|en|a|as|an|iendo)|aplic(?:ar|a|as|an|ando)|apliqu(?:e|es|en)|desplegar|desplieg(?:a|as|an|ues|uen)|despliegue\s+(?:la|el|los|las|un|una|esto|este|estos|estas|a|en|mi|tu|su)\b|desplegando|asign(?:ar|a|as|an|e|es|en|ando)|otorg(?:ar|a|as|an|ando)|otorgu(?:e|es|en)|conced(?:er|e|es|en|a|as|an|iendo)|quit(?:ar|a|as|an|e|es|en|ando)|remov(?:er|iendo)|remuev(?:e|es|en|a|as|an)|instal(?:ar|a|as|an|e|es|en|ando)|configur(?:ar|a|as|an|e|es|en|ando)|establec(?:er|e|es|en|a|as|an|iendo)|restablec(?:er|e|es|en|a|as|an|iendo)|correg(?:ir|iendo)|corrij(?:a|as|an)|corrig(?:e|es|en)|reset\w*|modify(?:ing|s)?|modif(?:y|ies|ied)|chang(?:e|es|ed|ing)|updat(?:e|es|ed|ing)|alter(?:s|ed|ing)?|edit(?:s|ed|ing)?|writ(?:e|es|ing)|sav(?:e|es|ed|ing)|creat(?:e|es|ed|ing)|install(?:s|ed|ing)?|disabl(?:e|es|ed|ing)|enabl(?:e|es|ed|ing)|rotat(?:e|es|ed|ing)|revok(?:e|es|ed|ing)|overwrit(?:e|es|ing)|deploy(?:s|ed|ing)?|grant(?:s|ed|ing)?|configur(?:e|es|ed|ing)|set\s+)\b/i.test(
+      /\b(?:modific(?:ar|a|as|an|ando)|modifiqu(?:e|es|en)|cambi(?:ar|a|as|an|e|es|en|ando)|actualiz(?:ar|a|as|an|ando)|actualic(?:e|es|en)|alter(?:ar|a|as|an|e|es|en|ando)|edit(?:ar|a|as|an|e|es|en|ando)|reescrib(?:ir|e|es|en|a|as|an|iendo)|escrib(?:ir|e|es|en|a|as|an|iendo)|guard(?:ar|a|as|an|e|es|en|ando)|cre(?:ar|a|as|an|e|es|en|ando)|agreg(?:ar|a|as|an|ando)|agregu(?:e|es|en)|a[ñn]ad(?:ir|e|es|en|a|as|an|iendo)|desactiv(?:ar|a|as|an|e|es|en|ando)|activ(?:ar|a|as|an|e|es|en|ando)|habilit(?:ar|a|as|an|e|es|en|ando)|deshabilit(?:ar|a|as|an|e|es|en|ando)|revoc(?:ar|a|as|an|ando)|revoqu(?:e|es|en)|rot(?:ar|a|as|an|e|es|en|ando)|renov(?:ar|ando)|renuev(?:a|as|an|e|es|en)|reemplaz(?:ar|a|as|an|e|es|en|ando)|sobrescrib(?:ir|e|es|en|a|as|an|iendo)|aplic(?:ar|a|as|an|ando)|apliqu(?:e|es|en)|desplegar|desplieg(?:a|as|an|ues|uen)|despliegue\s+(?:la|el|los|las|un|una|esto|este|estos|estas|a|en|mi|tu|su)\b|desplegando|asign(?:ar|a|as|an|e|es|en|ando)|otorg(?:ar|a|as|an|ando)|otorgu(?:e|es|en)|conced(?:er|e|es|en|a|as|an|iendo)|quit(?:ar|a|as|an|e|es|en|ando)|remov(?:er|iendo)|remuev(?:e|es|en|a|as|an)|instal(?:ar|a|as|an|e|es|en|ando)|configur(?:ar|a|as|an|e|es|en|ando)|establec(?:er|e|es|en|a|as|an|iendo)|restablec(?:er|e|es|en|a|as|an|iendo)|correg(?:ir|iendo)|corrij(?:a|as|an)|corrig(?:e|es|en)|arregl(?:ar|a|as|an|e|es|en|ando)|fix(?:es|ing)?|reset\w*|modify(?:ing|s)?|modif(?:y|ies|ied)|chang(?:e|es|ed|ing)|updat(?:e|es|ed|ing)|alter(?:s|ed|ing)?|edit(?:s|ed|ing)?|writ(?:e|es|ing)|sav(?:e|es|ed|ing)|creat(?:e|es|ed|ing)|install(?:s|ed|ing)?|disabl(?:e|es|ed|ing)|enabl(?:e|es|ed|ing)|rotat(?:e|es|ed|ing)|revok(?:e|es|ed|ing)|overwrit(?:e|es|ing)|deploy(?:s|ed|ing)?|grant(?:s|ed|ing)?|configur(?:e|es|ed|ing)|set\s+)\b/i.test(
         sanitizedForMutation
       );
     const hasPlatformSensitiveTarget =
@@ -2020,6 +2030,50 @@ export class AutonomousControlHub {
         });
       }
 
+      // Fase 26: orden de corregir/modificar código. Si no hay escritura
+      // real de código con evidencia, se declara bloqueado: el texto del
+      // modelo no cuenta como código modificado ni como subtarea verificada.
+      const codeArtifacts = artifactsCreated.filter(
+        (a) => !/^reports\/autonomous-/.test(a)
+      );
+      const mutationEvidence =
+        codeArtifacts.length > 0 ||
+        toolDispatches.some(
+          (d) =>
+            d.ok &&
+            d.verified !== false &&
+            /workspace\.write|workspace_write/.test(d.toolId) &&
+            !JSON.stringify(d.output || '').includes('reports/autonomous-')
+        ) ||
+        Boolean(
+          multiAgentReport?.subtaskResults.some((r) =>
+            (r.artifacts || []).some((a) => !/^reports\/autonomous-/.test(a))
+          )
+        );
+      const mutationRequested =
+        analysis.intentClassification === 'MUTATION' && !analysis.explicitWriteForbidden;
+      const mutationBlocked = Boolean(
+        mutationRequested && !mutationEvidence && !controller.signal.aborted
+      );
+      if (mutationBlocked) {
+        const reason = !hasVerifiedProject
+          ? 'Se pidió modificar código pero no hay proyecto activo verificado: no se modificó ningún archivo.'
+          : 'Se pidió modificar código pero ninguna escritura real quedó verificada: no se modificó ningún archivo (solo inspección/análisis).';
+        steps.push({
+          stepId: `step-mutation-blocked-${steps.length + 1}`,
+          engine: 'orchestrator',
+          agentName: 'Autonomous Control',
+          action: 'mutation_not_applied',
+          status: 'VERIFICATION_REQUIRED',
+          output: reason,
+          error: reason,
+          evidenceCount: 0,
+          durationMs: 0,
+        });
+        reportSections.push(`## Modificación de código`, `- ⛔ ${reason}`, ``);
+        this.verifier.updateTask(task.id, { addError: reason });
+      }
+
       const anyFailed = steps.some((s) => s.status === 'FAILED');
       const anyPartial = steps.some((s) => s.status === 'PARTIALLY_COMPLETED');
       const anyWaiting = steps.some((s) => s.status === 'WAITING_APPROVAL');
@@ -2034,13 +2088,17 @@ export class AutonomousControlHub {
         ? 'CANCELLED'
         : anyWaiting
           ? 'WAITING_APPROVAL'
-          : anyPartial || dagPartial || (anyFailed && anyCompleted)
-            ? 'PARTIALLY_COMPLETED'
-            : anyFailed
-              ? 'FAILED'
-              : anyCompleted && steps.length > 0
-                ? 'COMPLETED'
-                : 'VERIFICATION_REQUIRED';
+          : mutationBlocked
+            ? anyCompleted
+              ? 'PARTIALLY_COMPLETED'
+              : 'VERIFICATION_REQUIRED'
+            : anyPartial || dagPartial || (anyFailed && anyCompleted)
+              ? 'PARTIALLY_COMPLETED'
+              : anyFailed
+                ? 'FAILED'
+                : anyCompleted && steps.length > 0
+                  ? 'COMPLETED'
+                  : 'VERIFICATION_REQUIRED';
 
       // Finalize Skill Engine 3.1 honestly based on concrete per-Skill verified evidences
       const finalizedSkills = this.skillEngine.finalizeSkills(ownerUid, skillRecords, {
@@ -2390,10 +2448,121 @@ export class AutonomousControlHub {
         summary: `${steps.filter((s) => s.status === 'COMPLETED').length}/${steps.length} paso(s) verificados · Estado: ${resolvedStatus} · Modo: ${executionMode}${budgetSummary.haltReason ? ' · Ejecución detenida (ver motivo)' : ''}`,
         verified,
         durationMs: Date.now() - t0,
+        mutationBlocked,
+        roundReport: {
+          did: steps
+            .filter((s) => s.status === 'COMPLETED')
+            .map((s) => `${s.agentName}: ${s.action}${s.output ? ` — ${s.output.slice(0, 160)}` : ''}`),
+          failed: steps
+            .filter((s) => s.status !== 'COMPLETED')
+            .map(
+              (s) =>
+                `${s.agentName}: ${s.action} (${s.status})${s.error ? ` — ${s.error.slice(0, 160)}` : ''}`
+            ),
+          next: pendingApprovalId
+            ? 'Esperando tu aprobación para seguir.'
+            : mutationBlocked
+              ? 'Abre el proyecto en Chat Global/Live Studio para aplicar el cambio con guardas, o aprueba la escritura.'
+              : resolvedStatus === 'COMPLETED'
+                ? 'Nada pendiente de esta ronda.'
+                : 'Revisa lo que falló y vuelve a encargar si hace falta.',
+        },
       };
     } finally {
       this.permissions.unregisterActiveTask(task.id);
     }
+  }
+
+
+  // --- Fase 26: gobernador (pausa, pánico, cola, horario) ---
+
+  /** Pausar manda de verdad: no entran rondas nuevas y la viva se aborta. */
+  pauseAutonomous(ownerUid: string): { stoppedCount: number; state: ReturnType<AutonomousGovernor['getState']> } {
+    const state = this.governor.updateSettings(ownerUid, { paused: true });
+    const stoppedCount = this.permissions.cancelAllForOwner(ownerUid);
+    this.emitEvent('task_update', ownerUid, {
+      component: 'autonomousGovernor',
+      operation: 'pause',
+      status: 'CANCELLED',
+      result: `Trabajo autónomo en pausa; ${stoppedCount} corrida(s) viva(s) abortada(s).`,
+    });
+    return { stoppedCount, state };
+  }
+
+  /** Reanudar: quita pausa/retención y la cola sigue en orden. */
+  resumeAutonomous(ownerUid: string): ReturnType<AutonomousGovernor['getState']> {
+    const state = this.governor.resume(ownerUid);
+    void this.processGovernorQueue(ownerUid).catch(() => {});
+    return state;
+  }
+
+  /** Botón de pánico: pausa + aborta vivas + cancela cola + apaga horarios. */
+  panicAutonomous(ownerUid: string): {
+    stoppedCount: number;
+    cancelledQueued: number;
+    disabledSchedules: number;
+    state: ReturnType<AutonomousGovernor['getState']>;
+  } {
+    const { cancelledQueued, state } = this.governor.panic(ownerUid);
+    const stoppedCount = this.permissions.cancelAllForOwner(ownerUid);
+    const disabledSchedules = this.workflows.disableAllSchedules(ownerUid);
+    this.emitEvent('task_update', ownerUid, {
+      component: 'autonomousGovernor',
+      operation: 'panic_stop',
+      status: 'CANCELLED',
+      result: `Pánico: ${stoppedCount} corrida(s) abortada(s), ${cancelledQueued} encargo(s) cancelado(s), ${disabledSchedules} horario(s) apagado(s).`,
+    });
+    return { stoppedCount, cancelledQueued, disabledSchedules, state };
+  }
+
+  enqueueAutonomous(
+    ownerUid: string,
+    input: { instruction: string; projectId?: string; projectPath?: string; sessionId?: string }
+  ): { item: AutonomousQueueItem; evicted?: AutonomousQueueItem; blockedReason?: string } {
+    const { item, evicted } = this.governor.enqueue(ownerUid, input);
+    const gate = this.governor.canWorkNow(ownerUid);
+    if (gate.ok) {
+      void this.processGovernorQueue(ownerUid).catch(() => {});
+    }
+    return { item, evicted, blockedReason: gate.ok ? undefined : gate.reason };
+  }
+
+  /** Cola en orden, uno por uno; cada ronda deja su reporte. */
+  async processGovernorQueue(
+    ownerUid: string
+  ): Promise<{ processed: number; blockedReason?: string }> {
+    return this.governor.processQueue(ownerUid, async (item) => {
+      const result = await this.executeUniversalInstruction(item.instruction, ownerUid, {
+        projectId: item.projectId,
+        projectPath: item.projectPath,
+        sessionId: item.sessionId,
+      });
+      const queuedLeft = this.governor
+        .getState(ownerUid)
+        .queue.filter((i) => i.status === 'queued').length;
+      const round: AutonomousRoundReport = result.roundReport || {
+        did: result.ok ? [result.summary] : [],
+        failed: result.ok ? [] : [result.summary],
+        next: 'Revisa el resultado de la ronda.',
+      };
+      if (queuedLeft > 0) {
+        round.next = `${round.next} Siguen ${queuedLeft} encargo(s) en cola.`;
+      }
+      this.emitEvent('task_update', ownerUid, {
+        taskId: result.taskId,
+        component: 'autonomousGovernor',
+        operation: 'queue_round',
+        status: result.status,
+        result: result.summary,
+      });
+      return {
+        ok: result.ok,
+        status: result.status,
+        taskId: result.taskId,
+        summary: result.summary,
+        round,
+      };
+    });
   }
 
   getDashboardSnapshot(ownerUid = 'local'): AutonomousDashboardSnapshot {
@@ -2455,6 +2624,8 @@ export class AutonomousControlHub {
       recentActivity: this.verifier.listActivity(ownerUid, 30),
       budgetSnapshot: this.budgets.getSummarySnapshot({ ownerUid }),
       providerRecoverySnapshot: this.providerRetry.getSummarySnapshot({ ownerUid }),
+      governor: this.governor.getState(ownerUid),
+      awaySummary: this.governor.awaySummary(ownerUid),
       providerAvailabilitySnapshot: (() => {
         if (this.providers) {
           this.providerManager.syncFromRegistry(this.providers, ownerUid);

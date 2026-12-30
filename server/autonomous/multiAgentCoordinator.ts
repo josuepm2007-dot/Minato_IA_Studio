@@ -445,6 +445,30 @@ function detectDagCycles(subtasks: AgentSubtaskSpec[]): string[] {
  *  - Test `customExecutor` runs are explicitly tagged `executionMode: 'simulated_test'`, `simulated: true`.
  *  - ZERO fake textual COMPLETED responses when neither a real AI provider nor an executable tool ran.
  */
+/**
+ * Fase 26: reparto de carga entre proveedores. Antes todo agente caía en
+ * el primer proveedor disponible y lo saturaba. Ahora manda el proveedor
+ * del perfil si está disponible; si no, reparto estable por agente entre
+ * los disponibles (cada agente tiende a uno distinto).
+ */
+export function pickProviderForAgent(
+  availableIds: string[],
+  agentId: string,
+  preferredProviderId?: string
+): string | undefined {
+  if (availableIds.length === 0) return undefined;
+  const preferred = preferredProviderId?.trim().toLowerCase();
+  if (preferred) {
+    const match = availableIds.find((id) => id.toLowerCase() === preferred);
+    if (match) return match;
+  }
+  let hash = 0;
+  for (let i = 0; i < agentId.length; i += 1) {
+    hash = (hash * 31 + agentId.charCodeAt(i)) >>> 0;
+  }
+  return availableIds[hash % availableIds.length];
+}
+
 export class MultiAgentCoordinator {
   private readonly acp: AcpAdapter;
   private readonly dispatcher: UniversalExecutionDispatcher;
@@ -1382,12 +1406,20 @@ export class MultiAgentCoordinator {
                       typeof this.providerRegistry.availableProviders === 'function'
                         ? this.providerRegistry.availableProviders(options.ownerUid)
                         : [];
-                    const primaryId = availableIds[0] || 'default';
+                    // Fase 26: perfil manda; si no, reparto entre proveedores.
+                    const profileForProvider = this.resolveProfile(options.ownerUid, spec.agentId);
+                    const primaryId =
+                      pickProviderForAgent(availableIds, spec.agentId, profileForProvider?.providerName) ||
+                      'default';
                     const primaryModel =
-                      typeof this.providerRegistry.get === 'function'
-                        ? this.providerRegistry.get(primaryId, options.ownerUid)?.model || 'default'
-                        : 'default';
-                    const fallbackCandidates = availableIds.slice(1).map((pid, idx) => ({
+                      profileForProvider &&
+                      primaryId.toLowerCase() === profileForProvider.providerName.trim().toLowerCase() &&
+                      profileForProvider.modelId
+                        ? profileForProvider.modelId
+                        : typeof this.providerRegistry.get === 'function'
+                          ? this.providerRegistry.get(primaryId, options.ownerUid)?.model || 'default'
+                          : 'default';
+                    const fallbackCandidates = availableIds.filter((pid) => pid !== primaryId).map((pid, idx) => ({
                       providerId: pid,
                       modelId:
                         typeof this.providerRegistry?.get === 'function'
@@ -1480,8 +1512,8 @@ export class MultiAgentCoordinator {
                         : aiRes.response.trim().slice(0, 800);
                       const aiEv = this.verifier.createEvidence({
                         type: 'report',
-                        label: `Razonamiento AI (${aiRes.provider}/${aiRes.model})`,
-                        verified: true,
+                        label: `Razonamiento AI sin verificar (${aiRes.provider}/${aiRes.model})`,
+                        verified: false,
                         detail: aiRes.response.trim().slice(0, 400),
                       });
                       evidences.push(aiEv);
@@ -1552,12 +1584,21 @@ export class MultiAgentCoordinator {
 
                 if (!budgetBlockedThisSubtask) try {
                   pushPhase(phaseTrace, 'EXECUTE', 'Invocando ProviderRegistry existente para razonamiento real.');
+                  // Fase 26: mismo reparto también sin ProviderRetryManager.
+                  const profileForAsk = this.resolveProfile(options.ownerUid, spec.agentId);
+                  const askProviderId = pickProviderForAgent(
+                    typeof this.providerRegistry.availableProviders === 'function'
+                      ? this.providerRegistry.availableProviders(options.ownerUid)
+                      : [],
+                    spec.agentId,
+                    profileForAsk?.providerName
+                  );
                   const aiRes = await this.providerRegistry.ask(
                     [
                       { role: 'system', content: sysPrompt },
                       { role: 'user', content: userPrompt },
                     ],
-                    undefined,
+                    askProviderId,
                     {
                       ownerUid: options.ownerUid,
                       freeModeOnly: effectiveBudgetLimits?.preferFreeProviders || undefined,
@@ -1603,8 +1644,8 @@ export class MultiAgentCoordinator {
                     }
                     const aiEv = this.verifier.createEvidence({
                       type: 'report',
-                      label: `Razonamiento AI (${aiRes.provider}/${aiRes.model})`,
-                      verified: true,
+                      label: `Razonamiento AI sin verificar (${aiRes.provider}/${aiRes.model})`,
+                      verified: false,
                       detail: aiRes.response.trim().slice(0, 400),
                     });
                     evidences.push(aiEv);

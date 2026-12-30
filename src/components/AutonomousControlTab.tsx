@@ -70,6 +70,7 @@ import { ComposerHeaderSection } from './autonomous-control/ComposerHeaderSectio
 import { ComputerUseSection } from './autonomous-control/ComputerUseSection';
 import { DashboardEnginesSection } from './autonomous-control/DashboardEnginesSection';
 import { DashboardTelemetrySection } from './autonomous-control/DashboardTelemetrySection';
+import { GovernorSection } from './autonomous-control/GovernorSection';
 import { HeroSection } from './autonomous-control/HeroSection';
 import { LogsSection } from './autonomous-control/LogsSection';
 import { ToolsSection } from './autonomous-control/ToolsSection';
@@ -1828,6 +1829,11 @@ export function AutonomousControlTab({
         {/* DASHBOARD */}
         {subTab === 'dashboard' && snapshot && (
           <div className="space-y-7">
+            <GovernorSection
+              projectId={normalizedProjectId || undefined}
+              projectPath={normalizedProjectPath || undefined}
+              onStatusMessage={onStatusMessage}
+            />
             {/* KPI Row */}
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4 sm:gap-5">
               <button
