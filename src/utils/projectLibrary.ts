@@ -4,6 +4,9 @@
 // El servidor usa los mismos números (tests/fase27Proyectos.test.ts fija
 // la paridad con server/workspace/foundation.ts).
 import type { ProjectRecord, ProjectStatus, ProjectType } from '../types.ts';
+import { normalizeProjectManualState, type ProjectManualState } from '../../shared/projectManualState.ts';
+
+export type ProjectManualStateFilter = ProjectManualState | 'sin_estado' | 'all';
 
 export const PROJECTS_MAX = 500;
 export const PROJECTS_WARN_AT = 490;
@@ -60,6 +63,7 @@ export function filterProjects(
     status?: ProjectStatus | 'all';
     date?: ProjectDateFilter;
     favoritesOnly?: boolean;
+    manualState?: ProjectManualStateFilter;
     nowMs?: number;
   }
 ): ProjectRecord[] {
@@ -82,6 +86,11 @@ export function filterProjects(
     if (opts.type && opts.type !== 'all' && p.projectType !== opts.type) return false;
     if (opts.status && opts.status !== 'all' && p.status !== opts.status) return false;
     if (opts.favoritesOnly && !p.favorite) return false;
+    if (opts.manualState && opts.manualState !== 'all') {
+      const state = normalizeProjectManualState(p.manualState);
+      if (opts.manualState === 'sin_estado' ? state !== null : state !== opts.manualState)
+        return false;
+    }
     if (dateWindowMs > 0 && now - projectDateMs(p) > dateWindowMs) return false;
     if (q) {
       const hay =

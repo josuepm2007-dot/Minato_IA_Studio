@@ -1059,3 +1059,8 @@ Cuota 429/saturación 503/timeout/proveedor caído saltan ya a otro modelo grati
 ## Fase 33 · Visual (local, sin publicar, 2026-12-30)
 
 Tokens únicos (acento violeta, semánticos, foco violeta), grises AA 4.5:1, tipografía entera 11/12/14/18/26 sin decimales, tres radios md/lg/xl y progreso en violeta con rojo solo para error. Sin tocar lógica. Pruebas `tests/fase33Visual.test.ts`.
+## Fase 34 · Estados de proyecto (local, sin publicar, 2026-12-30)
+
+- Estado manual por proyecto con selector e insignia de color: Iniciado (azul), Semi terminado (cian), Falta (ámbar), Con errores (rojo), Terminado (verde), Por mejorar (violeta), Sin estado (neutro).
+- Filtro «Mi estado» con conteos; persistencia en servidor por proyecto (sobrevive reinicio), aparte del status del sistema.
+- Fuente única `shared/projectManualState.ts`; rutas 401 sin rutas nuevas. Pruebas `tests/fase34Estados.test.ts` (7).

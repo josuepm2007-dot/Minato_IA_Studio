@@ -9,6 +9,7 @@ import { isSecretExcludedFilename, writeFileAtomicSync, type ArtifactPersistence
 import crypto from 'node:crypto';
 import { invalidateProjectTechInventory } from '../capabilities/projectTechInventory.ts';
 import { WorkspaceManagerCoreLayer } from './managerCore.ts';
+import { normalizeProjectManualState, type ProjectManualState } from '../../shared/projectManualState.ts';
 import { BACKUPS_ROOT, BackupManifest, IGNORED_DIRS, DELETED_PROJECT_BACKUPS_MAX, MAX_WORKSPACE_PROJECTS, OwnerWorkspaceState, PROJECTS_WARN_AT, SANDBOX_ROOT, SHOULD_PERSIST_WORKSPACE_STATE, WorkspaceActor, WorkspaceProjectError, computeFileSha256, isForbiddenSystemPath, isSensitiveFilename, isStrictlyInsideRoot, normalizeOwnerUid, stableProjectId } from './foundation.ts';
 
 export abstract class WorkspaceManagerProjectsLayer extends WorkspaceManagerCoreLayer {
@@ -110,6 +111,8 @@ export abstract class WorkspaceManagerProjectsLayer extends WorkspaceManagerCore
       versionCount: typeof raw.versionCount === 'number' ? raw.versionCount : 0,
       errorCount: typeof raw.errorCount === 'number' ? raw.errorCount : 0,
       favorite: Boolean(raw.favorite),
+      manualState: normalizeProjectManualState(raw.manualState),
+      ...(raw.manualStateAt ? { manualStateAt: raw.manualStateAt } : {}),
       ...(raw.favoriteAt ? { favoriteAt: raw.favoriteAt } : {}),
       lastRun: raw.lastRun && typeof raw.lastRun.at === 'string' ? raw.lastRun : null,
     };
@@ -749,6 +752,7 @@ export abstract class WorkspaceManagerProjectsLayer extends WorkspaceManagerCore
         // Fase 27: fantasma declarado, nunca listado como sano.
         missingFolder: !localExists,
         favorite: Boolean(p.favorite),
+        manualState: normalizeProjectManualState(p.manualState),
         lastRun: p.lastRun ?? null,
         fileCount,
         folderCount,
@@ -1176,6 +1180,7 @@ export abstract class WorkspaceManagerProjectsLayer extends WorkspaceManagerCore
       lastAgentAction?: string;
       lastError?: string;
       favorite?: boolean;
+      manualState?: ProjectManualState | null;
     },
     ownerUid = 'local'
   ): ProjectRecord {
@@ -1225,6 +1230,12 @@ export abstract class WorkspaceManagerProjectsLayer extends WorkspaceManagerCore
         ? {
             favorite: Boolean(patch.favorite),
             favoriteAt: patch.favorite ? now : undefined,
+          }
+        : {}),
+      ...(patch.manualState !== undefined
+        ? {
+            manualState: normalizeProjectManualState(patch.manualState),
+            manualStateAt: normalizeProjectManualState(patch.manualState) ? now : undefined,
           }
         : {}),
       updatedAt: now,

@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { PROJECT_MANUAL_STATES } from '../shared/projectManualState.ts';
 
 const providerTypeSchema = z.enum([
   'auto',
@@ -419,6 +420,7 @@ export const projectUpdateSchema = z.object({
   status: projectStatusSchema.optional(),
   archived: z.boolean().optional(),
   favorite: z.boolean().optional(),
+  manualState: z.enum(PROJECT_MANUAL_STATES).nullable().optional(),
 });
 
 export const projectDuplicateSchema = z.object({

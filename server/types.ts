@@ -434,6 +434,9 @@ export interface ProjectRecord {
   /** Fase 27: favorito persistido localmente; siempre arriba en la lista. */
   favorite?: boolean;
   favoriteAt?: string;
+  /** Fase 34: estado manual marcado por el usuario; null = Sin estado. */
+  manualState?: import('../shared/projectManualState.ts').ProjectManualState | null;
+  manualStateAt?: string;
   /** Fase 27: tamaño/fecha reales leídos de disco (sin node_modules/.git). */
   diskSizeBytes?: number;
   diskFileCount?: number;

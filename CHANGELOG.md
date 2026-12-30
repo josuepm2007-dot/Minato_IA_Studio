@@ -5,6 +5,10 @@
 > en el README y en los informes del repositorio; no consta una fecha de
 > publicación verificable para cada una, por lo que no se les asigna fecha.
 
+## Fase 34 · Estados de proyecto (2026-12-30)
+
+- **Fase 34 (local, sin publicar; versión 5.2.0)**: estado manual por proyecto en Proyectos, aparte del status del sistema que mueve el orquestador. Selector en cada tarjeta: **Iniciado** (azul), **Semi terminado** (cian), **Falta** (ámbar), **Con errores** (rojo), **Terminado** (verde), **Por mejorar** (violeta) o **Sin estado** (neutro), con insignia de color y punto en la tarjeta. **Filtro «Mi estado» con conteos** que suman el total de proyectos activos. **Persistencia en servidor** por proyecto (`manualState`/`manualStateAt` en el registro, validado por esquema; valor inventado se rechaza y uno corrupto se lee como Sin estado): sobrevive reinicio, no vive solo en el navegador. Fuente única `shared/projectManualState.ts` (valores, etiquetas y colores para servidor, pantalla y pruebas). Rutas 401 (sin rutas nuevas; usa el PATCH existente). Pruebas `tests/fase34Estados.test.ts` (7). Limitación: proyecto solo-Firebase no puede marcar estado hasta recuperarlo en este equipo (declarado en pantalla); el estado no viaja a Firestore.
+
 ## Fase 33 · Visual (2026-12-30)
 
 - **Fase 33 (local, sin publicar; versión 5.2.0)**: pasada visual sin tocar lógica. **Tokens únicos** en `src/index.css`: un acento violeta, semánticos ok/aviso/error/info, foco violeta y botón primario solo violeta. **Contraste AA**: el gris apagado `#64759B` (3.7:1) sube a `#8EA0C2` (6.5:1 sobre superficie) y `text-slate-500/600` pasa a `text-slate-400`. **Tipografía entera** 11/12/14/18/26: mueren los 813 tamaños decimales (9.5–15.5px). **Tres radios** (md/lg/xl): `rounded-2xl` y el `[4px]` suelto unificados. **Progreso en violeta, rojo solo error** (verificado en la tarjeta de ciclo de vida). Pruebas `tests/fase33Visual.test.ts` (5). Limitación: quedan hex decorativos de acento en componentes (KPI/sidebar) y la navegación duplicada; no se tocó layout.

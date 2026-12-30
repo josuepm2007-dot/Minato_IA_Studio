@@ -43,8 +43,14 @@ import {
   type DeletedProjectBackupInfo,
   type ProjectDateFilter,
   type ProjectLimitsInfo,
+  type ProjectManualStateFilter,
   type ProjectSort,
 } from '../utils/projectLibrary';
+import {
+  countProjectManualStates,
+  projectManualStateInfo,
+  type ProjectManualState,
+} from '../../shared/projectManualState.ts';
 import {
   buildTree,
   formatBytesCompact,
@@ -159,6 +165,7 @@ export function WorkspaceTab({
   const [sortBy, setSortBy] = useState<ProjectSort>('recent');
   const [dateFilter, setDateFilter] = useState<ProjectDateFilter>('all');
   const [favoritesOnly, setFavoritesOnly] = useState(false);
+  const [manualStateFilter, setManualStateFilter] = useState<ProjectManualStateFilter>('all');
   const [projectLimits, setProjectLimits] = useState<ProjectLimitsInfo | null>(null);
   const [deletedBackups, setDeletedBackups] = useState<DeletedProjectBackupInfo[]>([]);
   const [localFavoriteIds, setLocalFavoriteIds] = useState<string[]>(() =>
@@ -546,9 +553,15 @@ export function WorkspaceTab({
       status: statusFilter,
       date: dateFilter,
       favoritesOnly,
+      manualState: manualStateFilter,
     });
     return sortProjects(list, sortBy);
-  }, [effectiveRecords, projectSearch, scopeTab, typeFilter, statusFilter, dateFilter, favoritesOnly, sortBy]);
+  }, [effectiveRecords, projectSearch, scopeTab, typeFilter, statusFilter, dateFilter, favoritesOnly, manualStateFilter, sortBy]);
+
+  const manualStateCounts = useMemo(
+    () => countProjectManualStates(effectiveRecords.filter((p) => !p.deletedAt && !p.archived)),
+    [effectiveRecords]
+  );
 
   const localVisibleProjectIdsKey = useMemo(
     () =>
@@ -1753,6 +1766,43 @@ export function WorkspaceTab({
     }
   };
 
+  const handleSetManualState = async (
+    project: ProjectRecord,
+    manualState: ProjectManualState | null
+  ) => {
+    if (isRemoteOnlyProject(project)) {
+      await onAlert(
+        'Estado del proyecto',
+        'Este proyecto solo existe en Firebase: el estado manual se guarda en el servidor local, así que primero recupéralo en este equipo.'
+      );
+      return;
+    }
+    setProjectBusy(project.projectId, true);
+    try {
+      const res = await apiFetch(
+        `/api/workspace/projects/${encodeURIComponent(project.projectId)}`,
+        {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ manualState }),
+        }
+      );
+      await readJsonResponse(res, 'Error guardando el estado del proyecto.');
+      setAllRecords((prev) =>
+        prev.map((p) => (p.projectId === project.projectId ? { ...p, manualState } : p))
+      );
+      onStatusMessage?.(
+        manualState
+          ? `"${project.name}" marcado como ${projectManualStateInfo(manualState)?.label}`
+          : `"${project.name}" quedó sin estado`
+      );
+    } catch (err: unknown) {
+      await onAlert('Estado del proyecto', err instanceof Error ? err.message : String(err));
+    } finally {
+      setProjectBusy(project.projectId, false);
+    }
+  };
+
   const handleRestoreDeletedBackup = async (backup: DeletedProjectBackupInfo) => {
     const ok = await onConfirm(
       'Restaurar respaldo de borrado',
@@ -2423,6 +2473,10 @@ export function WorkspaceTab({
         setDateFilter={setDateFilter}
         favoritesOnly={favoritesOnly}
         setFavoritesOnly={setFavoritesOnly}
+        manualStateFilter={manualStateFilter}
+        setManualStateFilter={setManualStateFilter}
+        manualStateCounts={manualStateCounts}
+        handleSetManualState={handleSetManualState}
         projectLimits={projectLimits}
         deletedBackups={deletedBackups}
         handleToggleFavorite={handleToggleFavorite}

@@ -10,8 +10,16 @@ import {
   type DeletedProjectBackupInfo,
   type ProjectDateFilter,
   type ProjectLimitsInfo,
+  type ProjectManualStateFilter,
   type ProjectSort,
 } from '../../utils/projectLibrary';
+import {
+  PROJECT_MANUAL_STATE_INFO,
+  PROJECT_MANUAL_STATE_NONE_BADGE_CLASS,
+  PROJECT_MANUAL_STATE_NONE_LABEL,
+  projectManualStateInfo,
+  type ProjectManualState,
+} from '../../../shared/projectManualState.ts';
 import type { Dispatch, SetStateAction } from 'react';
 
 interface WorkspaceHubViewProps {
@@ -32,6 +40,10 @@ interface WorkspaceHubViewProps {
   setDateFilter: Dispatch<SetStateAction<ProjectDateFilter>>;
   favoritesOnly: boolean;
   setFavoritesOnly: Dispatch<SetStateAction<boolean>>;
+  manualStateFilter: ProjectManualStateFilter;
+  setManualStateFilter: Dispatch<SetStateAction<ProjectManualStateFilter>>;
+  manualStateCounts: Record<ProjectManualState | 'sin_estado', number>;
+  handleSetManualState: (project: ProjectRecord, manualState: ProjectManualState | null) => Promise<void>;
   projectLimits: ProjectLimitsInfo | null;
   deletedBackups: DeletedProjectBackupInfo[];
   handleToggleFavorite: (project: ProjectRecord) => Promise<void>;
@@ -91,6 +103,7 @@ export function WorkspaceHubView({
   handleDuplicateProject, handleExportZip, handleArchiveToggle, handleTrashProject,
   handleRestoreProject, handlePermanentDeleteProject,
   dateFilter, setDateFilter, favoritesOnly, setFavoritesOnly,
+  manualStateFilter, setManualStateFilter, manualStateCounts, handleSetManualState,
   projectLimits, deletedBackups, handleToggleFavorite, handleRestoreDeletedBackup,
   activeProjectName,
 }: WorkspaceHubViewProps) {
@@ -220,6 +233,27 @@ export function WorkspaceHubView({
                       {st}
                     </option>
                   ))}
+                </select>
+                <select
+                  value={manualStateFilter}
+                  onChange={(e) =>
+                    setManualStateFilter(e.target.value as ProjectManualStateFilter)
+                  }
+                  aria-label="Filtrar por estado manual"
+                  className="field-input py-2 text-[12px]"
+                  title="Estado que tú marcas en cada proyecto"
+                >
+                  <option value="all">
+                    Mi estado: todos ({Object.values(manualStateCounts).reduce((a, b) => a + b, 0)})
+                  </option>
+                  {PROJECT_MANUAL_STATE_INFO.map((info) => (
+                    <option key={info.value} value={info.value}>
+                      {info.label} ({manualStateCounts[info.value]})
+                    </option>
+                  ))}
+                  <option value="sin_estado">
+                    {PROJECT_MANUAL_STATE_NONE_LABEL} ({manualStateCounts.sin_estado})
+                  </option>
                 </select>
                 <select
                   value={dateFilter}
@@ -458,6 +492,40 @@ export function WorkspaceHubView({
                               >
                                 <Star size={14} className={proj.favorite ? 'fill-amber-300 text-amber-300' : ''} />
                               </button>
+                              {(() => {
+                                const info = projectManualStateInfo(proj.manualState);
+                                return (
+                                  <span
+                                    className={`tahoe-chip inline-flex shrink-0 items-center gap-1.5 border text-[11px] font-semibold ${info ? info.badgeClassName : PROJECT_MANUAL_STATE_NONE_BADGE_CLASS}`}
+                                    title={info ? `Estado marcado por ti: ${info.label}` : 'Todavía no marcas el estado de este proyecto'}
+                                  >
+                                    <span className={`h-2 w-2 rounded-full ${info ? info.dotClassName : 'bg-slate-400'}`} />
+                                    {info ? info.label : PROJECT_MANUAL_STATE_NONE_LABEL}
+                                  </span>
+                                );
+                              })()}
+                              <select
+                                value={proj.manualState ?? ''}
+                                disabled={isBusy}
+                                onChange={(e) =>
+                                  void handleSetManualState(
+                                    proj,
+                                    e.target.value === ''
+                                      ? null
+                                      : (e.target.value as ProjectManualState)
+                                  )
+                                }
+                                aria-label={`Estado manual de ${proj.name}`}
+                                title="Marca el estado de este proyecto; se guarda en el servidor"
+                                className="field-input shrink-0 py-1 text-[11px] disabled:opacity-40"
+                              >
+                                <option value="">{PROJECT_MANUAL_STATE_NONE_LABEL}</option>
+                                {PROJECT_MANUAL_STATE_INFO.map((info) => (
+                                  <option key={info.value} value={info.value}>
+                                    {info.label}
+                                  </option>
+                                ))}
+                              </select>
                               {isGhostProject(proj) && !remoteOnly && (
                                 <span
                                   className="tahoe-chip shrink-0 border border-rose-400/45 bg-rose-500/15 text-[11px] font-semibold text-rose-200"
