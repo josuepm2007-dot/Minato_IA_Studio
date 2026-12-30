@@ -65,6 +65,8 @@ export function MemoryManagerModal({
   const [formTags, setFormTags] = useState('');
   const [formPinned, setFormPinned] = useState(false);
   const [saving, setSaving] = useState(false);
+  // Fase 29: eliminar memoria pide confirmación visible (antes era de un clic).
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
 
   useEffect(() => {
     if (open) {
@@ -397,14 +399,39 @@ export function MemoryManagerModal({
                         >
                           <Edit3 size={13} />
                         </button>
-                        <button
-                          type="button"
-                          onClick={() => handleDelete(item.id)}
-                          title="Eliminar memoria"
-                          className="btn-base btn-ghost p-1 text-slate-400 hover:text-rose-400"
-                        >
-                          <Trash2 size={13} />
-                        </button>
+                        {confirmDeleteId === item.id ? (
+                          <>
+                            <span className="text-[11px] text-rose-300">
+                              ¿Eliminar «{item.title}»? No se puede deshacer.
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setConfirmDeleteId(null);
+                                void handleDelete(item.id);
+                              }}
+                              className="btn-base px-2 py-1 text-[11px] text-rose-300"
+                            >
+                              Sí, eliminar
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setConfirmDeleteId(null)}
+                              className="btn-base px-2 py-1 text-[11px]"
+                            >
+                              Cancelar
+                            </button>
+                          </>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => setConfirmDeleteId(item.id)}
+                            title="Eliminar memoria"
+                            className="btn-base btn-ghost p-1 text-slate-400 hover:text-rose-400"
+                          >
+                            <Trash2 size={13} />
+                          </button>
+                        )}
                       </div>
                     </div>
 

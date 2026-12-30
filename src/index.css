@@ -50,6 +50,39 @@
     0 0 0 1px rgba(139, 92, 246, 0.08);
 }
 
+/* Fase 29 · Temas reales vía variables (Configuración manda):
+   oscuro = base; neón = acentos más vivos; contraste = texto/bordes
+   más fuertes. Se aplica con data-minato-theme en <html>. */
+html[data-minato-theme='neon'] {
+  --bg-canvas: #050510;
+  --accent-primary: #a855f7;
+  --accent-primary-hover: #9333ea;
+  --accent-violet: #c084fc;
+  --accent-cyan: #22d3ee;
+  --accent-blue: #38bdf8;
+  --accent-pink: #f472b6;
+  --border-subtle: rgba(192, 132, 252, 0.32);
+  --border-strong: rgba(192, 132, 252, 0.5);
+  --border-focus: #22d3ee;
+}
+
+html[data-minato-theme='contraste'] {
+  --bg-canvas: #000000;
+  --bg-secondary: #050505;
+  --bg-surface: #0a0a0a;
+  --bg-elevated: #111111;
+  --bg-input: rgba(0, 0, 0, 0.95);
+  --text-primary: #ffffff;
+  --text-secondary: #e5e7eb;
+  --text-muted: #cbd5e1;
+  --border-hairline: rgba(255, 255, 255, 0.35);
+  --border-subtle: rgba(255, 255, 255, 0.45);
+  --border-strong: rgba(255, 255, 255, 0.65);
+  --border-focus: #facc15;
+  --accent-primary: #facc15;
+  --accent-cyan: #facc15;
+}
+
 @layer base {
   *,
   *::before,

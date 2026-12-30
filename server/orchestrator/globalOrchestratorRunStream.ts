@@ -72,6 +72,10 @@ import {
   resolveRunMode,
   shouldOverrideClassification,
 } from '../../shared/runModes.ts';
+import {
+  RECRUITED_CALL_BONUS,
+  effectiveMaxCalls,
+} from '../../shared/studioSettings.ts';
 import { buildGreenfieldScaffold, writeGreenfieldScaffold } from './greenfieldScaffold.ts';
 import {
   captureRunFileInventory,
@@ -1348,7 +1352,14 @@ export abstract class GlobalOrchestratorRunStreamLayer extends GlobalOrchestrato
       paused: false,
       resumeWaiters: [],
       callCount: 0,
-      maxCalls: Math.max(settings.maxCallsPerRun, selectedAgents.length * effectiveRounds + 16),
+      // Fase 29: fórmula honesta y única (shared/studioSettings). No es un
+      // techo de tokens; en UNLIMITED no hay límite de llamadas.
+      maxCalls: effectiveMaxCalls({
+        configured: settings.maxCallsPerRun,
+        agents: selectedAgents.length,
+        rounds: effectiveRounds,
+        unlimited: routingPlan.budgetMode === 'UNLIMITED',
+      }),
       chronometer,
       inspectionCache,
       patchManager: runPatchManager,
@@ -1909,7 +1920,7 @@ export abstract class GlobalOrchestratorRunStreamLayer extends GlobalOrchestrato
               assignmentByAgent.set(repairAgent.id, assignment);
               routingAssignments.push(assignment);
             }
-            ctrl.maxCalls += 2;
+            ctrl.maxCalls += RECRUITED_CALL_BONUS;
           }
           finalRepairAgentId = repairAgent.id;
           const pendingPaths = pendingWork.map((w) => w.path);
@@ -5120,7 +5131,7 @@ REGLA DE HONESTIDAD: NUNCA afirmes que "los archivos fueron creados" o "guardado
                     const newAg = item.agent;
                     activeAgentIds.add(newAg.id);
                     selectedAgents.push(newAg);
-                    ctrl.maxCalls += 2;
+                    ctrl.maxCalls += RECRUITED_CALL_BONUS;
                     taskAssignments[newAg.id] =
                       `[Reclutamiento dinámico en ejecución] ${item.reason} Enfócate en diagnosticar, validar o aportar desde tu especialidad (${newAg.specialty}) para: ${input.instruction}`;
                     dependencyMap[newAg.id] = priorCompletedIds;
@@ -5436,7 +5447,7 @@ REGLA DE HONESTIDAD: NUNCA afirmes que "los archivos fueron creados" o "guardado
                 const rep = standby.replacementAgent;
                 activeAgentIds.add(rep.id);
                 selectedAgents.push(rep);
-                ctrl.maxCalls += 2;
+                ctrl.maxCalls += RECRUITED_CALL_BONUS;
                 assignmentByAgent.set(rep.id, standby.routingAssignment);
                 routingAssignments.push(standby.routingAssignment);
                 routeBindings[rep.id] = standby.routeBinding;

@@ -502,6 +502,13 @@ export function App() {
     pendingOverflowRetryRef, refreshStatus,
   });
 
+  // Fase 29: tema, idioma y guardado automático mandan de verdad.
+  useEffect(() => {
+    document.documentElement.dataset.minatoTheme = studioSettings.theme || 'oscuro';
+    document.documentElement.lang = studioSettings.language === 'en' ? 'en' : 'es';
+    persistenceSyncManager.setAutoSaveEnabled(studioSettings.autoSaveEnabled ?? true);
+  }, [studioSettings.theme, studioSettings.language, studioSettings.autoSaveEnabled]);
+
   useAppEffects({
     activeTab, setVisitedTabs, setSyncSnapshot,
     setProviders, setAvailableProviders, setProviderDiagnostics,

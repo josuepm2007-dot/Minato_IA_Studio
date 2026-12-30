@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Brain, Cpu, RefreshCw, Save, ShieldCheck } from 'lucide-react';
 import type { ServerVaultStatus } from '../services/firestoreStore';
 import type {
@@ -10,6 +10,21 @@ import type {
 } from '../types';
 import { MINATO_RELEASE_LABEL, MINATO_VERSION_TAG } from '../../shared/version';
 import { apiFetch, readJsonResponse } from '../utils/http';
+import {
+  PRUDENT_CONCURRENT_AGENTS,
+  buildSettingsExport,
+  effectiveMaxCallsLabel,
+  parseSettingsImport,
+  resetSettingsPatch,
+  settingsTexts,
+  type StudioLanguage,
+  type StudioTheme,
+} from '../../shared/studioSettings';
+import { persistenceSyncManager } from '../services/persistenceSyncManager';
+import {
+  notificationPermission,
+  requestNotificationPermission,
+} from '../utils/browserNotify';
 import { RemoteBackupGatewaySection } from './RemoteBackupGatewaySection';
 import { ZkVaultSection } from './ZkVaultSection';
 
@@ -66,6 +81,17 @@ export function SettingsTab({
   const [autoSaveDelayMs, setAutoSaveDelayMs] = useState(
     studioSettings.autoSaveDelayMs ?? 1200
   );
+  const [theme, setTheme] = useState<StudioTheme>(studioSettings.theme || 'oscuro');
+  const [language, setLanguage] = useState<StudioLanguage>(
+    studioSettings.language || 'es'
+  );
+  const [notificationsEnabled, setNotificationsEnabled] = useState(
+    studioSettings.notificationsEnabled ?? false
+  );
+  const [notifPermission, setNotifPermission] = useState(notificationPermission());
+  const [transferNotice, setTransferNotice] = useState<string | null>(null);
+  const importInputRef = useRef<HTMLInputElement | null>(null);
+  const texts = settingsTexts(language);
   const [nativeStatus, setNativeStatus] = useState<NativeEngineStatusSnapshot | null>(
     status?.nativeEngine || null
   );
@@ -104,6 +130,9 @@ export function SettingsTab({
     setResearchModeDefault(studioSettings.researchModeDefault || 'auto');
     setAutoSaveEnabled(studioSettings.autoSaveEnabled ?? true);
     setAutoSaveDelayMs(studioSettings.autoSaveDelayMs ?? 1200);
+    setTheme(studioSettings.theme || 'oscuro');
+    setLanguage(studioSettings.language || 'es');
+    setNotificationsEnabled(studioSettings.notificationsEnabled ?? false);
   }, [studioSettings]);
 
   const handleSaveSettings = async (e: React.FormEvent) => {
@@ -119,9 +148,89 @@ export function SettingsTab({
         researchModeDefault,
         autoSaveEnabled,
         autoSaveDelayMs,
+        theme,
+        language,
+        notificationsEnabled,
       });
     } finally {
       setSaving(false);
+    }
+  };
+
+  // Fase 29 · Exportar/importar/restablecer ajustes SIN secretos.
+  const downloadSettingsExport = (label: string) => {
+    const payload = buildSettingsExport(studioSettings);
+    const blob = new Blob([JSON.stringify(payload, null, 2)], {
+      type: 'application/json',
+    });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `minato-ajustes-${label}.json`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
+  const handleExportSettings = () => {
+    downloadSettingsExport(new Date().toISOString().slice(0, 10));
+    setTransferNotice(
+      'Ajustes exportados sin claves ni tokens (solo la lista blanca de ajustes).'
+    );
+  };
+
+  const handleImportSettings = async (file: File) => {
+    try {
+      const parsed: unknown = JSON.parse(await file.text());
+      const result = parseSettingsImport(parsed);
+      if (!result.ok) {
+        setTransferNotice(
+          `Importación rechazada: ${result.error || 'archivo no válido.'}` +
+            (result.omitted.length ? ` Omitido: ${result.omitted.join(', ')}.` : '')
+        );
+        return;
+      }
+      if (
+        !window.confirm(
+          `¿Aplicar estos ajustes importados? Se aplicará: ${result.applied.join(', ')}.` +
+            (result.omitted.length
+              ? ` Se omitirá: ${result.omitted.join(', ')}.`
+              : '')
+        )
+      ) {
+        setTransferNotice('Importación cancelada; no se cambió nada.');
+        return;
+      }
+      await onUpdateStudioSettings(result.patch);
+      setTransferNotice(
+        `Importado y aplicado: ${result.applied.join(', ')}.` +
+          (result.omitted.length
+            ? ` Omitido (no se aplicó): ${result.omitted.join(', ')}.`
+            : ' Nada omitido.')
+      );
+    } catch {
+      setTransferNotice('Importación rechazada: el archivo no es JSON válido.');
+    }
+  };
+
+  const handleResetSettings = async () => {
+    if (
+      !window.confirm(
+        '¿Restablecer los ajustes a los valores por defecto? Antes se descargará un respaldo de tus ajustes actuales (sin secretos). Tus favoritos y tu proyecto activo no se tocan.'
+      )
+    ) {
+      return;
+    }
+    downloadSettingsExport('respaldo-antes-de-restablecer');
+    await onUpdateStudioSettings(resetSettingsPatch());
+    setTransferNotice(
+      'Ajustes restablecidos. El respaldo previo se descargó como minato-ajustes-respaldo-antes-de-restablecer.json (impórtalo para volver).'
+    );
+  };
+
+  const handleToggleNotifications = async (enabled: boolean) => {
+    setNotificationsEnabled(enabled);
+    if (enabled) {
+      setNotifPermission(await requestNotificationPermission());
     }
   };
 
@@ -134,7 +243,7 @@ export function SettingsTab({
     {
       label: 'Estado de sincronización',
       value: (() => {
-        if (!syncSnapshot) return 'Listo';
+        if (!syncSnapshot) return 'Sin datos de sincronización todavía';
         const statusLabel = syncSnapshot.conflictDetected
           ? 'Conflicto detectado'
           : syncSnapshot.status === 'saved'
@@ -201,7 +310,7 @@ export function SettingsTab({
       label: 'Proveedores activos',
       value: status?.availableProviders.length
         ? status.availableProviders.join(' · ')
-        : 'Inicializando infraestructura central...',
+        : 'Sin proveedores disponibles todavía (revisa Proveedores)',
       mono: false,
     },
   ];
@@ -210,9 +319,7 @@ export function SettingsTab({
     <div className="surface-canvas flex h-full min-h-0 flex-col">
       <div className="flex flex-wrap items-center justify-between gap-4 border-b border-[var(--border-hairline)] px-6 py-3">
         <div>
-          <h2 className="text-[14px] font-semibold text-slate-100">
-            Configuración de MINATO Beta
-          </h2>
+          <h2 className="text-[14px] font-semibold text-slate-100">{texts.title}</h2>
           <p className="text-[12px] text-slate-400">
             Persistencia automática, Información Universal, orquestación multiagente y rutas de ejecución ({MINATO_VERSION_TAG})
           </p>
@@ -288,7 +395,7 @@ export function SettingsTab({
                 className="btn-base btn-primary py-1.5 text-[12px]"
               >
                 <Save size={13} />
-                {saving ? 'Guardando...' : 'Guardar ajustes'}
+                {saving ? texts.saving : texts.save}
               </button>
             </div>
 
@@ -305,6 +412,8 @@ export function SettingsTab({
                 </div>
                 <div className="text-[11.5px] text-slate-400">
                   Bloquea accidentalmente modelos de pago salvo autorización explícita.
+                  Es el mismo interruptor de Dashboard y Proveedores: una sola
+                  fuente, manda el último cambio guardado.
                 </div>
               </div>
             </label>
@@ -321,10 +430,26 @@ export function SettingsTab({
                   Guardado automático global con cola offline
                 </div>
                 <div className="text-[11.5px] text-slate-400">
-                  Sincroniza ajustes, conversaciones y proyectos automáticamente tras cada cambio.
+                  Si está apagado, los guardados programados quedan pendientes y
+                  visibles hasta sincronizar a mano; no se pierden en silencio.
                 </div>
               </div>
             </label>
+
+            {(syncSnapshot?.pendingCount ?? 0) > 0 && (
+              <div className="flex flex-wrap items-center gap-2 rounded-lg border border-amber-500/30 bg-amber-500/10 px-3.5 py-2.5 text-[12px] text-amber-200">
+                <span>
+                  {syncSnapshot?.pendingCount} cambio(s) pendiente(s) de sincronizar.
+                </span>
+                <button
+                  type="button"
+                  onClick={() => void persistenceSyncManager.flushOfflineQueue()}
+                  className="btn-base py-1 text-[12px]"
+                >
+                  Sincronizar ahora
+                </button>
+              </div>
+            )}
 
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
               <div className="space-y-1">
@@ -385,7 +510,8 @@ export function SettingsTab({
 
               <div className="space-y-1">
                 <label className="text-[12px] font-medium text-slate-300">
-                  Concurrencia paralela máxima (1–32)
+                  Concurrencia paralela máxima (1–32; prudente para cuotas
+                  gratis: {PRUDENT_CONCURRENT_AGENTS})
                 </label>
                 <input
                   type="number"
@@ -394,7 +520,7 @@ export function SettingsTab({
                   value={defaultMaxConcurrentAgents}
                   onChange={(e) =>
                     setDefaultMaxConcurrentAgents(
-                      Math.max(1, Math.min(32, Number(e.target.value) || 12))
+                      Math.max(1, Math.min(32, Number(e.target.value) || PRUDENT_CONCURRENT_AGENTS))
                     )
                   }
                   className="field-input tabular-nums w-full text-[13px]"
@@ -437,7 +563,132 @@ export function SettingsTab({
                 />
               </div>
             </div>
+
+            <p className="rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-input)] px-3.5 py-2.5 text-[11.5px] leading-relaxed text-slate-400">
+              Límite de llamadas honesto:{' '}
+              {effectiveMaxCallsLabel({
+                configured: maxCallsPerRun,
+                agents: defaultMaxConcurrentAgents,
+                rounds: defaultMaxRounds,
+              })}{' '}
+              En modo UNLIMITED no hay límite de llamadas ni de tokens.
+              Los presupuestos de Autonomous Control mandan en su módulo, no
+              aquí; la privacidad de claves (solo este navegador) se cambia
+              en Proveedores.
+            </p>
           </form>
+
+          {/* Fase 29 · Apariencia, idioma y notificaciones */}
+          <section className="surface-panel space-y-4 rounded-xl border p-5">
+            <h3 className="text-[13.5px] font-semibold text-slate-100">
+              {texts.appearance}
+            </h3>
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+              <div className="space-y-1">
+                <label className="text-[12px] font-medium text-slate-300">Tema</label>
+                <select
+                  value={theme}
+                  onChange={(e) => setTheme(e.target.value as StudioTheme)}
+                  className="field-input w-full text-[13px]"
+                >
+                  <option value="oscuro">Oscuro (actual)</option>
+                  <option value="neon">Neón</option>
+                  <option value="contraste">Alto contraste</option>
+                </select>
+                <p className="text-[11.5px] text-slate-400">
+                  Se aplica al guardar, en toda la app (acentos y superficies).
+                </p>
+              </div>
+              <div className="space-y-1">
+                <label className="text-[12px] font-medium text-slate-300">Idioma</label>
+                <select
+                  value={language}
+                  onChange={(e) => setLanguage(e.target.value as StudioLanguage)}
+                  className="field-input w-full text-[13px]"
+                >
+                  <option value="es">Español</option>
+                  <option value="en">English</option>
+                </select>
+                <p className="text-[11.5px] text-slate-400">
+                  Aplica a los textos clave de esta pantalla al guardar; el
+                  resto de la interfaz sigue en español por ahora.
+                </p>
+              </div>
+            </div>
+            <label className="flex cursor-pointer items-center gap-2.5 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-input)] px-3.5 py-2.5 text-[13px] text-slate-200">
+              <input
+                type="checkbox"
+                checked={notificationsEnabled}
+                onChange={(e) => void handleToggleNotifications(e.target.checked)}
+                className="h-4 w-4 accent-sky-400"
+              />
+              <div>
+                <div className="font-medium">Notificaciones del navegador</div>
+                <div className="text-[11.5px] text-slate-400">
+                  Avisa cuando una respuesta termina y la pestaña está oculta.
+                  Permiso del navegador: {notifPermission}
+                  {notificationsEnabled && notifPermission !== 'granted'
+                    ? ' — sin permiso concedido no llegará ningún aviso.'
+                    : ''}
+                </div>
+              </div>
+            </label>
+            <p className="text-[11.5px] text-slate-400">
+              Tema, idioma y notificaciones se guardan con «{texts.save}» de arriba.
+            </p>
+          </section>
+
+          {/* Fase 29 · Exportar / importar / restablecer sin secretos */}
+          <section className="surface-panel space-y-3 rounded-xl border p-5">
+            <h3 className="text-[13.5px] font-semibold text-slate-100">
+              {texts.exportImport}
+            </h3>
+            <p className="text-[12px] text-slate-400">
+              La exportación nunca incluye claves, tokens ni contraseñas. Al
+              importar se valida cada campo y se declara qué se aplicó y qué
+              se omitió. Restablecer descarga antes un respaldo de tus
+              ajustes actuales y no toca favoritos ni proyecto activo.
+            </p>
+            <div className="flex flex-wrap gap-2">
+              <button
+                type="button"
+                onClick={handleExportSettings}
+                className="btn-base py-1.5 text-[12px]"
+              >
+                Exportar ajustes (sin secretos)
+              </button>
+              <button
+                type="button"
+                onClick={() => importInputRef.current?.click()}
+                className="btn-base py-1.5 text-[12px]"
+              >
+                Importar ajustes…
+              </button>
+              <input
+                ref={importInputRef}
+                type="file"
+                accept="application/json,.json"
+                className="hidden"
+                onChange={(e) => {
+                  const file = e.target.files?.[0];
+                  e.target.value = '';
+                  if (file) void handleImportSettings(file);
+                }}
+              />
+              <button
+                type="button"
+                onClick={() => void handleResetSettings()}
+                className="btn-base py-1.5 text-[12px] text-rose-300"
+              >
+                Restablecer a valores por defecto…
+              </button>
+            </div>
+            {transferNotice && (
+              <p className="rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-input)] px-3.5 py-2.5 text-[12px] text-slate-200">
+                {transferNotice}
+              </p>
+            )}
+          </section>
 
           {/* Environment Rows */}
           <dl className="divide-y divide-[var(--border-hairline)] border-y border-[var(--border-hairline)]">

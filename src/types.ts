@@ -884,6 +884,12 @@ export interface StudioSettings {
   researchModeDefault?: ResearchUserMode;
   autoSaveEnabled?: boolean;
   autoSaveDelayMs?: number;
+  /** Fase 29: tema aplicado vía variables CSS (oscuro/neón/contraste). */
+  theme?: 'oscuro' | 'neon' | 'contraste';
+  /** Fase 29: idioma de textos clave (el resto de la UI sigue en español). */
+  language?: 'es' | 'en';
+  /** Fase 29: notificaciones del navegador al terminar, con la pestaña oculta. */
+  notificationsEnabled?: boolean;
   lastActiveProjectId?: string;
   lastActiveProjectPath?: string;
 }

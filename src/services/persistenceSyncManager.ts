@@ -36,6 +36,10 @@ export class PersistenceSyncManager {
   private inflightCount = 0;
   private flushInFlight: Promise<void> | null = null;
   private onlineBound = false;
+  // Fase 29: el ajuste «Guardado automático» manda de verdad. Apagado =
+  // los guardados programados quedan pendientes (sin temporizador) hasta
+  // sincronizar a mano con flushOfflineQueue(). Antes nadie lo consultaba.
+  private autoSaveEnabled = true;
 
   constructor() {
     if (typeof window !== 'undefined' && !this.onlineBound) {
@@ -73,6 +77,27 @@ export class PersistenceSyncManager {
       lastError: null,
       conflictDetected: false,
     });
+  }
+
+  setAutoSaveEnabled(enabled: boolean): void {
+    this.autoSaveEnabled = enabled;
+    if (!enabled) {
+      // Detener temporizadores: lo pendiente espera sincronización manual.
+      for (const timer of this.timers.values()) clearTimeout(timer);
+      this.timers.clear();
+      if (this.pendingTasks.size > 0 || this.queue.length > 0) {
+        this.updateSnapshot({
+          status: isNavigatorOffline() ? 'offline' : 'pending',
+          pendingCount: this.queue.length + this.pendingTasks.size,
+          lastError:
+            'Guardado automático apagado: hay cambios pendientes de sincronizar a mano.',
+        });
+      }
+    }
+  }
+
+  isAutoSaveEnabled(): boolean {
+    return this.autoSaveEnabled;
   }
 
   setQueueExecutor(executor: QueueExecutor | null): void {
@@ -236,6 +261,20 @@ export class PersistenceSyncManager {
     if (prevTimer) clearTimeout(prevTimer);
 
     this.pendingTasks.set(key, task);
+    if (!this.autoSaveEnabled) {
+      // Fase 29: sin guardado automático no se programa el temporizador;
+      // la tarea queda pendiente y visible hasta sincronizar a mano.
+      const prev = this.timers.get(key);
+      if (prev) clearTimeout(prev);
+      this.timers.delete(key);
+      this.updateSnapshot({
+        status: isNavigatorOffline() ? 'offline' : 'pending',
+        pendingCount: this.queue.length + this.pendingTasks.size,
+        lastError:
+          'Guardado automático apagado: hay cambios pendientes de sincronizar a mano.',
+      });
+      return;
+    }
     const offline = isNavigatorOffline();
     if (offline) {
       if (offlineFallback) {

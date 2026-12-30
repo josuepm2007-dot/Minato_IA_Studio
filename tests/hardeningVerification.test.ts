@@ -342,7 +342,9 @@ describe('Hardening Verification Suite (Security, Resilience, History & Continui
 
     const defaults = store.getSettings('uid-x');
     expect(defaults.maxCallsPerRun).toBe(120);
-    expect(defaults.defaultMaxConcurrentAgents).toBe(12);
+    // Fase 29: concurrencia por defecto prudente para cuotas gratis
+    // (antes 12 en servidor y 6 en cliente; ahora una sola fuente: 4).
+    expect(defaults.defaultMaxConcurrentAgents).toBe(4);
 
     const updated = store.updateSettings(
       {

@@ -413,6 +413,19 @@ export async function saveUserWorkspacePrefs(
     if (typeof patch.settings.autoSaveDelayMs === 'number') {
       cleanSettings.autoSaveDelayMs = Math.max(1000, Math.min(30000, Math.round(patch.settings.autoSaveDelayMs)));
     }
+    if (
+      patch.settings.theme === 'oscuro' ||
+      patch.settings.theme === 'neon' ||
+      patch.settings.theme === 'contraste'
+    ) {
+      cleanSettings.theme = patch.settings.theme;
+    }
+    if (patch.settings.language === 'es' || patch.settings.language === 'en') {
+      cleanSettings.language = patch.settings.language;
+    }
+    if (typeof patch.settings.notificationsEnabled === 'boolean') {
+      cleanSettings.notificationsEnabled = patch.settings.notificationsEnabled;
+    }
     if (Array.isArray(patch.settings.favoriteModels)) {
       cleanSettings.favoriteModels = patch.settings.favoriteModels
         .slice(0, 100)

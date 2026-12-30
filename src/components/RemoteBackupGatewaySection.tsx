@@ -422,6 +422,14 @@ export function RemoteBackupGatewaySection({
   };
 
   const handleFlushPending = async () => {
+    // Fase 29: sincronizar pide confirmación visible antes de tocar la nube.
+    if (
+      !window.confirm(
+        '¿Sincronizar ahora los pendientes hacia el respaldo remoto (Cloudflare → GitHub privado)?'
+      )
+    ) {
+      return;
+    }
     setFlushing(true);
     setFlushNotice(null);
     setError(null);
@@ -456,6 +464,15 @@ export function RemoteBackupGatewaySection({
   };
 
   const handleSyncExistingProjects = async (dryRun = false) => {
+    // Fase 29: la sincronización real (no la simulación) confirma antes.
+    if (
+      !dryRun &&
+      !window.confirm(
+        '¿Sincronizar los proyectos existentes hacia el respaldo remoto? Se subirán versiones a Cloudflare/GitHub privado.'
+      )
+    ) {
+      return;
+    }
     setSyncingExisting(true);
     setError(null);
     try {
@@ -541,6 +558,14 @@ export function RemoteBackupGatewaySection({
   };
 
   const handleRecoverAndBackupProject = async (item: LocatedProjectItem) => {
+    // Fase 29: recuperar confirma antes, diciendo qué proyecto y desde dónde.
+    if (
+      !window.confirm(
+        `¿Recuperar «${item.name}» desde ${item.recommendedSource} y respaldarlo en CAS/GitHub privado?`
+      )
+    ) {
+      return;
+    }
     setRecoveringId(item.projectId);
     setError(null);
     setFlushNotice(null);

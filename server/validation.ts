@@ -949,6 +949,9 @@ export const studioSettingsUpdateSchema = z.object({
   researchModeDefault: z.enum(['auto', 'off', 'web', 'deep', 'repos']).optional(),
   autoSaveEnabled: z.boolean().optional(),
   autoSaveDelayMs: z.coerce.number().int().min(1000).max(30_000).optional(),
+  theme: z.enum(['oscuro', 'neon', 'contraste']).optional(),
+  language: z.enum(['es', 'en']).optional(),
+  notificationsEnabled: z.boolean().optional(),
   lastActiveProjectId: z.string().trim().max(128).optional(),
   lastActiveProjectPath: z.string().trim().max(500).optional(),
 });

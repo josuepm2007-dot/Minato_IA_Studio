@@ -1153,6 +1153,9 @@ export function ProvidersTab({
               className="h-3.5 w-3.5 accent-emerald-400"
             />
             Restringir solo a gratuitos
+            <span className="font-normal text-slate-400">
+              (mismo ajuste que en Dashboard y Configuración)
+            </span>
           </label>
         </div>
       )}

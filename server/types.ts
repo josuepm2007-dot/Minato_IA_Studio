@@ -1958,6 +1958,9 @@ export interface StudioSettings {
   researchModeDefault?: 'auto' | 'off' | 'web' | 'deep' | 'repos';
   autoSaveEnabled?: boolean;
   autoSaveDelayMs?: number;
+  theme?: 'oscuro' | 'neon' | 'contraste';
+  language?: 'es' | 'en';
+  notificationsEnabled?: boolean;
   lastActiveProjectId?: string;
   lastActiveProjectPath?: string;
 }

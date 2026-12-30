@@ -24,6 +24,7 @@ import {
   saveLocalMessagesForConversation,
 } from '../utils/conversationStorage';
 import { apiFetch, readJsonResponse } from '../utils/http';
+import { notifyIfEnabled } from '../utils/browserNotify';
 import {
   isQuotaOrKeyErrorMessage,
   rotateLocalProviderKey,
@@ -532,6 +533,13 @@ export function useChatAttempt(deps: ChatAttemptDeps) {
                   citations: liveCitations,
                 });
               } else if (payload.event === 'done') {
+                // Fase 29: aviso del navegador si está activado y la
+                // pestaña está oculta (Configuración manda).
+                notifyIfEnabled(
+                  studioSettings.notificationsEnabled,
+                  'MINATO Beta',
+                  'La respuesta terminó.'
+                );
                 const finalInteractionId =
                   payload.interactionId || liveInteractionId || undefined;
                 if (finalInteractionId) {
@@ -782,6 +790,7 @@ export function useChatAttempt(deps: ChatAttemptDeps) {
         selectedProvider,
         showAlert,
         studioSettings.freeModeOnly,
+        studioSettings.notificationsEnabled,
       ]
   );
 

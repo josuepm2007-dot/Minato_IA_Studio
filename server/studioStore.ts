@@ -10,6 +10,10 @@ import {
   SPECIALIZED_AGENT_CATALOG,
 } from './engineering/agents/catalog.ts';
 import { rankMemoryItems, resolveMemoryTier, type RankedMemoryResult } from './memoryEngine.ts';
+import {
+  DEFAULT_STUDIO_SETTINGS_CORE,
+  clampStudioSettings,
+} from '../shared/studioSettings.ts';
 import type {
   AgentProfile,
   GlobalSession,
@@ -99,16 +103,11 @@ function matchesOwner(itemUid: string | undefined, ownerUid?: string): boolean {
   return normalizeUid(itemUid) === normalizeUid(ownerUid);
 }
 
+// Fase 29: valores por defecto únicos (shared/studioSettings), los mismos
+// que la pantalla. Concurrencia prudente 4 para cuotas gratis (antes 12).
 const DEFAULT_SETTINGS: StudioSettings = {
-  freeModeOnly: true,
-  defaultMaxRounds: 2,
-  defaultMaxConcurrentAgents: 12,
-  defaultAgentTimeoutSec: 110,
-  maxCallsPerRun: 120,
+  ...DEFAULT_STUDIO_SETTINGS_CORE,
   favoriteModels: [],
-  researchModeDefault: 'auto',
-  autoSaveEnabled: true,
-  autoSaveDelayMs: 1200,
 };
 
 export class StudioStore {
@@ -266,48 +265,8 @@ export class StudioStore {
   }
 
   private clampSettings(raw: StudioSettings, uid: string): StudioSettings {
-    const num = (val: unknown, fallback: number) => {
-      const n = Number(val);
-      return Number.isFinite(n) ? n : fallback;
-    };
-    return {
-      ...raw,
-      ownerUid: uid,
-      defaultMaxRounds: Math.max(
-        1,
-        Math.min(5, Math.round(num(raw.defaultMaxRounds, DEFAULT_SETTINGS.defaultMaxRounds)))
-      ),
-      defaultMaxConcurrentAgents: Math.max(
-        1,
-        Math.min(
-          32,
-          Math.round(
-            num(raw.defaultMaxConcurrentAgents, DEFAULT_SETTINGS.defaultMaxConcurrentAgents)
-          )
-        )
-      ),
-      defaultAgentTimeoutSec: Math.max(
-        15,
-        Math.min(
-          180,
-          Math.round(num(raw.defaultAgentTimeoutSec, DEFAULT_SETTINGS.defaultAgentTimeoutSec))
-        )
-      ),
-      maxCallsPerRun: Math.max(
-        2,
-        Math.min(250, Math.round(num(raw.maxCallsPerRun, DEFAULT_SETTINGS.maxCallsPerRun)))
-      ),
-      autoSaveDelayMs: Math.max(
-        1000,
-        Math.min(
-          30000,
-          Math.round(num(raw.autoSaveDelayMs, DEFAULT_SETTINGS.autoSaveDelayMs ?? 1200))
-        )
-      ),
-      favoriteModels: Array.isArray(raw.favoriteModels)
-        ? Array.from(new Set(raw.favoriteModels.map((m) => String(m).trim()).filter(Boolean)))
-        : [],
-    };
+    // Fase 29: rangos y normalización únicos en shared/studioSettings.
+    return { ...clampStudioSettings(raw), ownerUid: uid };
   }
 
   // --- Settings ---
