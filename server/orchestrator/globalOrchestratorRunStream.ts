@@ -290,7 +290,8 @@ export abstract class GlobalOrchestratorRunStreamLayer extends GlobalOrchestrato
         stage,
         stageLabel: PROJECT_LIFECYCLE_LABELS[stage],
         completedStages: Array.from(completedSet),
-        progressPct: Math.max(projectLifecycle.progressPct, Math.min(100, Math.round(progressPct))),
+        // Fase 30: progreso honesto, puede bajar; 100 solo al completar.
+        progressPct: stage === 'COMPLETADO' ? 100 : Math.min(99, Math.max(0, Math.round(progressPct))),
       };
       return projectLifecycle;
     };

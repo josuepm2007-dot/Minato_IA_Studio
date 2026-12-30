@@ -2613,6 +2613,17 @@ noteForm?.addEventListener('submit', (ev) => {
   });
 
 
+  // Fase 30: revalidar/limpiar ERROR a mano, visible en Live Studio.
+  router.post('/sync/clear-errors', (req, res) => {
+    try {
+      const ownerUid = resolveOwnerUid(req);
+      const activeRoot = resolveAuthorizedLiveStudioTarget(workspace, req.body?.projectPath, ownerUid, req.body?.projectId);
+      if (!activeRoot || !syncCoordinator) { res.status(404).json({ error: 'No hay proyecto activo.' }); return; }
+      const syncState = syncCoordinator.clearProjectErrors(ownerUid, activeRoot, typeof req.body?.projectId === 'string' ? req.body.projectId : undefined);
+      res.json({ ok: true, syncState });
+    } catch (err: unknown) { res.status(400).json({ error: err instanceof Error ? err.message : String(err) }); }
+  });
+
   // Fase 13: reparación de package.json SOLO como acción explícita con
   // aprobación de servidor de un solo uso (nunca al validar/abrir preview).
   router.post('/package-json/repair', (req, res) => {

@@ -164,7 +164,7 @@ export function ComposerTop({ boundProjectName, boundProjectId, loadedProjectInf
             </span>
             {liveStudioSyncCtx.unresolvedErrors.length > 0 && (
               <span className="font-medium text-rose-300">
-                {liveStudioSyncCtx.unresolvedErrors.length} error(es) activo(s)
+                {liveStudioSyncCtx.unresolvedErrors.length} error(es) de sincronización activo(s)
               </span>
             )}
             {liveStudioSyncCtx.lastRollback && (

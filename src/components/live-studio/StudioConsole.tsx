@@ -21,6 +21,7 @@ interface StudioConsoleProps {
   activeProjectId: string | undefined;
   repairingStudio: boolean;
   handleRepairStudioErrors: () => Promise<void>;
+  onClearSyncErrors?: () => Promise<void>;
   buildOutput: string;
   buildOk: boolean | null;
   testsOutput: string;
@@ -37,7 +38,7 @@ export function StudioConsole({
   setConsoleTab, setConsoleOpen, consoleTab, snapshot,
   diagnostics, previewErrors, openFileInEditor, unresolvedSyncErrors,
   onSendDiagnosticsToGlobalChat, activeProjectPath, activeProjectId, repairingStudio,
-  handleRepairStudioErrors, buildOutput, buildOk, testsOutput,
+  handleRepairStudioErrors, onClearSyncErrors, buildOutput, buildOk, testsOutput,
   testsOk, runningTerminal, setTerminalCmd, handleRunTerminal,
   terminalCmd, terminalOutput,
 }: StudioConsoleProps) {
@@ -104,8 +105,13 @@ export function StudioConsole({
                   }`}
                 >
                   <AlertTriangle size={12} />
-                  Errores y advertencias ({diagnostics.length + previewErrors.length})
+                  Errores y advertencias ({diagnostics.length + previewErrors.length + unresolvedSyncErrors.length})
                 </button>
+                {unresolvedSyncErrors.length > 0 && onClearSyncErrors && (
+                  <button type="button" onClick={() => void onClearSyncErrors()} className="rounded px-2 py-1 font-medium text-emerald-300 hover:bg-emerald-500/15" title="Marca los errores de sincronización como resueltos y limpia el estado ERROR">
+                    Limpiar errores
+                  </button>
+                )}
                 <button
                   type="button"
                   onClick={() => {

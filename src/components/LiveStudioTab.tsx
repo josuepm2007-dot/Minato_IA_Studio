@@ -2056,11 +2056,10 @@ export function LiveStudioTab({
       : 'SINCRONIZADO';
   }, [sseStatus, syncState?.syncStatus, diagnostics, previewErrors]);
 
-  const totalErrorCount = Math.max(
+  const totalErrorCount =
     diagnostics.filter((d) => d.severity !== 'warning').length +
-      previewErrors.filter((e) => e.kind === 'error').length,
-    unresolvedSyncErrors.filter((e) => e.severity !== 'warning').length
-  );
+    previewErrors.filter((e) => e.kind === 'error').length +
+    unresolvedSyncErrors.filter((e) => e.severity !== 'warning').length;
 
   const syncEditorScroll = () => {
     const ta = codeTextareaRef.current;
@@ -2553,6 +2552,7 @@ export function LiveStudioTab({
           activeProjectId={activeProjectId}
           repairingStudio={repairingStudio}
           handleRepairStudioErrors={handleRepairStudioErrors}
+          onClearSyncErrors={async () => { const r = await apiFetch('/api/live-studio/sync/clear-errors', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ projectPath: activeProjectPath, projectId: activeProjectId }) }); if (r.ok) { const d = await r.json(); if (d.syncState) setSyncState(d.syncState); setPreviewErrors([]); } }}
           buildOutput={buildOutput}
           buildOk={buildOk}
           testsOutput={testsOutput}

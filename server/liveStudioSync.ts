@@ -826,6 +826,18 @@ export class LiveStudioSyncCoordinator {
     }
   }
 
+  /** Fase 30: limpiar errores a mano (proyecto estático sin validación). */
+  clearProjectErrors(ownerUid: string, projectPath: string, projectId?: string): LiveStudioProjectSyncState {
+    const state = this.findOrCreateProjectState(ownerUid, projectPath, projectId);
+    const now = new Date().toISOString();
+    state.detectedErrors = state.detectedErrors.map((e) => e.resolved ? e : { ...e, resolved: true, resolvedAt: now });
+    if (state.syncStatus === 'ERROR') state.syncStatus = state.conflicts.some((c) => !c.resolved) ? 'PENDIENTE' : 'SINCRONIZADO';
+    if (state.previewState === 'error') state.previewState = 'current';
+    if (state.executionState === 'failed') state.executionState = 'idle' as typeof state.executionState;
+    this.persistState();
+    return structuredClone(state);
+  }
+
   applyValidationResult(
     ownerUid: string,
     projectPath: string,
@@ -1177,7 +1189,9 @@ export class LiveStudioSyncCoordinator {
       state.previewState = 'error';
       state.syncStatus = 'ERROR';
       if (Array.isArray(params.pendingErrors) && params.pendingErrors.length > 0) {
-        const added: LiveStudioSyncErrorRecord[] = params.pendingErrors.map((msg) => ({
+        const seenMsgs = new Set(state.detectedErrors.filter((e) => !e.resolved).map((e) => e.message.trim().toLowerCase()));
+        const uniquePending = params.pendingErrors.filter((msg) => { const k = redactSecrets(msg).trim().toLowerCase(); if (seenMsgs.has(k)) return false; seenMsgs.add(k); return true; });
+        const added: LiveStudioSyncErrorRecord[] = uniquePending.map((msg) => ({
           id: `runerr-${crypto.randomUUID().slice(0, 8)}`,
           source: 'compile',
           severity: 'error',

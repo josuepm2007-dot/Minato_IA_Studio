@@ -1037,3 +1037,7 @@ Retención 1500 por dueño (antes global silencioso) con expulsiones contadas/pe
 ## Fase 29 · Configuración, módulo 17 de 17 (local, sin publicar, 2026-12-30)
 
 Una sola fuente de ajustes (`shared/studioSettings.ts`): valores por defecto y rangos únicos servidor/pantalla (antes concurrencia 12 vs 6, timeout 110 vs 90, llamadas 120 vs 24), concurrencia prudente 4 configurable. Guardado automático consultado de verdad (apagado = pendientes visibles + sincronizar a mano). Límite de llamadas con fórmula efectiva declarada en pantalla (máx(configurado, agentes × rondas + 16), +2 por reclutado/reparación; no es techo de tokens; UNLIMITED sin límite). Tema oscuro/neón/contraste aplicado vía CSS, idioma es/en en textos clave (resto en español, declarado), notificaciones del navegador con permiso y pestaña oculta. Exportar/importar ajustes sin secretos (lista blanca, validación con aplicado/omitido declarado) y restablecer con confirmación + respaldo previo descargado. Confirmaciones al eliminar memoria y al sincronizar/recuperar respaldo remoto. Duplicados declarados como fuente única (modo gratuito, presupuestos Autonomous, privacidad de claves). Rutas 400. Pruebas `tests/fase29Configuracion.test.ts` (16). Módulos 17 de 17 completados en local.
+
+## Fase 30 · Confianza (local, sin publicar, 2026-12-30)
+
+Blocked aplicable con diff, limpiar ERROR en Live Studio, deduplicación, contador único y progreso honesto. Rutas 401.

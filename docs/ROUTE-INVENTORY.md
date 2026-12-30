@@ -4,8 +4,8 @@ Generado por `node scripts/route-inventory.mjs` (Fase 3, 2026-12-27). No editar 
 
 ## Resumen
 
-- Rutas declaradas: **400** (DELETE 21, GET 144, PATCH 8, POST 224, PUT 3).
-- autenticada: **388**
+- Rutas declaradas: **401** (DELETE 21, GET 144, PATCH 8, POST 225, PUT 3).
+- autenticada: **389**
 - pública: **9**
 - token: **3**
 - Middleware con token propio fuera del conteo: `ALL /live-preview/*` (token de vista previa firmado, TTL 2 h, aislamiento por proyecto; `createLivePreviewMiddleware` en `server/routes/liveStudio.ts`).
@@ -272,16 +272,17 @@ Generado por `node scripts/route-inventory.mjs` (Fase 3, 2026-12-27). No editar 
 | GET | `/api/live-studio/incidents` | autenticada | server.ts:746 |
 | GET | `/api/live-studio/journal` | autenticada | server.ts:730 |
 | POST | `/api/live-studio/journal` | autenticada | server.ts:754 |
-| POST | `/api/live-studio/package-json/repair` | autenticada | server/routes/liveStudio.ts:2618 |
+| POST | `/api/live-studio/package-json/repair` | autenticada | server/routes/liveStudio.ts:2629 |
 | POST | `/api/live-studio/preview-token` | autenticada | server/routes/liveStudio.ts:2385 |
 | POST | `/api/live-studio/rename` | autenticada | server/routes/liveStudio.ts:1969 |
 | GET | `/api/live-studio/search` | autenticada | server/routes/liveStudio.ts:1855 |
 | GET | `/api/live-studio/state` | autenticada | server/routes/liveStudio.ts:1663 |
-| POST | `/api/live-studio/sync/flush` | autenticada | server/routes/liveStudio.ts:2752 |
-| POST | `/api/live-studio/sync/repair` | autenticada | server/routes/liveStudio.ts:2835 |
-| POST | `/api/live-studio/sync/resolve-conflict` | autenticada | server/routes/liveStudio.ts:2777 |
-| POST | `/api/live-studio/sync/runtime-error` | autenticada | server/routes/liveStudio.ts:2711 |
-| GET | `/api/live-studio/sync/state` | autenticada | server/routes/liveStudio.ts:2682 |
+| POST | `/api/live-studio/sync/clear-errors` | autenticada | server/routes/liveStudio.ts:2617 |
+| POST | `/api/live-studio/sync/flush` | autenticada | server/routes/liveStudio.ts:2763 |
+| POST | `/api/live-studio/sync/repair` | autenticada | server/routes/liveStudio.ts:2846 |
+| POST | `/api/live-studio/sync/resolve-conflict` | autenticada | server/routes/liveStudio.ts:2788 |
+| POST | `/api/live-studio/sync/runtime-error` | autenticada | server/routes/liveStudio.ts:2722 |
+| GET | `/api/live-studio/sync/state` | autenticada | server/routes/liveStudio.ts:2693 |
 | POST | `/api/live-studio/template/web` | autenticada | server/routes/liveStudio.ts:2181 |
 | POST | `/api/live-studio/validate` | autenticada | server/routes/liveStudio.ts:2556 |
 | POST | `/api/local-bridge/agent/poll` | token | server/localBridge.ts:584 |

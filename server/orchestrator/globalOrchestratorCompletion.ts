@@ -263,8 +263,11 @@ export class GlobalOrchestrator extends GlobalOrchestratorRunStreamLayer {
 
     const roundsToScan = [...(targetRun.rounds || [])].reverse();
     for (const round of roundsToScan) {
+      // Fase 30: un agente blocked puede traer código usable; entra como
+      // respaldo (completed manda) y sigue pasando por diff/aprobación.
       const completed = (round.executions || [])
-        .filter((e) => e.status === 'completed' && e.output.trim())
+        .filter((e) => (e.status === 'completed' || e.status === 'blocked') && e.output.trim())
+        .sort((a, b) => (a.status === 'blocked' ? 0 : 1) - (b.status === 'blocked' ? 0 : 1))
         .sort((a, b) => (roleOrder[a.role] || 0) - (roleOrder[b.role] || 0));
       for (const ex of completed) {
         const parsed = extractMinatoActions(ex.output, true);
