@@ -369,7 +369,32 @@ export type SkillCategory =
   | 'integrations'
   | 'release';
 
-export type SkillStatus = 'active' | 'inactive' | 'deprecated';
+export type SkillStatus = 'active' | 'inactive' | 'deprecated' | 'staged';
+
+/** Fase 38: alcance por repositorio. `repo` falla cerrado fuera de su repo. */
+export type RepoScope = { kind: 'global' } | { kind: 'repo'; repoId: string };
+
+/** Fase 38: de dónde salió una lección/skill y quién la refinó/aprobó. */
+export interface Provenance {
+  source: string;
+  sourceKind:
+    | 'failure'
+    | 'correction'
+    | 'run'
+    | 'manual'
+    | 'synthesis'
+    | 'seed'
+    | 'import'
+    | 'legacy';
+  author?: string;
+  agentId?: string;
+  runId?: string;
+  incidentId?: string;
+  approvedBy?: string;
+  approvedAt?: string;
+  createdAt: string;
+  refinedAt: string;
+}
 
 export interface SkillTestResult {
   passed: boolean;
@@ -385,6 +410,17 @@ export interface EngineeringSkill {
   description: string;
   instructions: string;
   triggers: string[];
+  /** Fase 38: triggers que excluyen la skill aunque un positivo coincida. */
+  negativeTriggers?: string[];
+  /** Fase 38: global o de un repo (fail-closed fuera de él). */
+  repoScope?: RepoScope;
+  provenance?: Provenance;
+  /** Fase 38: reúsos reales (equivalente a reuse_count). */
+  reuseCount?: number;
+  lastUsedAt?: string;
+  /** Fase 38: scripts declarados; con scripts la aprobación siempre es requerida. */
+  scripts?: string[];
+  requiresApproval?: boolean;
   dependencies: string[];
   recommendedTools: AgentToolId[];
   languages: string[];
@@ -426,6 +462,13 @@ export interface LearningEntry {
   origin: 'orchestrator' | 'repair_engine' | 'workflow' | 'manual' | 'evaluation';
   ownerUid?: string;
   scope?: 'private' | 'shared';
+  /** Fase 38: global o de un repo/proyecto (fail-closed fuera de él). */
+  repoScope?: RepoScope;
+  provenance?: Provenance;
+  /** Fase 38: prioridad de inyección (mayor primero, tras las del repo). */
+  priority?: number;
+  reuseCount?: number;
+  lastUsedAt?: string;
   projectPath?: string;
   agentId?: string;
   clusterId: string;

@@ -1088,3 +1088,11 @@ Tokens únicos (acento violeta, semánticos, foco violeta), grises AA 4.5:1, tip
 - Frontend/Backend/Mobile/Integration dependen del firmante (crítico en DAG y plan; Frontend también del Diseñador) y reciben el contrato completo inyectado con versión/hash.
 - Cambio = propuesta registrada validada + revalidación y nueva firma del firmante; nunca edición libre, fusión automática ni borrado. Sin firmante en el equipo: `sin_firmante` declarado.
 - Pruebas `tests/fase36Contrato.test.ts` (15). Limitación: modo paralelo explícito no impone la dependencia de ola; firmante que no firma tras reintentos deja el contrato pendiente visible sin bloquear en código a los consumidores; tokens del Diseñador sin artefacto validado.
+
+## Fase 38 · Lecciones y skills con procedencia (local, sin publicar, 2026-12-30)
+
+- Patrón inspirado en KiroCrew (Apache-2.0), TypeScript propio: lecciones del Learning Agent con `repoScope` global/repo fail-closed y procedencia (fuente, autor/agente, run/incidente, fechas, aprobación, reúsos).
+- Aprobadas en alcance inyectadas al prompt de cada agente de Chat Global: máx. 8 / 2400 caracteres, orden repo → prioridad → confianza×frecuencia → recencia; propuesta staged (Candidate) nunca se inyecta sin aprobación de Josué. Edición en Engineering Core (`PATCH /api/engineering/learnings/:id`).
+- 25 skills con triggers negativos (incl. sintaxis `!test`), `repoScope` fail-closed (también explícita/dependencia), procedencia con `reuseCount`/`refinedAt`; heredadas sin alcance = global con procedencia legacy.
+- Síntesis de skills solo staged (`POST /api/engineering/skills/proposals` + approve/reject-proposal); importar entra staged; con scripts, aprobación siempre requerida y declarada. Rutas 405.
+- Pruebas `tests/fase38LeccionesSkills.test.ts` (10). Limitación: identidad de repo = ruta del proyecto (clones en otra ruta no comparten alcance de repo); inyección en Chat Global, no en llamadas sueltas de proveedor.

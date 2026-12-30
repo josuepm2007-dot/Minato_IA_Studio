@@ -586,6 +586,27 @@ export function EngineeringTab({
     }
   };
 
+  const handleSkillProposal = async (
+    skill: EngineeringSkill,
+    action: 'approve-proposal' | 'reject-proposal'
+  ) => {
+    try {
+      const res = await apiFetch(
+        `/api/engineering/skills/${encodeURIComponent(skill.id)}/${action}`,
+        { method: 'POST' }
+      );
+      await readJsonResponse(res, 'No se pudo resolver la propuesta de skill.');
+      await loadSkills();
+      onStatusMessage(
+        action === 'approve-proposal'
+          ? `Skill propuesta aprobada y activa: ${skill.name}`
+          : `Skill propuesta rechazada: ${skill.name}`
+      );
+    } catch (err: unknown) {
+      await onAlert('Skills', err instanceof Error ? err.message : String(err));
+    }
+  };
+
   const handleCreateSkill = async (e: React.FormEvent) => {
     e.preventDefault();
     try {
@@ -660,7 +681,7 @@ export function EngineeringTab({
       );
       await loadSkills();
       onStatusMessage(
-        `Skills importadas: ${data.imported} (omitidas: ${data.skipped})`
+        `Skills importadas como propuestas staged, pendientes de tu aprobación: ${data.imported} (omitidas: ${data.skipped})`
       );
     } catch (err: unknown) {
       await onAlert('Importar Skills', err instanceof Error ? err.message : String(err));
@@ -1614,6 +1635,19 @@ export function EngineeringTab({
                         </span>
                       </div>
 
+                      <div className="mt-1.5 text-[11px] text-slate-400">
+                        Alcance:{' '}
+                        {sk.repoScope?.kind === 'repo'
+                          ? `solo repo ${sk.repoScope.repoId}`
+                          : 'global'}
+                        {' · '}Reúsos: {sk.reuseCount ?? sk.usageCount}
+                        {sk.provenance
+                          ? ` · Procedencia: ${sk.provenance.source} (${sk.provenance.sourceKind})${sk.provenance.author ? ` · ${sk.provenance.author}` : ''} · refinada ${sk.provenance.refinedAt.slice(0, 10)}`
+                          : ''}
+                        {sk.scripts && sk.scripts.length > 0
+                          ? ` · Scripts declarados: ${sk.scripts.join(', ')} (aprobación requerida)`
+                          : ''}
+                      </div>
                       <div className="mt-2 flex flex-wrap gap-1">
                         {sk.triggers.slice(0, 6).map((t) => (
                           <span
@@ -1621,6 +1655,14 @@ export function EngineeringTab({
                             className="rounded bg-slate-900 px-1.5 py-0.5 font-mono text-[10px] text-slate-400"
                           >
                             #{t}
+                          </span>
+                        ))}
+                        {(sk.negativeTriggers || []).slice(0, 4).map((t) => (
+                          <span
+                            key={`neg-${t}`}
+                            className="rounded bg-rose-950 px-1.5 py-0.5 font-mono text-[10px] text-rose-300"
+                          >
+                            !{t}
                           </span>
                         ))}
                       </div>
@@ -1647,6 +1689,24 @@ export function EngineeringTab({
                         >
                           Self-Test
                         </button>
+                        {sk.status === 'staged' && (
+                          <>
+                            <button
+                              type="button"
+                              onClick={() => handleSkillProposal(sk, 'approve-proposal')}
+                              className="btn-base px-2 py-0.5 text-[11px] text-emerald-300"
+                            >
+                              Aprobar propuesta
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleSkillProposal(sk, 'reject-proposal')}
+                              className="btn-base btn-danger px-2 py-0.5 text-[11px]"
+                            >
+                              Rechazar
+                            </button>
+                          </>
+                        )}
                         <select
                           value={sk.status}
                           onChange={(e) =>
@@ -1658,6 +1718,9 @@ export function EngineeringTab({
                           aria-label={`Estado de ${sk.name}`}
                           className="field-input py-0.5 text-[11px]"
                         >
+                          {sk.status === 'staged' && (
+                            <option value="staged">Propuesta (staged)</option>
+                          )}
                           <option value="active">Activa</option>
                           <option value="inactive">Inactiva</option>
                           <option value="deprecated">Deprecada</option>
@@ -1800,6 +1863,21 @@ export function EngineeringTab({
                           <div className="mt-1.5 text-[11px] text-slate-400">
                             Evidencia: {l.evidence.join(' | ')}
                           </div>
+                          <div className="mt-1 text-[11px] text-slate-400">
+                            Alcance:{' '}
+                            {l.repoScope?.kind === 'repo'
+                              ? `solo repo ${l.repoScope.repoId}`
+                              : l.repoScope?.kind === 'global'
+                                ? 'global'
+                                : 'sin alcance declarado (no se inyecta)'}
+                            {' · '}Reúsos: {l.reuseCount ?? 0}
+                            {l.provenance
+                              ? ` · Procedencia: ${l.provenance.source} (${l.provenance.sourceKind})${l.provenance.author ? ` · ${l.provenance.author}` : ''} · ${l.provenance.createdAt.slice(0, 10)}`
+                              : ''}
+                            {l.state !== 'Approved'
+                              ? ' · Propuesta pendiente: no se inyecta hasta aprobarla.'
+                              : ''}
+                          </div>
                           {l.evaluationNotes && (
                             <div className="mt-1 text-[11px] text-amber-300">
                               Evaluación: {l.evaluationNotes}
@@ -1825,6 +1903,15 @@ export function EngineeringTab({
                                 className="btn-base px-2 py-1 text-[11px] text-emerald-300"
                               >
                                 Promover a Proyecto
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  handleLearningAction(l, 'approve', 'global')
+                                }
+                                className="btn-base px-2 py-1 text-[11px] text-sky-300"
+                              >
+                                Promover a Global
                               </button>
                               <button
                                 type="button"

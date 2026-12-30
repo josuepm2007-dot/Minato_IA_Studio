@@ -2598,6 +2598,30 @@ export interface SkillTestResult {
   details: string;
 }
 
+/** Fase 38: alcance por repositorio (fail-closed fuera de su repo). */
+export type RepoScope = { kind: 'global' } | { kind: 'repo'; repoId: string };
+
+export interface Provenance {
+  source: string;
+  sourceKind:
+    | 'failure'
+    | 'correction'
+    | 'run'
+    | 'manual'
+    | 'synthesis'
+    | 'seed'
+    | 'import'
+    | 'legacy';
+  author?: string;
+  agentId?: string;
+  runId?: string;
+  incidentId?: string;
+  approvedBy?: string;
+  approvedAt?: string;
+  createdAt: string;
+  refinedAt: string;
+}
+
 export interface EngineeringSkill {
   id: string;
   name: string;
@@ -2606,12 +2630,22 @@ export interface EngineeringSkill {
   description: string;
   instructions: string;
   triggers: string[];
+  negativeTriggers?: string[];
+  repoScope?: RepoScope;
+  provenance?: Provenance;
+  reuseCount?: number;
+  lastUsedAt?: string;
+  scripts?: string[];
+  requiresApproval?: boolean;
+  purpose?: string;
+  activationCondition?: string;
+  compatibleRoles?: string[];
   dependencies: string[];
   recommendedTools: AgentToolId[];
   languages: string[];
   restrictions: string[];
   examples: string[];
-  status: 'active' | 'inactive' | 'deprecated';
+  status: 'active' | 'inactive' | 'deprecated' | 'staged';
   usageCount: number;
   successRate: number;
   lastTestResult?: SkillTestResult;
@@ -2637,6 +2671,13 @@ export interface LearningEntry {
   confidence: number;
   frequency: number;
   origin: 'orchestrator' | 'repair_engine' | 'workflow' | 'manual' | 'evaluation';
+  ownerUid?: string;
+  scope?: 'private' | 'shared';
+  repoScope?: RepoScope;
+  provenance?: Provenance;
+  priority?: number;
+  reuseCount?: number;
+  lastUsedAt?: string;
   projectPath?: string;
   agentId?: string;
   clusterId: string;

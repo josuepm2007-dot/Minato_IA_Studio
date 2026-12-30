@@ -1178,6 +1178,7 @@ export class AutonomousControlHub {
       instruction: cleanInstruction,
       availableTools: universalTools,
       explicitSkillIds: analysis.selectedSkillIds,
+      repoId: executionContext.canonicalProjectRoot || executionContext.projectPath || null,
     });
 
     this.acp.sendEnvelope({

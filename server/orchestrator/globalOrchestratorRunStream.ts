@@ -1225,6 +1225,17 @@ export abstract class GlobalOrchestratorRunStreamLayer extends GlobalOrchestrato
     if (workspaceContext) baseContextBlocks.push(`PROYECTO ACTIVO:\n${workspaceContext}`);
     if (uploadsContext) baseContextBlocks.push(`ARCHIVOS SUBIDOS:\n${uploadsContext}`);
     if (docsContext) baseContextBlocks.push(`DOCUMENTOS:\n${docsContext}`);
+    // Fase 38: lecciones aprobadas en alcance (repo actual o globales del
+    // dueño/compartidas), acotadas y con procedencia. Se calculan una vez
+    // por corrida y van al prompt de cada agente fuera del recorte del
+    // contexto compartido, para que el tope propio sea el que manda.
+    const lessonsBlock = this.engineering
+      ? this.engineering.learning.buildPromptBlock({
+          ownerUid,
+          repoId: projectPath || null,
+        })
+      : null;
+    const lessonsGuidance = lessonsBlock?.text || '';
     const sharedContextBudgetChars = input.reducedContext ? 6_500 : 13_500;
     const sharedContextText = compactTextForBudget(baseContextBlocks.join('\n\n'), sharedContextBudgetChars);
 
@@ -3048,6 +3059,7 @@ REGLA DE HONESTIDAD: NUNCA afirmes que "los archivos fueron creados" o "guardado
               agent.systemInstructions,
               roleStrictRules,
               updateProjectStrictRule,
+              lessonsGuidance,
               skillsGuidance,
               writeProtocol,
               canAgentWrite ? REPAIR_PLAYBOOK : '',
@@ -8691,6 +8703,15 @@ REGLA DE HONESTIDAD: NUNCA afirmes que "los archivos fueron creados" o "guardado
               ownerUid,
               scope: ownerUid && ownerUid !== 'system' ? 'private' : 'shared',
               projectPath,
+              repoScope: projectPath
+                ? { kind: 'repo', repoId: projectPath }
+                : { kind: 'global' },
+              provenance: {
+                source: `run:${runId}`,
+                sourceKind: 'run',
+                author: 'orchestrator',
+                runId,
+              },
             });
             run.engineering.extractedLearningIds = [candidate.id];
             run.engineering.learningCandidatesExtracted = 1;

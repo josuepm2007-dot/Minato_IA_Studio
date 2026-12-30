@@ -1,8 +1,17 @@
 import crypto from 'node:crypto';
 import type { AgentRole, AgentToolId } from '../../types.ts';
 import type { VersionedPersistenceManager } from '../persistence.ts';
+import {
+  makeProvenance,
+  matchTriggers,
+  normalizeProvenance,
+  normalizeRepoScope,
+  repoScopeMatches,
+  splitTriggers,
+} from '../provenance.ts';
 import type {
   EngineeringSkill,
+  RepoScope,
   SkillCategory,
   SkillStatus,
   SkillTestResult,
@@ -42,6 +51,39 @@ export const ALL_SKILL_CATEGORIES: SkillCategory[] = [
   'integrations',
   'release',
 ];
+
+/**
+ * Fase 38: trigger negativo por skill base. Si la instrucción lo menciona
+ * (p. ej. «sin tests» para TDD), la skill se excluye aunque un positivo
+ * coincida. Las 25 base son globales con procedencia de semilla.
+ */
+export const SEED_NEGATIVE_TRIGGERS: Record<string, string[]> = {
+  'skill-ts-strict-engineering': ['sin typescript', 'solo python'],
+  'skill-react-tailwind-ui': ['sin react', 'solo backend'],
+  'skill-express-api-hardening': ['sin express', 'solo frontend'],
+  'skill-sql-safe-migrations': ['sin base de datos', 'sin migraciones'],
+  'skill-tdd-red-green-refactor': ['sin tests', 'sin pruebas'],
+  'skill-appsec-owasp-audit': ['sin auditoria', 'sin seguridad'],
+  'skill-build-fix-surgical': ['sin compilar', 'no compilar'],
+  'skill-code-review-evidence': ['sin revision', 'no revisar'],
+  'skill-architecture-modular': ['sin arquitectura', 'solo un parche'],
+  'skill-context-budget-compaction': ['contexto completo', 'sin compactar'],
+  'skill-continuous-learning-gate': ['sin aprendizaje', 'no aprender'],
+  'skill-git-worktree-isolation': ['sin git', 'sin worktree'],
+  'skill-threejs-webgl-3d': ['sin 3d', 'sin threejs'],
+  'skill-incremental-anti-truncation': ['reescribe todo', 'desde cero'],
+  'skill-observability-tracing': ['sin logs', 'sin telemetria'],
+  'skill-resilience-recovery': ['sin reintentos', 'no reintentar'],
+  'skill-wcag-accessibility': ['sin accesibilidad'],
+  'skill-data-pipeline-integrity': ['sin pipeline', 'sin etl'],
+  'skill-api-integration-oauth': ['sin oauth', 'sin integracion'],
+  'skill-e2e-browser-automation': ['sin navegador', 'sin e2e'],
+  'skill-performance-profiling': ['sin optimizar', 'no optimizar'],
+  'skill-release-readiness': ['sin release', 'no desplegar'],
+  'skill-document-versioning': ['sin documentos', 'sin documentacion'],
+  'skill-task-orchestration-dag': ['una sola tarea', 'sin dag'],
+  'skill-live-studio-diagnostics': ['sin live studio', 'sin preview'],
+};
 
 function seedEngineeringSkills(): EngineeringSkill[] {
   const now = new Date().toISOString();
@@ -549,12 +591,45 @@ function seedEngineeringSkills(): EngineeringSkill[] {
 
   return base.map((item) => ({
     ...item,
+    negativeTriggers: SEED_NEGATIVE_TRIGGERS[item.id] || [],
+    repoScope: { kind: 'global' } as RepoScope,
+    provenance: makeProvenance({
+      source: 'seed:minato-baseline-25',
+      sourceKind: 'seed',
+      author: 'MINATO',
+      now,
+    }),
+    reuseCount: 0,
+    scripts: [],
+    requiresApproval: false,
     status: 'active' as SkillStatus,
     usageCount: 0,
     successRate: 1,
     createdAt: now,
     updatedAt: now,
   }));
+}
+
+/** Fase 38: skill heredada sin alcance = global (las base siempre lo fueron). */
+export function normalizeLoadedSkill(skill: EngineeringSkill): EngineeringSkill {
+  const { positive, negative } = splitTriggers(skill.triggers || [], skill.negativeTriggers);
+  const scripts = Array.isArray(skill.scripts)
+    ? skill.scripts.map((x) => String(x).trim()).filter(Boolean)
+    : [];
+  return {
+    ...skill,
+    triggers: positive.length > 0 ? positive : skill.triggers,
+    negativeTriggers: negative.length > 0 ? negative : SEED_NEGATIVE_TRIGGERS[skill.id] || [],
+    repoScope: normalizeRepoScope(skill.repoScope) || { kind: 'global' },
+    provenance: normalizeProvenance(skill.provenance, {
+      source: 'legacy-store:skills',
+      sourceKind: 'legacy',
+      createdAt: skill.createdAt,
+    }),
+    reuseCount: Math.max(0, Math.floor(skill.reuseCount ?? skill.usageCount ?? 0)),
+    scripts,
+    requiresApproval: scripts.length > 0 ? true : Boolean(skill.requiresApproval),
+  };
 }
 
 export class SkillRegistry {
@@ -568,7 +643,9 @@ export class SkillRegistry {
       const loaded = this.persistence.loadStore<EngineeringSkill[]>(STORE_NAME, seeded, {
         validate: (d): d is EngineeringSkill[] => Array.isArray(d),
       });
-      this.skills = loaded.data.length > 0 ? loaded.data : seeded;
+      this.skills = (loaded.data.length > 0 ? loaded.data : seeded).map((skill) =>
+        normalizeLoadedSkill(skill)
+      );
       // Ensure any new baseline skills added in code are available if missing
       const existingIds = new Set(this.skills.map((s) => s.id));
       let added = false;
@@ -611,13 +688,34 @@ export class SkillRegistry {
     > & { id?: string }
   ): EngineeringSkill {
     const now = new Date().toISOString();
+    const { positive, negative } = splitTriggers(input.triggers || [], input.negativeTriggers);
+    const scripts = (input.scripts || []).map((x) => String(x).trim()).filter(Boolean);
+    const normalizedInput = {
+      ...input,
+      triggers: positive,
+      negativeTriggers: negative,
+      repoScope: normalizeRepoScope(input.repoScope) || { kind: 'global' as const },
+      scripts,
+      // Con scripts la aprobación siempre es requerida, declarado.
+      requiresApproval: scripts.length > 0 ? true : Boolean(input.requiresApproval),
+    };
     const idx = input.id ? this.skills.findIndex((s) => s.id === input.id) : -1;
     if (idx >= 0) {
       const prev = this.skills[idx];
       const updated: EngineeringSkill = {
         ...prev,
-        ...input,
+        ...normalizedInput,
         id: prev.id,
+        reuseCount: prev.reuseCount ?? prev.usageCount,
+        provenance: {
+          ...normalizeProvenance(prev.provenance, {
+            source: 'legacy-store:skills',
+            sourceKind: 'legacy',
+            createdAt: prev.createdAt,
+          }),
+          ...(input.provenance?.author ? { author: input.provenance.author } : {}),
+          refinedAt: now,
+        },
         updatedAt: now,
       };
       this.skills[idx] = updated;
@@ -625,8 +723,15 @@ export class SkillRegistry {
       return { ...updated };
     }
     const created: EngineeringSkill = {
-      ...input,
+      ...normalizedInput,
       id: input.id?.trim() || `skill-${crypto.randomUUID().slice(0, 8)}`,
+      provenance: input.provenance
+        ? normalizeProvenance(
+            { ...input.provenance, createdAt: now, refinedAt: now },
+            { source: input.provenance.source, sourceKind: 'manual', createdAt: now }
+          )
+        : makeProvenance({ source: 'manual:skills-ui', sourceKind: 'manual', now }),
+      reuseCount: 0,
       usageCount: 0,
       successRate: 1,
       createdAt: now,
@@ -640,6 +745,9 @@ export class SkillRegistry {
   setStatus(id: string, status: SkillStatus): EngineeringSkill | null {
     const idx = this.skills.findIndex((s) => s.id === id);
     if (idx < 0) return null;
+    // Fase 38: una propuesta staged solo se activa aprobándola
+    // (approveProposal), nunca por el interruptor genérico de estado.
+    if (this.skills[idx].status === 'staged' && status === 'active') return null;
     this.skills[idx] = {
       ...this.skills[idx],
       status,
@@ -663,6 +771,22 @@ export class SkillRegistry {
     }
     if (!Array.isArray(skill.triggers) || skill.triggers.length === 0) {
       errors.push('Debe definir al menos 1 trigger para carga selectiva.');
+    }
+    const { positive, negative } = splitTriggers(skill.triggers || [], skill.negativeTriggers);
+    if (positive.length === 0) {
+      errors.push('Debe definir al menos 1 trigger positivo (los «!» son negativos).');
+    }
+    const overlap = positive.filter((t) =>
+      negative.some((n) => n.toLowerCase() === t.toLowerCase())
+    );
+    if (overlap.length > 0) {
+      errors.push(`Trigger positivo y negativo a la vez: ${overlap.join(', ')}.`);
+    }
+    if (skill.repoScope && !normalizeRepoScope(skill.repoScope)) {
+      errors.push('repoScope inválido: global o repo con repoId.');
+    }
+    if ((skill.scripts || []).length > 0 && !skill.requiresApproval) {
+      errors.push('Skill con scripts debe declarar requiresApproval.');
     }
     for (const depId of skill.dependencies) {
       const dep = this.skills.find((s) => s.id === depId);
@@ -699,11 +823,14 @@ export class SkillRegistry {
     const nextRate = Number(
       ((prevSuccesses + (ok ? 1 : 0)) / nextCount).toFixed(3)
     );
+    const now = new Date().toISOString();
     this.skills[idx] = {
       ...s,
       usageCount: nextCount,
+      reuseCount: Math.max(0, s.reuseCount ?? s.usageCount) + 1,
+      lastUsedAt: now,
       successRate: nextRate,
-      updatedAt: new Date().toISOString(),
+      updatedAt: now,
     };
     this.persist();
   }
@@ -711,6 +838,26 @@ export class SkillRegistry {
   /**
    * Selective skill loading with explicit rationale, deduplication, and tool-compatibility check.
    */
+  /** Fase 38: ¿puede entrar esta skill en este repo/instrucción? Fail-closed. */
+  isSkillInScope(
+    skill: EngineeringSkill,
+    options: { instruction?: string; repoId?: string | null }
+  ): boolean {
+    if (skill.status !== 'active') return false;
+    if (!repoScopeMatches(skill.repoScope, options.repoId, { legacyAbsentIsGlobal: true })) {
+      return false;
+    }
+    if (options.instruction) {
+      const { excludedBy } = matchTriggers(
+        options.instruction,
+        skill.triggers,
+        skill.negativeTriggers
+      );
+      if (excludedBy.length > 0) return false;
+    }
+    return true;
+  }
+
   selectSkillsWithRationale(options: {
     instruction: string;
     detectedLanguages?: string[];
@@ -718,6 +865,8 @@ export class SkillRegistry {
     allowedTools?: AgentToolId[];
     excludeSkillIds?: string[];
     maxSkills?: number;
+    /** Fase 38: repo/proyecto actual; skill de otro repo no se selecciona. */
+    repoId?: string | null;
   }): Array<{
     skill: EngineeringSkill;
     score: number;
@@ -725,12 +874,6 @@ export class SkillRegistry {
     reasons: string[];
     missingTools: AgentToolId[];
   }> {
-    const normalize = (val: string) =>
-      String(val || '')
-        .toLowerCase()
-        .normalize('NFD')
-        .replace(/[\u0300-\u036f]/g, '');
-    const text = normalize(options.instruction || '');
     const langs = new Set((options.detectedLanguages || []).map((l) => l.toLowerCase()));
     const excluded = new Set(options.excludeSkillIds || []);
     const allowedToolSet = options.allowedTools ? new Set(options.allowedTools) : null;
@@ -756,7 +899,12 @@ export class SkillRegistry {
     const seenIds = new Set<string>();
     const results = this.skills
       .filter((s) => {
+        // Solo activas: una propuesta staged nunca se selecciona.
         if (s.status !== 'active') return false;
+        // Fase 38 fail-closed: skill de un repo solo en ese repo.
+        if (!repoScopeMatches(s.repoScope, options.repoId, { legacyAbsentIsGlobal: true })) {
+          return false;
+        }
         if (excluded.has(s.id) || seenIds.has(s.id)) return false;
         if (options.role && s.compatibleRoles && s.compatibleRoles.length > 0 && !s.compatibleRoles.includes(options.role)) {
           return false;
@@ -768,11 +916,20 @@ export class SkillRegistry {
         let score = 0;
         const matchedTriggers: string[] = [];
         const reasons: string[] = [];
-        for (const trig of s.triggers) {
-          if (trig && text.includes(normalize(trig))) {
-            score += 3;
-            matchedTriggers.push(trig);
-          }
+        const triggerMatch = matchTriggers(options.instruction || '', s.triggers, s.negativeTriggers);
+        if (triggerMatch.excludedBy.length > 0) {
+          // Trigger negativo manda: excluida aunque coincida un positivo.
+          return {
+            skill: { ...s },
+            score: -1,
+            matchedTriggers: [],
+            reasons: [`excluida por trigger negativo: ${triggerMatch.excludedBy.join(', ')}`],
+            missingTools: [],
+          };
+        }
+        for (const trig of triggerMatch.matched) {
+          score += 3;
+          matchedTriggers.push(trig);
         }
         if (matchedTriggers.length > 0) {
           reasons.push(`triggers: ${matchedTriggers.slice(0, 3).join(', ')}`);
@@ -827,8 +984,85 @@ export class SkillRegistry {
     detectedLanguages?: string[];
     role?: AgentRole;
     maxSkills?: number;
+    repoId?: string | null;
   }): EngineeringSkill[] {
     return this.selectSkillsWithRationale(options).map((entry) => entry.skill);
+  }
+
+  /**
+   * Fase 38: síntesis de una skill nueva = propuesta staged. Nunca se
+   * activa sola; Josué la aprueba (approveProposal). Con scripts, la
+   * aprobación requerida queda declarada en la propia skill.
+   */
+  proposeSkill(
+    input: Omit<
+      EngineeringSkill,
+      'id' | 'usageCount' | 'successRate' | 'createdAt' | 'updatedAt' | 'status'
+    > & { id?: string; proposedBy?: string }
+  ): EngineeringSkill {
+    const { proposedBy, ...rest } = input;
+    return this.upsert({
+      ...rest,
+      status: 'staged',
+      provenance: rest.provenance || {
+        source: proposedBy ? `synthesis:${proposedBy}` : 'synthesis:agent',
+        sourceKind: 'synthesis',
+        author: proposedBy,
+        createdAt: new Date().toISOString(),
+        refinedAt: new Date().toISOString(),
+      },
+    });
+  }
+
+  approveProposal(id: string, approvedBy: string): EngineeringSkill | null {
+    const idx = this.skills.findIndex((s) => s.id === id);
+    if (idx < 0 || this.skills[idx].status !== 'staged') return null;
+    const now = new Date().toISOString();
+    const skill = this.skills[idx];
+    this.skills[idx] = {
+      ...skill,
+      status: 'active',
+      provenance: {
+        ...normalizeProvenance(skill.provenance, {
+          source: 'synthesis:agent',
+          sourceKind: 'synthesis',
+          createdAt: skill.createdAt,
+        }),
+        approvedBy: approvedBy.trim() || 'operator',
+        approvedAt: now,
+        refinedAt: now,
+      },
+      updatedAt: now,
+    };
+    this.persist();
+    return { ...this.skills[idx] };
+  }
+
+  rejectProposal(id: string, rejectedBy: string): EngineeringSkill | null {
+    const idx = this.skills.findIndex((s) => s.id === id);
+    if (idx < 0 || this.skills[idx].status !== 'staged') return null;
+    const now = new Date().toISOString();
+    const skill = this.skills[idx];
+    this.skills[idx] = {
+      ...skill,
+      status: 'inactive',
+      provenance: {
+        ...normalizeProvenance(skill.provenance, {
+          source: 'synthesis:agent',
+          sourceKind: 'synthesis',
+          createdAt: skill.createdAt,
+        }),
+        approvedBy: undefined,
+        refinedAt: now,
+      },
+      restrictions: [
+        ...skill.restrictions,
+        `Propuesta rechazada por ${rejectedBy.trim() || 'operator'} el ${now.slice(0, 10)}.`,
+      ],
+      updatedAt: now,
+    };
+    this.persist();
+    return { ...this.skills[idx] };
   }
 
   exportJson(): { exportedAt: string; count: number; skills: EngineeringSkill[] } {
@@ -887,10 +1121,26 @@ export class SkillRegistry {
         examples: Array.isArray(item.examples)
           ? item.examples.map((e) => String(e).trim()).filter(Boolean)
           : [],
-        status:
-          item.status === 'active' || item.status === 'inactive' || item.status === 'deprecated'
-            ? item.status
-            : 'active',
+        // Fase 38: importar no activa nada solo; entra staged y Josué
+        // aprueba. Reimportar una existente conserva su estado actual.
+        status: (() => {
+          const existing =
+            typeof item.id === 'string' ? this.get(item.id.trim()) : undefined;
+          return existing ? existing.status : ('staged' as SkillStatus);
+        })(),
+        negativeTriggers: Array.isArray(item.negativeTriggers)
+          ? item.negativeTriggers.map((t) => String(t).trim()).filter(Boolean)
+          : undefined,
+        repoScope: normalizeRepoScope(item.repoScope) || undefined,
+        scripts: Array.isArray(item.scripts)
+          ? item.scripts.map((t) => String(t).trim()).filter(Boolean)
+          : undefined,
+        provenance: {
+          source: 'import:skills-json',
+          sourceKind: 'import' as const,
+          createdAt: new Date().toISOString(),
+          refinedAt: new Date().toISOString(),
+        },
       });
       imported += 1;
     }

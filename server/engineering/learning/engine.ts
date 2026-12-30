@@ -2,7 +2,16 @@ import crypto from 'node:crypto';
 import path from 'node:path';
 import type { StudioStore } from '../../studioStore.ts';
 import type { VersionedPersistenceManager } from '../persistence.ts';
-import type { LearningEntry, LearningState } from '../types.ts';
+import {
+  buildLessonPromptBlock,
+  effectiveLessonRepoScope,
+  makeProvenance,
+  normalizeProvenance,
+  normalizeRepoId,
+  normalizeRepoScope,
+  type LessonPromptBlock,
+} from '../provenance.ts';
+import type { LearningEntry, LearningState, Provenance, RepoScope } from '../types.ts';
 
 const STORE_NAME = 'learnings';
 
@@ -68,6 +77,21 @@ function similarity(a: Set<string>, b: Set<string>): number {
   return hits / (a.size + b.size - hits);
 }
 
+/** Fase 38: lecciones heredadas ganan alcance/procedencia sin inventar origen. */
+function normalizeLoadedLesson(entry: LearningEntry): LearningEntry {
+  const repoScope = effectiveLessonRepoScope(entry) || undefined;
+  return {
+    ...entry,
+    ...(repoScope ? { repoScope } : {}),
+    provenance: normalizeProvenance(entry.provenance, {
+      source: `learning:${entry.origin}`,
+      sourceKind: 'legacy',
+      createdAt: entry.createdAt,
+    }),
+    reuseCount: Math.max(0, Math.floor(entry.reuseCount || 0)),
+  };
+}
+
 export class ContinuousLearningEngine {
   private readonly persistence?: VersionedPersistenceManager;
   private entries: LearningEntry[] = [];
@@ -78,7 +102,7 @@ export class ContinuousLearningEngine {
       const loaded = this.persistence.loadStore<LearningEntry[]>(STORE_NAME, [], {
         validate: (d): d is LearningEntry[] => Array.isArray(d),
       });
-      this.entries = loaded.data;
+      this.entries = loaded.data.map((entry) => normalizeLoadedLesson(entry));
     }
   }
 
@@ -116,8 +140,13 @@ export class ContinuousLearningEngine {
         // effectiveScope === 'private'
         if (reqOwner && e.ownerUid !== reqOwner) return false;
         if (normProject) {
-          const entryProject = normalizeProjectKey(e.projectPath);
-          if (!entryProject || entryProject !== normProject) return false;
+          // Fase 38: la global del dueño se ve en cualquier proyecto; la
+          // de repo solo en el suyo (fail-closed, también en la lista).
+          const scope = effectiveLessonRepoScope(e);
+          if (!scope) return false;
+          if (scope.kind === 'repo' && normalizeRepoId(scope.repoId) !== normalizeRepoId(normProject)) {
+            return false;
+          }
         }
         return true;
       })
@@ -174,6 +203,10 @@ export class ContinuousLearningEngine {
     scope?: 'private' | 'shared';
     projectPath?: string;
     agentId?: string;
+    /** Fase 38: alcance declarado; si falta se deriva del proyecto/global. */
+    repoScope?: RepoScope;
+    provenance?: Partial<Provenance> & { source: string };
+    priority?: number;
   }): LearningEntry {
     const now = new Date().toISOString();
     const cleanOwner = input.ownerUid?.trim() || undefined;
@@ -184,6 +217,26 @@ export class ContinuousLearningEngine {
           ? 'private'
           : 'shared';
     const resolvedOwner = resolvedScope === 'private' ? cleanOwner || 'local' : undefined;
+    // Fase 38: repo_scope explícito manda; si no, proyecto = repo y
+    // compartida sin proyecto = global. Privada sin proyecto queda sin
+    // alcance declarado y la inyección falla cerrado (no se vuelve global).
+    const declaredScope = normalizeRepoScope(input.repoScope);
+    const projectRepoId = normalizeRepoId(input.projectPath);
+    const resolvedRepoScope: RepoScope | undefined =
+      declaredScope ||
+      (projectRepoId
+        ? { kind: 'repo', repoId: projectRepoId }
+        : resolvedScope === 'shared'
+          ? { kind: 'global' }
+          : undefined);
+    const provenanceKind: Provenance['sourceKind'] =
+      input.origin === 'repair_engine'
+        ? 'failure'
+        : input.origin === 'manual'
+          ? 'manual'
+          : input.origin === 'orchestrator' || input.origin === 'workflow'
+            ? 'run'
+            : 'synthesis';
     const candidateTokens = tokenize(`${input.pattern} ${input.trigger} ${input.recommendedAction}`);
 
     // Enforce isolation during duplicate & cluster detection (never merge across users/projects/scopes or legacy unowned entries)
@@ -223,6 +276,9 @@ export class ContinuousLearningEngine {
         new Set([...target.evidence, ...input.evidence.filter(Boolean)])
       ).slice(0, 12);
       target.updatedAt = now;
+      if (target.provenance) {
+        target.provenance = { ...target.provenance, refinedAt: now };
+      }
       this.persist();
       return { ...target };
     }
@@ -250,6 +306,31 @@ export class ContinuousLearningEngine {
       origin: input.origin,
       ownerUid: resolvedOwner,
       scope: resolvedScope,
+      ...(resolvedRepoScope ? { repoScope: resolvedRepoScope } : {}),
+      provenance: input.provenance
+        ? normalizeProvenance(
+            { ...input.provenance, createdAt: now, refinedAt: now },
+            { source: input.provenance.source, sourceKind: provenanceKind, createdAt: now }
+          )
+        : makeProvenance({
+            source:
+              input.evidence.find((e) => /^(run|incident):/.test(e.trim())) ||
+              `learning:${input.origin}`,
+            sourceKind: provenanceKind,
+            author: input.agentId || cleanOwner,
+            agentId: input.agentId,
+            runId: input.evidence
+              .find((e) => e.trim().startsWith('run:'))
+              ?.trim()
+              .slice(4),
+            incidentId: input.evidence
+              .find((e) => e.trim().startsWith('incident:'))
+              ?.trim()
+              .slice(9),
+            now,
+          }),
+      priority: Math.max(-10, Math.min(10, Math.floor(input.priority || 0))),
+      reuseCount: 0,
       projectPath: input.projectPath,
       agentId: input.agentId,
       clusterId: relatedCluster?.clusterId || `cluster-${crypto.randomUUID().slice(0, 6)}`,
@@ -398,7 +479,22 @@ export class ContinuousLearningEngine {
     if (options?.scope === 'global') {
       entry.scope = 'shared';
       entry.ownerUid = undefined;
+      entry.repoScope = { kind: 'global' };
+    } else {
+      // Promover a proyecto ata la lección a ese repo (fail-closed fuera).
+      const repoId = normalizeRepoId(options?.projectPath || entry.projectPath);
+      if (repoId) entry.repoScope = { kind: 'repo', repoId };
     }
+    entry.provenance = {
+      ...normalizeProvenance(entry.provenance, {
+        source: `learning:${entry.origin}`,
+        sourceKind: 'legacy',
+        createdAt: entry.createdAt,
+      }),
+      approvedBy: options?.ownerUid || (isPrivileged ? 'admin' : undefined),
+      approvedAt: now,
+      refinedAt: now,
+    };
     entry.version += 1;
     entry.promotedAt = now;
     entry.updatedAt = now;
@@ -464,6 +560,93 @@ export class ContinuousLearningEngine {
     entry.state = 'Deprecated';
     entry.revertedAt = now;
     entry.updatedAt = now;
+    this.persist();
+    return { ...entry };
+  }
+
+  /**
+   * Fase 38: bloque de lecciones aprobadas en alcance para el prompt de
+   * una corrida de Chat Global. Cuenta el reuso real de las inyectadas.
+   * Una propuesta staged (Candidate/Evaluating) nunca entra aquí.
+   */
+  buildPromptBlock(options: {
+    ownerUid?: string;
+    repoId?: string | null;
+    maxChars?: number;
+    maxCount?: number;
+    recordReuse?: boolean;
+  }): LessonPromptBlock {
+    const block = buildLessonPromptBlock(this.entries, options);
+    if (options.recordReuse !== false && block.includedIds.length > 0) {
+      const now = new Date().toISOString();
+      for (const entry of this.entries) {
+        if (block.includedIds.includes(entry.id)) {
+          entry.reuseCount = Math.max(0, entry.reuseCount || 0) + 1;
+          entry.lastUsedAt = now;
+        }
+      }
+      this.persist();
+    }
+    return block;
+  }
+
+  /** Fase 38: edición visible de una lección (superficie Learning existente). */
+  updateLesson(
+    id: string,
+    patch: {
+      title?: string;
+      pattern?: string;
+      recommendedAction?: string;
+      repoScope?: RepoScope;
+      priority?: number;
+    },
+    ownerUid?: string,
+    access?: LearningAccessOptions
+  ): LearningEntry {
+    const entry = this.entries.find((e) => e.id === id);
+    if (!entry) {
+      throw new LearningAccessError(`Aprendizaje no encontrado: ${id}`, 404);
+    }
+    this.assertMutationAccess(entry, ownerUid, access);
+    if (patch.title?.trim()) entry.title = patch.title.trim();
+    if (patch.pattern?.trim()) entry.pattern = patch.pattern.trim();
+    if (patch.recommendedAction?.trim()) {
+      entry.recommendedAction = patch.recommendedAction.trim();
+    }
+    if (patch.repoScope !== undefined) {
+      const normalized = normalizeRepoScope(patch.repoScope);
+      if (!normalized) {
+        throw new LearningAccessError(
+          'repoScope inválido: usa {kind:"global"} o {kind:"repo",repoId:"..."}.',
+          400
+        );
+      }
+      // Pasar a global es promover a compartido: exige privilegio, igual
+      // que approveAndPromote(scope global).
+      const isPrivileged = Boolean(access?.isAdmin || access?.isSystem);
+      if (normalized.kind === 'global' && entry.scope !== 'shared' && !isPrivileged) {
+        throw new LearningAccessError(
+          'Acceso denegado: pasar una lección privada a global requiere autorización administrativa o del sistema.',
+          403
+        );
+      }
+      entry.repoScope = normalized;
+      if (normalized.kind === 'repo') entry.projectPath = normalized.repoId;
+    }
+    if (patch.priority !== undefined) {
+      entry.priority = Math.max(-10, Math.min(10, Math.floor(patch.priority || 0)));
+    }
+    const now = new Date().toISOString();
+    entry.version += 1;
+    entry.updatedAt = now;
+    entry.provenance = {
+      ...normalizeProvenance(entry.provenance, {
+        source: `learning:${entry.origin}`,
+        sourceKind: 'legacy',
+        createdAt: entry.createdAt,
+      }),
+      refinedAt: now,
+    };
     this.persist();
     return { ...entry };
   }

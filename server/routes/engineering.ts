@@ -85,6 +85,15 @@ const skillUpsertSchema = z.object({
   restrictions: z.array(z.string().max(240)).max(15).default([]),
   examples: z.array(z.string().max(400)).max(10).default([]),
   status: z.enum(['active', 'inactive', 'deprecated']).default('active'),
+  // Fase 38
+  negativeTriggers: z.array(z.string().trim().min(1).max(60)).max(20).default([]),
+  repoScope: z
+    .union([
+      z.object({ kind: z.literal('global') }),
+      z.object({ kind: z.literal('repo'), repoId: z.string().trim().min(1).max(500) }),
+    ])
+    .optional(),
+  scripts: z.array(z.string().trim().min(1).max(200)).max(10).default([]),
 });
 
 const learningRecordSchema = z.object({
@@ -95,6 +104,28 @@ const learningRecordSchema = z.object({
   recommendedAction: z.string().trim().min(5).max(800),
   evidence: z.array(z.string().trim().min(1).max(300)).min(1).max(12),
   confidence: z.coerce.number().min(0).max(1).default(0.65),
+  projectPath: z.string().max(500).optional(),
+  // Fase 38
+  repoScope: z
+    .union([
+      z.object({ kind: z.literal('global') }),
+      z.object({ kind: z.literal('repo'), repoId: z.string().trim().min(1).max(500) }),
+    ])
+    .optional(),
+  priority: z.coerce.number().int().min(-10).max(10).optional(),
+});
+
+const learningPatchSchema = z.object({
+  title: z.string().trim().min(2).max(140).optional(),
+  pattern: z.string().trim().min(5).max(1000).optional(),
+  recommendedAction: z.string().trim().min(5).max(800).optional(),
+  repoScope: z
+    .union([
+      z.object({ kind: z.literal('global') }),
+      z.object({ kind: z.literal('repo'), repoId: z.string().trim().min(1).max(500) }),
+    ])
+    .optional(),
+  priority: z.coerce.number().int().min(-10).max(10).optional(),
   projectPath: z.string().max(500).optional(),
 });
 
@@ -337,13 +368,63 @@ export function createEngineeringRouter(params: {
   router.post('/skills', (req, res) => {
     try {
       const parsed = parseWithSchema(skillUpsertSchema, req.body || {});
-      const skill = core.skills.upsert(parsed);
+      // Fase 38: con scripts declarados entra staged y requiere
+      // aprobación explícita, también si se crea a mano.
+      const skill =
+        parsed.scripts.length > 0 && !parsed.id
+          ? core.skills.proposeSkill({
+              ...parsed,
+              proposedBy: resolveOwnerUid(req),
+              provenance: {
+                source: 'manual:skills-ui-con-scripts',
+                sourceKind: 'manual',
+                author: resolveOwnerUid(req),
+                createdAt: new Date().toISOString(),
+                refinedAt: new Date().toISOString(),
+              },
+            })
+          : core.skills.upsert(parsed);
       res.json({ ok: true, skill, skills: core.skills.list() });
     } catch (err: unknown) {
       res.status(400).json({
         error: redactSecrets(err instanceof Error ? err.message : String(err)),
       });
     }
+  });
+
+  // Fase 38: síntesis de skills = propuesta staged; nunca auto-activación.
+  router.post('/skills/proposals', (req, res) => {
+    try {
+      const parsed = parseWithSchema(skillUpsertSchema, req.body || {});
+      const skill = core.skills.proposeSkill({
+        ...parsed,
+        id: undefined,
+        proposedBy: resolveOwnerUid(req),
+      });
+      res.json({ ok: true, skill, skills: core.skills.list() });
+    } catch (err: unknown) {
+      res.status(400).json({
+        error: redactSecrets(err instanceof Error ? err.message : String(err)),
+      });
+    }
+  });
+
+  router.post('/skills/:id/approve-proposal', (req, res) => {
+    const updated = core.skills.approveProposal(req.params.id, resolveOwnerUid(req));
+    if (!updated) {
+      res.status(404).json({ error: 'Propuesta staged no encontrada.' });
+      return;
+    }
+    res.json({ ok: true, skill: updated, skills: core.skills.list() });
+  });
+
+  router.post('/skills/:id/reject-proposal', (req, res) => {
+    const updated = core.skills.rejectProposal(req.params.id, resolveOwnerUid(req));
+    if (!updated) {
+      res.status(404).json({ error: 'Propuesta staged no encontrada.' });
+      return;
+    }
+    res.json({ ok: true, skill: updated, skills: core.skills.list() });
   });
 
   router.post('/skills/:id/status', (req, res) => {
@@ -354,7 +435,12 @@ export function createEngineeringRouter(params: {
     }
     const updated = core.skills.setStatus(req.params.id, status);
     if (!updated) {
-      res.status(404).json({ error: 'Skill no encontrada.' });
+      const existing = core.skills.get(req.params.id);
+      res.status(existing ? 409 : 404).json({
+        error: existing
+          ? 'Una propuesta staged se activa aprobándola, no con el interruptor de estado.'
+          : 'Skill no encontrada.',
+      });
       return;
     }
     res.json({ ok: true, skill: updated, skills: core.skills.list() });
@@ -449,7 +535,45 @@ export function createEngineeringRouter(params: {
         ownerUid,
         scope: 'private',
         origin: 'manual',
+        provenance: {
+          source: 'manual:learning-ui',
+          sourceKind: 'manual',
+          author: ownerUid,
+        },
       });
+      res.json({
+        ok: true,
+        entry,
+        learnings: core.learning.list({
+          ownerUid,
+          projectPath,
+          includeShared: true,
+          isAdmin,
+        }),
+      });
+    } catch (err: unknown) {
+      sendLearningError(res, err);
+    }
+  });
+
+  router.patch('/learnings/:id', (req, res) => {
+    try {
+      const ownerUid = resolveOwnerUid(req);
+      const isAdmin = isAuthorizedLearningAdmin(req);
+      const parsed = parseWithSchema(learningPatchSchema, req.body || {});
+      const projectPath = resolveLearningProjectPath(req, ownerUid);
+      const entry = core.learning.updateLesson(
+        req.params.id,
+        {
+          title: parsed.title,
+          pattern: parsed.pattern,
+          recommendedAction: parsed.recommendedAction,
+          repoScope: parsed.repoScope,
+          priority: parsed.priority,
+        },
+        ownerUid,
+        { isAdmin, projectPath }
+      );
       res.json({
         ok: true,
         entry,

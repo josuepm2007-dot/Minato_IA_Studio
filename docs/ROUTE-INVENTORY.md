@@ -4,8 +4,8 @@ Generado por `node scripts/route-inventory.mjs` (Fase 3, 2026-12-27). No editar 
 
 ## Resumen
 
-- Rutas declaradas: **401** (DELETE 21, GET 144, PATCH 8, POST 225, PUT 3).
-- autenticada: **389**
+- Rutas declaradas: **405** (DELETE 21, GET 144, PATCH 9, POST 228, PUT 3).
+- autenticada: **393**
 - pública: **9**
 - token: **3**
 - Middleware con token propio fuera del conteo: `ALL /live-preview/*` (token de vista previa firmado, TTL 2 h, aislamiento por proyecto; `createLivePreviewMiddleware` en `server/routes/liveStudio.ts`).
@@ -150,46 +150,50 @@ Generado por `node scripts/route-inventory.mjs` (Fase 3, 2026-12-27). No editar 
 | GET | `/api/documents/:id/download` | autenticada | server/routes/studio.ts:323 |
 | POST | `/api/documents/:id/restore` | autenticada | server/routes/studio.ts:280 |
 | GET | `/api/documents/:id/versions` | autenticada | server/routes/studio.ts:264 |
-| GET | `/api/engineering/bus` | autenticada | server/routes/engineering.ts:870 |
-| GET | `/api/engineering/capabilities` | autenticada | server/routes/engineering.ts:888 |
-| POST | `/api/engineering/capabilities/:id/self-test` | autenticada | server/routes/engineering.ts:913 |
-| POST | `/api/engineering/capabilities/resolve` | autenticada | server/routes/engineering.ts:892 |
-| GET | `/api/engineering/evaluations` | autenticada | server/routes/engineering.ts:571 |
-| POST | `/api/engineering/evaluations/run-suite` | autenticada | server/routes/engineering.ts:579 |
-| GET | `/api/engineering/extensions` | autenticada | server/routes/engineering.ts:955 |
-| POST | `/api/engineering/extensions` | autenticada | server/routes/engineering.ts:961 |
-| DELETE | `/api/engineering/extensions/:id` | autenticada | server/routes/engineering.ts:998 |
-| POST | `/api/engineering/extensions/:id/toggle` | autenticada | server/routes/engineering.ts:978 |
-| GET | `/api/engineering/learnings` | autenticada | server/routes/engineering.ts:422 |
-| POST | `/api/engineering/learnings/:id/approve` | autenticada | server/routes/engineering.ts:492 |
-| POST | `/api/engineering/learnings/:id/evaluate` | autenticada | server/routes/engineering.ts:468 |
-| POST | `/api/engineering/learnings/:id/reject` | autenticada | server/routes/engineering.ts:521 |
-| POST | `/api/engineering/learnings/:id/revert` | autenticada | server/routes/engineering.ts:546 |
-| POST | `/api/engineering/learnings/record` | autenticada | server/routes/engineering.ts:440 |
-| GET | `/api/engineering/overview` | autenticada | server/routes/engineering.ts:137 |
-| POST | `/api/engineering/persistence/backup` | autenticada | server/routes/engineering.ts:821 |
-| GET | `/api/engineering/persistence/health` | autenticada | server/routes/engineering.ts:807 |
-| POST | `/api/engineering/persistence/rollback` | autenticada | server/routes/engineering.ts:839 |
-| POST | `/api/engineering/preflight` | autenticada | server/routes/engineering.ts:929 |
-| GET | `/api/engineering/quality-gates` | autenticada | server/routes/engineering.ts:590 |
-| POST | `/api/engineering/quality-gates` | autenticada | server/routes/engineering.ts:599 |
-| POST | `/api/engineering/security-audit` | autenticada | server/routes/engineering.ts:627 |
-| GET | `/api/engineering/skills` | autenticada | server/routes/engineering.ts:330 |
-| POST | `/api/engineering/skills` | autenticada | server/routes/engineering.ts:337 |
-| POST | `/api/engineering/skills/:id/status` | autenticada | server/routes/engineering.ts:349 |
-| POST | `/api/engineering/skills/:id/test` | autenticada | server/routes/engineering.ts:363 |
-| GET | `/api/engineering/skills/export` | autenticada | server/routes/engineering.ts:372 |
-| POST | `/api/engineering/skills/import` | autenticada | server/routes/engineering.ts:376 |
-| GET | `/api/engineering/workflows` | autenticada | server/routes/engineering.ts:163 |
-| POST | `/api/engineering/workflows/run` | autenticada | server/routes/engineering.ts:170 |
-| POST | `/api/engineering/workflows/runs/:runId/cancel` | autenticada | server/routes/engineering.ts:320 |
-| POST | `/api/engineering/workflows/runs/:runId/pause` | autenticada | server/routes/engineering.ts:302 |
-| POST | `/api/engineering/workflows/runs/:runId/resume` | autenticada | server/routes/engineering.ts:311 |
-| GET | `/api/engineering/worktrees` | autenticada | server/routes/engineering.ts:652 |
-| POST | `/api/engineering/worktrees/cleanup` | autenticada | server/routes/engineering.ts:779 |
-| POST | `/api/engineering/worktrees/create` | autenticada | server/routes/engineering.ts:679 |
-| POST | `/api/engineering/worktrees/diff` | autenticada | server/routes/engineering.ts:705 |
-| POST | `/api/engineering/worktrees/merge` | autenticada | server/routes/engineering.ts:732 |
+| GET | `/api/engineering/bus` | autenticada | server/routes/engineering.ts:994 |
+| GET | `/api/engineering/capabilities` | autenticada | server/routes/engineering.ts:1012 |
+| POST | `/api/engineering/capabilities/:id/self-test` | autenticada | server/routes/engineering.ts:1037 |
+| POST | `/api/engineering/capabilities/resolve` | autenticada | server/routes/engineering.ts:1016 |
+| GET | `/api/engineering/evaluations` | autenticada | server/routes/engineering.ts:695 |
+| POST | `/api/engineering/evaluations/run-suite` | autenticada | server/routes/engineering.ts:703 |
+| GET | `/api/engineering/extensions` | autenticada | server/routes/engineering.ts:1079 |
+| POST | `/api/engineering/extensions` | autenticada | server/routes/engineering.ts:1085 |
+| DELETE | `/api/engineering/extensions/:id` | autenticada | server/routes/engineering.ts:1122 |
+| POST | `/api/engineering/extensions/:id/toggle` | autenticada | server/routes/engineering.ts:1102 |
+| GET | `/api/engineering/learnings` | autenticada | server/routes/engineering.ts:508 |
+| PATCH | `/api/engineering/learnings/:id` | autenticada | server/routes/engineering.ts:559 |
+| POST | `/api/engineering/learnings/:id/approve` | autenticada | server/routes/engineering.ts:616 |
+| POST | `/api/engineering/learnings/:id/evaluate` | autenticada | server/routes/engineering.ts:592 |
+| POST | `/api/engineering/learnings/:id/reject` | autenticada | server/routes/engineering.ts:645 |
+| POST | `/api/engineering/learnings/:id/revert` | autenticada | server/routes/engineering.ts:670 |
+| POST | `/api/engineering/learnings/record` | autenticada | server/routes/engineering.ts:526 |
+| GET | `/api/engineering/overview` | autenticada | server/routes/engineering.ts:168 |
+| POST | `/api/engineering/persistence/backup` | autenticada | server/routes/engineering.ts:945 |
+| GET | `/api/engineering/persistence/health` | autenticada | server/routes/engineering.ts:931 |
+| POST | `/api/engineering/persistence/rollback` | autenticada | server/routes/engineering.ts:963 |
+| POST | `/api/engineering/preflight` | autenticada | server/routes/engineering.ts:1053 |
+| GET | `/api/engineering/quality-gates` | autenticada | server/routes/engineering.ts:714 |
+| POST | `/api/engineering/quality-gates` | autenticada | server/routes/engineering.ts:723 |
+| POST | `/api/engineering/security-audit` | autenticada | server/routes/engineering.ts:751 |
+| GET | `/api/engineering/skills` | autenticada | server/routes/engineering.ts:361 |
+| POST | `/api/engineering/skills` | autenticada | server/routes/engineering.ts:368 |
+| POST | `/api/engineering/skills/:id/approve-proposal` | autenticada | server/routes/engineering.ts:412 |
+| POST | `/api/engineering/skills/:id/reject-proposal` | autenticada | server/routes/engineering.ts:421 |
+| POST | `/api/engineering/skills/:id/status` | autenticada | server/routes/engineering.ts:430 |
+| POST | `/api/engineering/skills/:id/test` | autenticada | server/routes/engineering.ts:449 |
+| GET | `/api/engineering/skills/export` | autenticada | server/routes/engineering.ts:458 |
+| POST | `/api/engineering/skills/import` | autenticada | server/routes/engineering.ts:462 |
+| POST | `/api/engineering/skills/proposals` | autenticada | server/routes/engineering.ts:396 |
+| GET | `/api/engineering/workflows` | autenticada | server/routes/engineering.ts:194 |
+| POST | `/api/engineering/workflows/run` | autenticada | server/routes/engineering.ts:201 |
+| POST | `/api/engineering/workflows/runs/:runId/cancel` | autenticada | server/routes/engineering.ts:351 |
+| POST | `/api/engineering/workflows/runs/:runId/pause` | autenticada | server/routes/engineering.ts:333 |
+| POST | `/api/engineering/workflows/runs/:runId/resume` | autenticada | server/routes/engineering.ts:342 |
+| GET | `/api/engineering/worktrees` | autenticada | server/routes/engineering.ts:776 |
+| POST | `/api/engineering/worktrees/cleanup` | autenticada | server/routes/engineering.ts:903 |
+| POST | `/api/engineering/worktrees/create` | autenticada | server/routes/engineering.ts:803 |
+| POST | `/api/engineering/worktrees/diff` | autenticada | server/routes/engineering.ts:829 |
+| POST | `/api/engineering/worktrees/merge` | autenticada | server/routes/engineering.ts:856 |
 | GET | `/api/files/:id` | autenticada | server/routes/chat.ts:387 |
 | POST | `/api/files/analyze` | autenticada | server/routes/chat.ts:267 |
 | GET | `/api/formats` | autenticada | server/routes/chat.ts:263 |

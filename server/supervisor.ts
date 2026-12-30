@@ -1834,6 +1834,16 @@ Si el error es externo (API Key, cuota, red) y no requiere editar código del pr
         ownerUid,
         scope: ownerUid && ownerUid !== 'system' ? 'private' : 'shared',
         projectPath: projectRoot,
+        repoScope: projectRoot
+          ? { kind: 'repo', repoId: projectRoot }
+          : { kind: 'global' },
+        provenance: {
+          source: `incident:${incident.id}`,
+          sourceKind: 'correction',
+          author: 'repair-engine',
+          agentId: 'repair-engine',
+          incidentId: incident.id,
+        },
       });
     }
 

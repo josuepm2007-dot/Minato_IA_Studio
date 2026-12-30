@@ -264,6 +264,8 @@ export class SkillExecutionEngine {
     availableTools: UniversalToolDescriptor[];
     explicitSkillIds?: string[];
     strictToolCheck?: boolean;
+    /** Fase 38: repo actual; skill de otro repo o con trigger negativo no entra. */
+    repoId?: string | null;
   }): SkillExecutionRecord[] {
     if (!this.registry) return [];
     const executionId = `skrun-${crypto.randomUUID().slice(0, 8)}`;
@@ -276,7 +278,15 @@ export class SkillExecutionEngine {
 
     if (options.explicitSkillIds && options.explicitSkillIds.length > 0) {
       for (const id of options.explicitSkillIds) {
-        if (activeById.has(id)) {
+        const explicit = activeById.get(id);
+        // Ni explícita entra fuera de su repo o con trigger negativo.
+        if (
+          explicit &&
+          this.registry.isSkillInScope(explicit, {
+            instruction: options.instruction,
+            repoId: options.repoId,
+          })
+        ) {
           selectedMap.set(id, { matchedTriggers: ['explicit'] });
         }
       }
@@ -284,6 +294,7 @@ export class SkillExecutionEngine {
 
     const rationalized = this.registry.selectSkillsWithRationale({
       instruction: lower,
+      repoId: options.repoId,
     });
     for (const entry of rationalized) {
       if (!selectedMap.has(entry.skill.id)) {
@@ -298,7 +309,15 @@ export class SkillExecutionEngine {
       const skill = activeById.get(currentId);
       if (!skill) continue;
       for (const depId of skill.dependencies || []) {
-        if (!visited.has(depId) && activeById.has(depId)) {
+        const depSkill = activeById.get(depId);
+        if (
+          !visited.has(depId) &&
+          depSkill &&
+          this.registry.isSkillInScope(depSkill, {
+            instruction: options.instruction,
+            repoId: options.repoId,
+          })
+        ) {
           visited.add(depId);
           queue.push(depId);
           if (!selectedMap.has(depId)) {

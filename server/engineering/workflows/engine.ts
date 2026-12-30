@@ -1006,6 +1006,7 @@ export class WorkflowEngine {
           });
           const selectedSkills = options.skills.selectSkillsForTask({
             instruction: run.objective,
+            repoId: effectiveRoot,
           });
           run.artifacts.contextSnapshot = ctx.snapshot;
           run.artifacts.selectedSkills = selectedSkills.map((s) => ({

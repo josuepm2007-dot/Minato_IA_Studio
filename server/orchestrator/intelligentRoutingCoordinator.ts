@@ -629,6 +629,7 @@ export function planUniversalRouting(input: UniversalRoutingPlanInput): Universa
         availableTools,
         explicitSkillIds: input.explicitSkillIds,
         strictToolCheck: input.strictToolCheck,
+        repoId: input.canonicalProjectRoot || null,
       })
     : [];
 
