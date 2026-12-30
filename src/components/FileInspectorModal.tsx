@@ -93,7 +93,7 @@ export function FileDetailsModal({
           <div className="flex min-w-0 items-center gap-2.5">
             <FileSearch size={17} className="shrink-0 text-sky-400" />
             <div className="min-w-0">
-              <h3 className="truncate text-[14.5px] font-semibold text-slate-100">
+              <h3 className="truncate text-[14px] font-semibold text-slate-100">
                 {attachment.filename}
               </h3>
               <p className="tabular-nums text-[12px] text-slate-400">
@@ -114,27 +114,27 @@ export function FileDetailsModal({
 
         <div className="min-h-0 flex-1 space-y-5 overflow-y-auto p-5">
           {/* Validation summary */}
-          <div className="grid grid-cols-1 gap-3 border-b border-slate-800/80 pb-4 text-[12.5px] sm:grid-cols-2">
+          <div className="grid grid-cols-1 gap-3 border-b border-slate-800/80 pb-4 text-[12px] sm:grid-cols-2">
             <div>
-              <span className="text-slate-500">Estado de validación: </span>
+              <span className="text-slate-400">Estado de validación: </span>
               <span className={`font-semibold ${val.colorClass}`}>
                 {val.label}
               </span>
             </div>
             <div>
-              <span className="text-slate-500">Detección: </span>
+              <span className="text-slate-400">Detección: </span>
               <span className="text-slate-200">
                 {detectionMethodLabel(attachment.detectionMethod)}
               </span>
             </div>
             <div>
-              <span className="text-slate-500">MIME detectado: </span>
+              <span className="text-slate-400">MIME detectado: </span>
               <span className="font-mono text-sky-300">
                 {attachment.mimeType}
               </span>
             </div>
             <div>
-              <span className="text-slate-500">SHA-256: </span>
+              <span className="text-slate-400">SHA-256: </span>
               <span className="font-mono text-slate-300">
                 {attachment.sha256.slice(0, 20)}...
               </span>
@@ -143,7 +143,7 @@ export function FileDetailsModal({
 
           {/* Alerts / Warnings */}
           {(attachment.errors.length > 0 || attachment.warnings.length > 0) && (
-            <div className="space-y-2 rounded-lg border border-amber-500/30 bg-amber-500/5 p-3.5 text-[12.5px]">
+            <div className="space-y-2 rounded-lg border border-amber-500/30 bg-amber-500/5 p-3.5 text-[12px]">
               {attachment.errors.map((e, idx) => (
                 <div key={`e-${idx}`} className="flex items-start gap-2 text-rose-300">
                   <ShieldAlert size={14} className="mt-0.5 shrink-0" />
@@ -169,7 +169,7 @@ export function FileDetailsModal({
               <h4 className="text-[12px] font-semibold text-slate-400">
                 Metadatos extraídos
               </h4>
-              <dl className="divide-y divide-slate-800/70 rounded-lg border border-slate-800 bg-[#090c14] px-3.5 text-[12.5px]">
+              <dl className="divide-y divide-slate-800/70 rounded-lg border border-slate-800 bg-[#090c14] px-3.5 text-[12px]">
                 {Object.entries(attachment.metadata).map(([k, v]) => (
                   <div
                     key={k}
@@ -191,7 +191,7 @@ export function FileDetailsModal({
               <h4 className="text-[12px] font-semibold text-slate-400">
                 Contenido / estructura extraída para la IA
               </h4>
-              <span className="tabular-nums text-[11.5px] text-slate-500">
+              <span className="tabular-nums text-[12px] text-slate-400">
                 {loading
                   ? 'Cargando...'
                   : `${attachment.extractedLength.toLocaleString('es-ES')} caracteres`}
@@ -255,7 +255,7 @@ export function FormatCatalogModal({
           <div className="flex items-center gap-2.5">
             <Database size={17} className="shrink-0 text-indigo-400" />
             <div>
-              <h3 className="text-[14.5px] font-semibold text-slate-100">
+              <h3 className="text-[14px] font-semibold text-slate-100">
                 Base de datos de formatos de MINATO Beta
               </h3>
               <p className="tabular-nums text-[12px] text-slate-400">
@@ -281,12 +281,12 @@ export function FormatCatalogModal({
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             placeholder="Buscar extensión (.pdf, .gguf, .sqlite, .dwg...) o formato..."
-            className="field-input min-w-[220px] flex-1 py-1.5 text-[12.5px]"
+            className="field-input min-w-[220px] flex-1 py-1.5 text-[12px]"
           />
           <select
             value={category}
             onChange={(e) => setCategory(e.target.value)}
-            className="field-input py-1.5 text-[12.5px]"
+            className="field-input py-1.5 text-[12px]"
           >
             <option value="all">Todas las categorías</option>
             {catalog?.categories.map((c) => (
@@ -298,8 +298,8 @@ export function FormatCatalogModal({
         </div>
 
         <div className="min-h-0 flex-1 overflow-y-auto">
-          <table className="w-full border-collapse text-left text-[12.5px]">
-            <thead className="sticky top-0 border-b border-slate-800 bg-[#0b0f19] text-[11.5px] font-semibold text-slate-400">
+          <table className="w-full border-collapse text-left text-[12px]">
+            <thead className="sticky top-0 border-b border-slate-800 bg-[#0b0f19] text-[12px] font-semibold text-slate-400">
               <tr>
                 <th className="px-5 py-2.5">Formato</th>
                 <th className="px-4 py-2.5">Extensiones</th>
@@ -316,11 +316,11 @@ export function FormatCatalogModal({
                   <tr key={f.id} className="hover:bg-slate-800/30">
                     <td className="px-5 py-3 align-top">
                       <div className="font-medium text-slate-100">{f.name}</div>
-                      <div className="mt-0.5 text-[11.5px] text-slate-400">
+                      <div className="mt-0.5 text-[12px] text-slate-400">
                         {f.description}
                       </div>
                     </td>
-                    <td className="max-w-xs px-4 py-3 align-top font-mono text-[11.5px] text-sky-300">
+                    <td className="max-w-xs px-4 py-3 align-top font-mono text-[12px] text-sky-300">
                       {f.extensions.slice(0, 12).join(' ')}
                       {f.extensions.length > 12
                         ? ` +${f.extensions.length - 12}`
@@ -329,7 +329,7 @@ export function FormatCatalogModal({
                     <td className="whitespace-nowrap px-4 py-3 align-top text-slate-300">
                       {catName}
                     </td>
-                    <td className="whitespace-nowrap px-5 py-3 align-top text-[11.5px]">
+                    <td className="whitespace-nowrap px-5 py-3 align-top text-[12px]">
                       <div className="flex items-center gap-1.5 text-emerald-400">
                         <CheckCircle2 size={12} />
                         <span>
@@ -342,7 +342,7 @@ export function FormatCatalogModal({
                                 : 'Firma y cabecera'}
                         </span>
                       </div>
-                      <div className="mt-0.5 font-mono text-slate-500">
+                      <div className="mt-0.5 font-mono text-slate-400">
                         {f.signatures.length > 0
                           ? `Firma binaria (${f.signatures.length})`
                           : 'Por extensión / texto'}

@@ -78,7 +78,7 @@ export function ApplyDiffReviewModal({
                   />
                   {f.path}
                 </label>
-                <span className="rounded border border-slate-700 px-1.5 py-0.5 text-[10.5px] text-slate-300">
+                <span className="rounded border border-slate-700 px-1.5 py-0.5 text-[11px] text-slate-300">
                   {f.action === 'delete'
                     ? 'eliminar'
                     : f.exists
@@ -97,7 +97,7 @@ export function ApplyDiffReviewModal({
                 </button>
               </div>
               {f.action === 'delete' && !f.blockedReason && (
-                <label className="mt-1.5 flex items-center gap-1.5 text-[11.5px] text-amber-300">
+                <label className="mt-1.5 flex items-center gap-1.5 text-[12px] text-amber-300">
                   <input
                     type="checkbox"
                     checked={Boolean(deleteConfirmed[f.path])}

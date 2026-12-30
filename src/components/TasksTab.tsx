@@ -276,7 +276,7 @@ export function TasksTab({ tasks, tasksMeta, onRefreshTasks, onAlert }: TasksTab
 
       <div className="min-h-0 flex-1 overflow-y-auto px-6 py-5">
         {filtered.length === 0 ? (
-          <div className="mx-auto max-w-xl rounded-xl border border-dashed border-slate-800 p-10 text-center text-[13px] text-slate-500">
+          <div className="mx-auto max-w-xl rounded-xl border border-dashed border-slate-800 p-10 text-center text-[13px] text-slate-400">
             No hay tareas registradas con los filtros actuales.
           </div>
         ) : (
@@ -293,7 +293,7 @@ export function TasksTab({ tasks, tasksMeta, onRefreshTasks, onAlert }: TasksTab
                   <div className="flex flex-wrap items-start justify-between gap-3">
                     <div className="min-w-0 flex-1 space-y-1.5">
                       <div className="flex flex-wrap items-center gap-2">
-                        <span className="rounded border border-slate-700 bg-slate-900 px-1.5 py-0.5 font-mono text-[10.5px] text-slate-300">
+                        <span className="rounded border border-slate-700 bg-slate-900 px-1.5 py-0.5 font-mono text-[11px] text-slate-300">
                           {TYPE_LABELS[task.type] || task.type}
                         </span>
                         <span
@@ -310,12 +310,12 @@ export function TasksTab({ tasks, tasksMeta, onRefreshTasks, onAlert }: TasksTab
                           {st.label}
                         </span>
                         {isPartialTask(task) && (
-                          <span className="rounded border border-amber-500/40 bg-amber-500/15 px-1.5 py-0.5 text-[10.5px] font-semibold text-amber-200">
+                          <span className="rounded border border-amber-500/40 bg-amber-500/15 px-1.5 py-0.5 text-[11px] font-semibold text-amber-200">
                             Parcial
                           </span>
                         )}
                         {task.meta?.interrupted === true && (
-                          <span className="rounded border border-fuchsia-500/40 bg-fuchsia-500/15 px-1.5 py-0.5 text-[10.5px] font-semibold text-fuchsia-200">
+                          <span className="rounded border border-fuchsia-500/40 bg-fuchsia-500/15 px-1.5 py-0.5 text-[11px] font-semibold text-fuchsia-200">
                             Interrumpida al reiniciar
                           </span>
                         )}
@@ -324,19 +324,19 @@ export function TasksTab({ tasks, tasksMeta, onRefreshTasks, onAlert }: TasksTab
                             {task.priority}
                           </span>
                         )}
-                        <span className="font-mono text-[10.5px] text-slate-500">
+                        <span className="font-mono text-[11px] text-slate-400">
                           {task.id}
                         </span>
                       </div>
 
-                      <h3 className="text-[13.5px] font-semibold text-slate-100">
+                      <h3 className="text-[14px] font-semibold text-slate-100">
                         {task.title}
                       </h3>
                       {task.description && (
                         <p className="text-[12px] text-slate-400">{task.description}</p>
                       )}
 
-                      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11.5px] text-slate-400">
+                      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[12px] text-slate-400">
                         {task.projectId && (
                           <span className="font-mono text-cyan-300">
                             Proyecto: {task.projectId}
@@ -368,7 +368,7 @@ export function TasksTab({ tasks, tasksMeta, onRefreshTasks, onAlert }: TasksTab
                             {task.durationMs} ms
                           </span>
                         )}
-                        <span className="font-mono text-[11px] text-slate-500">
+                        <span className="font-mono text-[11px] text-slate-400">
                           {new Date(task.startedAt).toLocaleString()}
                         </span>
                       </div>
@@ -446,7 +446,7 @@ export function TasksTab({ tasks, tasksMeta, onRefreshTasks, onAlert }: TasksTab
                       {task.subtasks.map((sub) => (
                         <div
                           key={sub.id}
-                          className="flex items-center justify-between gap-2 rounded-lg border border-slate-800/80 bg-slate-950/45 px-2.5 py-1.5 text-[11.5px]"
+                          className="flex items-center justify-between gap-2 rounded-lg border border-slate-800/80 bg-slate-950/45 px-2.5 py-1.5 text-[12px]"
                         >
                           <span className="truncate text-slate-200">{sub.title}</span>
                           <span className="shrink-0 font-mono text-[10px] text-slate-400">
@@ -464,7 +464,7 @@ export function TasksTab({ tasks, tasksMeta, onRefreshTasks, onAlert }: TasksTab
                   )}
 
                   {task.error && (
-                    <div className="rounded-lg border border-rose-500/30 bg-rose-500/10 px-3 py-2 font-mono text-[11.5px] text-rose-200">
+                    <div className="rounded-lg border border-rose-500/30 bg-rose-500/10 px-3 py-2 font-mono text-[12px] text-rose-200">
                       {task.error}
                     </div>
                   )}

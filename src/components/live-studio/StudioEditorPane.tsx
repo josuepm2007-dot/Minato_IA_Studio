@@ -83,7 +83,7 @@ export function StudioEditorPane({
                     return (
                       <div
                         key={tab.path}
-                        className={`flex max-w-[230px] shrink-0 items-center gap-1.5 rounded-md border px-2.5 py-1 text-[11.5px] transition-colors ${
+                        className={`flex max-w-[230px] shrink-0 items-center gap-1.5 rounded-md border px-2.5 py-1 text-[12px] transition-colors ${
                           active
                             ? 'border-sky-400/40 bg-sky-500/14 text-slate-100 shadow-[inset_0_-2px_0_rgba(56,189,248,0.85)]'
                             : 'border-transparent bg-slate-900/50 text-slate-400 hover:border-sky-400/20 hover:text-slate-200'
@@ -123,7 +123,7 @@ export function StudioEditorPane({
                               setActiveTabPath(remaining[0]?.path || '');
                             }
                           }}
-                          className="rounded p-0.5 text-slate-500 hover:text-rose-300"
+                          className="rounded p-0.5 text-slate-400 hover:text-rose-300"
                           aria-label={`Cerrar ${tab.path}`}
                         >
                           <X size={11} />
@@ -166,7 +166,7 @@ export function StudioEditorPane({
                       type="button"
                       disabled={!isDirty || savingPath === activeTab.path}
                       onClick={handleSaveActiveFile}
-                      className="btn-base btn-primary px-2.5 py-1 text-[11.5px]"
+                      className="btn-base btn-primary px-2.5 py-1 text-[12px]"
                       title="Guardar cambios con backup automático (Ctrl+S)"
                     >
                       <Save size={12} />
@@ -206,7 +206,7 @@ export function StudioEditorPane({
 
               {/* Concurrent edit conflict resolution banner */}
               {activeTab?.conflict && (
-                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-amber-500/40 bg-amber-500/12 px-3 py-2 text-[11.5px] text-amber-100">
+                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-amber-500/40 bg-amber-500/12 px-3 py-2 text-[12px] text-amber-100">
                   <div className="min-w-0 flex-1">
                     <span className="font-semibold text-amber-200">
                       Conflicto de edición ({activeTab.conflict.modifiedBy}):
@@ -247,7 +247,7 @@ export function StudioEditorPane({
                   <div
                     ref={gutterRef}
                     aria-hidden="true"
-                    className="w-12 shrink-0 select-none overflow-hidden border-r border-[var(--border-hairline)] bg-[#060911] py-3 pr-2 text-right font-mono text-[12px] leading-[1.6] text-slate-600 tabular-nums"
+                    className="w-12 shrink-0 select-none overflow-hidden border-r border-[var(--border-hairline)] bg-[#060911] py-3 pr-2 text-right font-mono text-[12px] leading-[1.6] text-slate-400 tabular-nums"
                   >
                     {activeLines.map((_, idx) => (
                       <div key={idx}>{idx + 1}</div>
@@ -259,7 +259,7 @@ export function StudioEditorPane({
                     <pre
                       ref={codeHighlightRef}
                       aria-hidden="true"
-                      className="pointer-events-none absolute inset-0 m-0 overflow-hidden whitespace-pre p-3 font-mono text-[12.5px] leading-[1.6] text-slate-200"
+                      className="pointer-events-none absolute inset-0 m-0 overflow-hidden whitespace-pre p-3 font-mono text-[12px] leading-[1.6] text-slate-200"
                     >
                       {highlightedLineNodes}
                     </pre>
@@ -281,17 +281,17 @@ export function StudioEditorPane({
                         );
                         updateCursorFromEvent(e.currentTarget);
                       }}
-                      className="relative z-10 h-full w-full resize-none overflow-auto whitespace-pre border-0 bg-transparent p-3 font-mono text-[12.5px] leading-[1.6] text-transparent caret-sky-400 outline-none selection:bg-sky-500/30"
+                      className="relative z-10 h-full w-full resize-none overflow-auto whitespace-pre border-0 bg-transparent p-3 font-mono text-[12px] leading-[1.6] text-transparent caret-sky-400 outline-none selection:bg-sky-500/30"
                     />
                   </div>
                 </div>
               ) : (
                 <div className="flex flex-1 flex-col items-center justify-center p-6 text-center text-slate-400">
-                  <FileCode2 size={32} className="mb-2 text-slate-600" />
+                  <FileCode2 size={32} className="mb-2 text-slate-400" />
                   <p className="text-[13px] font-medium text-slate-300">
                     Selecciona un archivo en el explorador para editarlo
                   </p>
-                  <p className="mt-1 text-[12px] text-slate-500">
+                  <p className="mt-1 text-[12px] text-slate-400">
                     Los cambios realizados por agentes o manualmente crean respaldos automáticos.
                   </p>
                 </div>

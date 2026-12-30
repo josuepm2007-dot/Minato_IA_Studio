@@ -54,7 +54,7 @@ export function StudioExplorer({
               style={{ width: `${explorerWidth}px` }}
             >
               <div className="flex items-center justify-between border-b border-[var(--border-hairline)] px-2.5 py-2">
-                <span className="text-[11.5px] font-semibold uppercase tracking-wider text-slate-400">
+                <span className="text-[12px] font-semibold uppercase tracking-wider text-slate-400">
                   Explorador
                 </span>
                 <div className="flex items-center gap-1">
@@ -87,7 +87,7 @@ export function StudioExplorer({
 
               {/* Search bar (Files vs Global Code Search) */}
               <div className="space-y-1.5 border-b border-[var(--border-hairline)] p-2">
-                <div className="flex gap-1 text-[10.5px]">
+                <div className="flex gap-1 text-[11px]">
                   <button
                     type="button"
                     onClick={() => setSearchMode('files')}
@@ -114,7 +114,7 @@ export function StudioExplorer({
                 <form onSubmit={handleGlobalSearch} className="relative">
                   <Search
                     size={13}
-                    className="pointer-events-none absolute top-1/2 left-2.5 -translate-y-1/2 text-[#64759B]"
+                    className="pointer-events-none absolute top-1/2 left-2.5 -translate-y-1/2 text-[#8EA0C2]"
                   />
                   <input
                     type="text"
@@ -125,7 +125,7 @@ export function StudioExplorer({
                         ? 'Filtrar archivos...'
                         : 'Buscar texto y Enter...'
                     }
-                    className="field-input w-full py-1.5 pr-2 pl-8 text-[11.5px]"
+                    className="field-input w-full py-1.5 pr-2 pl-8 text-[12px]"
                   />
                 </form>
               </div>
@@ -133,17 +133,17 @@ export function StudioExplorer({
               {/* File Tree or Global Code Search Results */}
               <div className="min-h-0 flex-1 overflow-y-auto p-1.5">
                 {loading ? (
-                  <div className="p-3 text-[12px] text-slate-500">
+                  <div className="p-3 text-[12px] text-slate-400">
                     Cargando proyecto...
                   </div>
                 ) : searchMode === 'code' ? (
                   <div className="space-y-1">
                     {searchingCode ? (
-                      <div className="p-2 text-[11.5px] text-slate-400">
+                      <div className="p-2 text-[12px] text-slate-400">
                         Buscando en archivos...
                       </div>
                     ) : codeMatches.length === 0 ? (
-                      <div className="p-2 text-[11.5px] text-slate-500">
+                      <div className="p-2 text-[12px] text-slate-400">
                         Escribe un término y presiona Enter para buscar en todo el proyecto.
                       </div>
                     ) : (
@@ -154,12 +154,12 @@ export function StudioExplorer({
                           onClick={() => openFileInEditor(m.path)}
                           className="w-full rounded-md border border-transparent px-2 py-1.5 text-left transition-colors hover:border-sky-500/30 hover:bg-slate-800/55"
                         >
-                          <div className="flex items-center justify-between gap-1.5 font-mono text-[10.5px] text-sky-300">
+                          <div className="flex items-center justify-between gap-1.5 font-mono text-[11px] text-sky-300">
                             <span className="flex min-w-0 items-center gap-1.5 truncate">
                               <FileTypeIcon path={m.path} size={13} />
                               <span className="truncate">{m.path}</span>
                             </span>
-                            <span className="shrink-0 text-slate-500">:{m.line}</span>
+                            <span className="shrink-0 text-slate-400">:{m.line}</span>
                           </div>
                           <div className="truncate pl-5 font-mono text-[11px] text-slate-400">
                             {m.preview}
@@ -169,7 +169,7 @@ export function StudioExplorer({
                     )}
                   </div>
                 ) : fileTree.length === 0 ? (
-                  <div className="p-3 text-[12px] text-slate-500">
+                  <div className="p-3 text-[12px] text-slate-400">
                     Sin archivos que coincidan.
                   </div>
                 ) : (
@@ -178,7 +178,7 @@ export function StudioExplorer({
               </div>
 
               {/* Explorer Footer attribution legend */}
-              <div className="flex items-center justify-between border-t border-[var(--border-hairline)] px-2.5 py-1.5 text-[10.5px] text-slate-500">
+              <div className="flex items-center justify-between border-t border-[var(--border-hairline)] px-2.5 py-1.5 text-[11px] text-slate-400">
                 <span>{snapshot?.files.length || 0} archivos</span>
                 <span>N=Nuevo · M=Editado</span>
               </div>

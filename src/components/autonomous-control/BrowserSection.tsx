@@ -57,14 +57,14 @@ export function BrowserSection({
 }: BrowserSectionProps) {
   return (
     <div className="space-y-7">
-      <div className="glass-card rounded-2xl p-5 sm:p-6 space-y-5">
+      <div className="glass-card rounded-xl p-5 sm:p-6 space-y-5">
         <div className="flex flex-col gap-3 sm:flex-row">
           <input
             type="url"
             value={browserUrl}
             onChange={(e) => setBrowserUrl(e.target.value)}
             placeholder="https://..."
-            className="field-input flex-1 rounded-xl px-4 py-2.5 text-xs text-white placeholder:text-slate-500"
+            className="field-input flex-1 rounded-xl px-4 py-2.5 text-xs text-white placeholder:text-slate-400"
           />
           <button
             type="button"
@@ -83,7 +83,7 @@ export function BrowserSection({
             value={researchQuery}
             onChange={(e) => setResearchQuery(e.target.value)}
             placeholder="Ej: 5 cursos gratuitos de Python para principiantes"
-            className="field-input flex-1 rounded-xl px-4 py-2.5 text-xs text-white placeholder:text-slate-500"
+            className="field-input flex-1 rounded-xl px-4 py-2.5 text-xs text-white placeholder:text-slate-400"
           />
           <button
             type="button"
@@ -156,7 +156,7 @@ export function BrowserSection({
                 <div className="flex items-center justify-between gap-2">
                   <span className="font-semibold text-white">{b.name}</span>
                   <span
-                    className={`text-[10px] font-semibold ${b.available ? 'text-emerald-300' : 'text-slate-500'}`}
+                    className={`text-[10px] font-semibold ${b.available ? 'text-emerald-300' : 'text-slate-400'}`}
                   >
                     {b.available ? 'Instalado' : 'No detectado'}
                   </span>
@@ -250,7 +250,7 @@ export function BrowserSection({
         )}
       </div>
 
-      <div className="glass-card rounded-2xl p-5 sm:p-6">
+      <div className="glass-card rounded-xl p-5 sm:p-6">
         <h3 className="text-sm font-semibold text-white">
           Pestañas activas ({browserTabs.length})
         </h3>

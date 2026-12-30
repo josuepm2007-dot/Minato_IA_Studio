@@ -211,14 +211,14 @@ export function ModelsTab({
         <div className="relative min-w-[200px] flex-1">
           <Search
             size={13}
-            className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-slate-500"
+            className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-slate-400"
           />
           <input
             type="text"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             placeholder="Buscar modelo, proveedor o especialidad..."
-            className="field-input w-full py-1.5 pl-8 text-[12.5px]"
+            className="field-input w-full py-1.5 pl-8 text-[12px]"
           />
         </div>
 
@@ -309,7 +309,7 @@ export function ModelsTab({
       {/* Model Cards Grid */}
       <div className="min-h-0 flex-1 overflow-y-auto px-6 py-5">
         {filtered.length === 0 ? (
-          <div className="mx-auto max-w-xl rounded-xl border border-dashed border-slate-800 p-8 text-center text-[13px] text-slate-500">
+          <div className="mx-auto max-w-xl rounded-xl border border-dashed border-slate-800 p-8 text-center text-[13px] text-slate-400">
             No hay modelos que coincidan con los filtros seleccionados. Prueba ampliar el filtro o usar "Descubrir en vivo".
           </div>
         ) : (
@@ -336,14 +336,14 @@ export function ModelsTab({
                   <div className="space-y-2">
                     <div className="flex items-start justify-between gap-2">
                       <div className="min-w-0">
-                        <div className="flex items-center gap-1.5 text-[11.5px] font-semibold text-sky-400">
+                        <div className="flex items-center gap-1.5 text-[12px] font-semibold text-sky-400">
                           <span>{entry.providerName}</span>
-                          <span className="text-slate-600">·</span>
+                          <span className="text-slate-400">·</span>
                           <span className={tierInfo.colorClass}>
                             {tierInfo.label}
                           </span>
                         </div>
-                        <h3 className="mt-0.5 truncate text-[13.5px] font-semibold text-slate-100">
+                        <h3 className="mt-0.5 truncate text-[14px] font-semibold text-slate-100">
                           {entry.displayName}
                         </h3>
                         <div className="truncate font-mono text-[11px] text-slate-400">
@@ -374,7 +374,7 @@ export function ModelsTab({
                           </button>
                         )}
                         {isActiveModel ? (
-                          <span className="inline-flex shrink-0 items-center gap-1 rounded bg-emerald-500/15 px-1.5 py-0.5 text-[10.5px] font-medium text-emerald-300">
+                          <span className="inline-flex shrink-0 items-center gap-1 rounded bg-emerald-500/15 px-1.5 py-0.5 text-[11px] font-medium text-emerald-300">
                             <CheckCircle2 size={11} />
                             Activo
                           </span>
@@ -396,16 +396,16 @@ export function ModelsTab({
                       {entry.capabilities.map((cap) => (
                         <span
                           key={cap}
-                          className="rounded border border-slate-700/70 bg-slate-800/70 px-1.5 py-0.5 text-[10.5px] text-slate-300"
+                          className="rounded border border-slate-700/70 bg-slate-800/70 px-1.5 py-0.5 text-[11px] text-slate-300"
                         >
                           {CAP_LABELS[cap]}
                         </span>
                       ))}
-                      <span className={`rounded border px-1.5 py-0.5 text-[10.5px] font-semibold ${PRICING_META[pricingOf(entry)].badge}`}>{pricingOf(entry) === 'local' ? 'Local' : pricingOf(entry) === 'gratis' ? 'Gratis' : pricingOf(entry) === 'paga' ? 'De paga' : pricingOf(entry) === 'invalido' ? 'Inválido' : 'Desconocido'}</span>
-                      {(() => { const lat = modelLatency[modelKey(entry.providerName, entry.id)]; const b = speedBadge({ avgLatencyMs: lat?.avgLatencyMs, lastLatencyMs: lat?.lastLatencyMs, samples: lat?.samples, manualOverride: readOverrides<ModelSpeedLabel>(SPEED_OVERRIDES_KEY)[modelKey(entry.providerName, entry.id)] || null }); return <span className={`rounded border px-1.5 py-0.5 text-[10.5px] font-semibold ${b.badge}`}>{b.label}</span>; })()}
-                      {configuredProvider?.isolatedKind && <span className="rounded border border-rose-500/70 bg-rose-500/15 px-1.5 py-0.5 text-[10.5px] font-semibold text-rose-300">⛔ Aislado ({configuredProvider.isolatedKind === 'clave_invalida' ? 'clave inválida' : configuredProvider.isolatedKind})</span>}
+                      <span className={`rounded border px-1.5 py-0.5 text-[11px] font-semibold ${PRICING_META[pricingOf(entry)].badge}`}>{pricingOf(entry) === 'local' ? 'Local' : pricingOf(entry) === 'gratis' ? 'Gratis' : pricingOf(entry) === 'paga' ? 'De paga' : pricingOf(entry) === 'invalido' ? 'Inválido' : 'Desconocido'}</span>
+                      {(() => { const lat = modelLatency[modelKey(entry.providerName, entry.id)]; const b = speedBadge({ avgLatencyMs: lat?.avgLatencyMs, lastLatencyMs: lat?.lastLatencyMs, samples: lat?.samples, manualOverride: readOverrides<ModelSpeedLabel>(SPEED_OVERRIDES_KEY)[modelKey(entry.providerName, entry.id)] || null }); return <span className={`rounded border px-1.5 py-0.5 text-[11px] font-semibold ${b.badge}`}>{b.label}</span>; })()}
+                      {configuredProvider?.isolatedKind && <span className="rounded border border-rose-500/70 bg-rose-500/15 px-1.5 py-0.5 text-[11px] font-semibold text-rose-300">⛔ Aislado ({configuredProvider.isolatedKind === 'clave_invalida' ? 'clave inválida' : configuredProvider.isolatedKind})</span>}
                       {entry.contextWindow && (
-                        <span className="tabular-nums rounded border border-slate-800 bg-[var(--bg-input)] px-1.5 py-0.5 font-mono text-[10.5px] text-slate-400">
+                        <span className="tabular-nums rounded border border-slate-800 bg-[var(--bg-input)] px-1.5 py-0.5 font-mono text-[11px] text-slate-400">
                           {Math.round(entry.contextWindow / 1000)}k ctx
                         </span>
                       )}
@@ -419,7 +419,7 @@ export function ModelsTab({
                       onClick={() =>
                         onActivateModel(entry.providerName, entry.id)
                       }
-                      className="btn-base py-1 text-[11.5px] disabled:opacity-45"
+                      className="btn-base py-1 text-[12px] disabled:opacity-45"
                     >
                       <Sparkles size={12} />
                       {isActiveModel ? 'Seleccionado' : 'Activar modelo'}
@@ -432,7 +432,7 @@ export function ModelsTab({
                       onClick={() =>
                         onTestModelInChat(entry.providerName, entry.id)
                       }
-                      className="btn-base btn-primary py-1 text-[11.5px] disabled:opacity-45"
+                      className="btn-base btn-primary py-1 text-[12px] disabled:opacity-45"
                     >
                       <MessageSquare size={12} />
                       {isImageOnly ? 'Solo Imágenes' : 'Probar en Chat'}

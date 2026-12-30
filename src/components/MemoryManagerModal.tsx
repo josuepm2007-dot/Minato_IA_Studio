@@ -245,7 +245,7 @@ export function MemoryManagerModal({
           <div className="flex items-center gap-2.5">
             <Brain size={17} className="text-sky-400" />
             <div>
-              <h3 className="text-[14.5px] font-semibold text-slate-100">
+              <h3 className="text-[14px] font-semibold text-slate-100">
                 Memoria compartida y aislada por ámbito
               </h3>
               <p className="text-[12px] text-slate-400">
@@ -270,14 +270,14 @@ export function MemoryManagerModal({
               <div className="relative min-w-[180px] flex-1">
                 <Search
                   size={13}
-                  className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-slate-500"
+                  className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-slate-400"
                 />
                 <input
                   type="text"
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
                   placeholder="Buscar por título, contenido o etiqueta..."
-                  className="field-input w-full py-1.5 pl-8 text-[12.5px]"
+                  className="field-input w-full py-1.5 pl-8 text-[12px]"
                 />
               </div>
               <select
@@ -286,7 +286,7 @@ export function MemoryManagerModal({
                   setScopeFilter(e.target.value as MemoryScope | 'all')
                 }
                 aria-label="Filtrar por ámbito"
-                className="field-input py-1.5 text-[12.5px]"
+                className="field-input py-1.5 text-[12px]"
               >
                 <option value="all">Todos los ámbitos</option>
                 <option value="global">Global</option>
@@ -303,14 +303,14 @@ export function MemoryManagerModal({
                   setTierFilter(e.target.value as MemoryTier | 'all')
                 }
                 aria-label="Filtrar por nivel de memoria"
-                className="field-input py-1.5 text-[12.5px]"
+                className="field-input py-1.5 text-[12px]"
               >
                 <option value="all">Todos los niveles</option>
                 <option value="short_term">Nivel: Corto plazo</option>
                 <option value="project">Nivel: Proyecto</option>
                 <option value="long_term">Nivel: Largo plazo</option>
               </select>
-              <label className="flex cursor-pointer items-center gap-1.5 rounded border border-[var(--border-hairline)] bg-[var(--bg-input)] px-2 py-1.5 text-[11.5px] text-slate-300">
+              <label className="flex cursor-pointer items-center gap-1.5 rounded border border-[var(--border-hairline)] bg-[var(--bg-input)] px-2 py-1.5 text-[12px] text-slate-300">
                 <input
                   type="checkbox"
                   checked={semanticMode}
@@ -341,7 +341,7 @@ export function MemoryManagerModal({
 
             <div className="min-h-0 flex-1 space-y-2.5 overflow-y-auto p-3.5">
               {items.length === 0 ? (
-                <div className="rounded-lg border border-dashed border-slate-800 p-6 text-center text-[12.5px] text-slate-500">
+                <div className="rounded-lg border border-dashed border-slate-800 p-6 text-center text-[12px] text-slate-400">
                   No hay registros de memoria para este filtro. Crea una regla o conocimiento persistente en el panel derecho.
                 </div>
               ) : (
@@ -357,7 +357,7 @@ export function MemoryManagerModal({
                     <div className="flex items-start justify-between gap-2">
                       <div className="min-w-0">
                         <div className="flex flex-wrap items-center gap-2">
-                          <span className="rounded bg-indigo-500/20 px-1.5 py-0.5 font-mono text-[10.5px] text-indigo-300">
+                          <span className="rounded bg-indigo-500/20 px-1.5 py-0.5 font-mono text-[11px] text-indigo-300">
                             {SCOPE_LABELS[item.scope]}
                           </span>
                           {item.tier && (
@@ -376,7 +376,7 @@ export function MemoryManagerModal({
                           </h4>
                         </div>
                         {item.scopeId && item.scopeId !== 'global' && (
-                          <div className="mt-0.5 truncate font-mono text-[11px] text-slate-500">
+                          <div className="mt-0.5 truncate font-mono text-[11px] text-slate-400">
                             Ámbito: {item.scopeId}
                           </div>
                         )}
@@ -435,7 +435,7 @@ export function MemoryManagerModal({
                       </div>
                     </div>
 
-                    <p className="mt-2 whitespace-pre-wrap text-[12.5px] leading-relaxed text-slate-300">
+                    <p className="mt-2 whitespace-pre-wrap text-[12px] leading-relaxed text-slate-300">
                       {item.content}
                     </p>
 
@@ -444,7 +444,7 @@ export function MemoryManagerModal({
                         {item.tags.map((tag) => (
                           <span
                             key={tag}
-                            className="rounded border border-slate-700/70 bg-slate-800/70 px-1.5 py-0.5 font-mono text-[10.5px] text-slate-300"
+                            className="rounded border border-slate-700/70 bg-slate-800/70 px-1.5 py-0.5 font-mono text-[11px] text-slate-300"
                           >
                             #{tag}
                           </span>
@@ -464,14 +464,14 @@ export function MemoryManagerModal({
           >
             <div className="space-y-3.5">
               <div className="flex items-center justify-between">
-                <h4 className="text-[13.5px] font-semibold text-slate-100">
+                <h4 className="text-[14px] font-semibold text-slate-100">
                   {editingId ? 'Editar memoria' : 'Nueva entrada de memoria'}
                 </h4>
                 {editingId && (
                   <button
                     type="button"
                     onClick={resetForm}
-                    className="btn-base btn-ghost px-2 py-1 text-[11.5px]"
+                    className="btn-base btn-ghost px-2 py-1 text-[12px]"
                   >
                     <Plus size={12} />
                     Nueva
@@ -490,7 +490,7 @@ export function MemoryManagerModal({
                       onChange={(e) =>
                         handleScopeChange(e.target.value as MemoryScope)
                       }
-                      className="field-input w-full text-[12.5px]"
+                      className="field-input w-full text-[12px]"
                     >
                       <option value="global">Global (todo el estudio)</option>
                       <option value="project">Proyecto activo</option>
@@ -511,7 +511,7 @@ export function MemoryManagerModal({
                         <select
                           value={formScopeId}
                           onChange={(e) => setFormScopeId(e.target.value)}
-                          className="field-input w-full text-[12.5px]"
+                          className="field-input w-full text-[12px]"
                         >
                           {agents.map((ag) => (
                             <option key={ag.id} value={ag.id}>
@@ -546,7 +546,7 @@ export function MemoryManagerModal({
                   value={formTitle}
                   onChange={(e) => setFormTitle(e.target.value)}
                   placeholder="Ej. Convenciones de API, Estilo visual, Reglas de TypeScript"
-                  className="field-input w-full text-[12.5px]"
+                  className="field-input w-full text-[12px]"
                 />
               </div>
 
@@ -559,7 +559,7 @@ export function MemoryManagerModal({
                   value={formContent}
                   onChange={(e) => setFormContent(e.target.value)}
                   placeholder="Describe decisiones de arquitectura, restricciones o contexto que los agentes deban recordar..."
-                  className="field-input w-full resize-none text-[12.5px]"
+                  className="field-input w-full resize-none text-[12px]"
                 />
               </div>
 
@@ -572,11 +572,11 @@ export function MemoryManagerModal({
                   value={formTags}
                   onChange={(e) => setFormTags(e.target.value)}
                   placeholder="arquitectura, seguridad, ui"
-                  className="field-input w-full text-[12.5px]"
+                  className="field-input w-full text-[12px]"
                 />
               </div>
 
-              <label className="flex cursor-pointer items-center gap-2 text-[12.5px] text-slate-200">
+              <label className="flex cursor-pointer items-center gap-2 text-[12px] text-slate-200">
                 <input
                   type="checkbox"
                   checked={formPinned}
@@ -591,14 +591,14 @@ export function MemoryManagerModal({
               <button
                 type="button"
                 onClick={resetForm}
-                className="btn-base text-[12.5px]"
+                className="btn-base text-[12px]"
               >
                 Limpiar
               </button>
               <button
                 type="submit"
                 disabled={saving}
-                className="btn-base btn-primary text-[12.5px]"
+                className="btn-base btn-primary text-[12px]"
               >
                 {saving
                   ? 'Guardando...'

@@ -180,7 +180,7 @@ export function RollbackTab({
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <div className="flex items-center gap-1 rounded-lg border border-[var(--border-hairline)] bg-[rgba(8,12,26,0.68)] p-0.5 text-[11.5px]">
+          <div className="flex items-center gap-1 rounded-lg border border-[var(--border-hairline)] bg-[rgba(8,12,26,0.68)] p-0.5 text-[12px]">
             <button
               type="button"
               onClick={() => setFilterKind('all')}
@@ -252,13 +252,13 @@ export function RollbackTab({
       <div className="min-h-0 flex-1 overflow-y-auto">
         {visibleBackups.length === 0 ? (
           <div className="flex h-full flex-col items-center justify-center px-6 py-16 text-center">
-            <RotateCcw size={24} className="mb-3 text-slate-600" />
+            <RotateCcw size={24} className="mb-3 text-slate-400" />
             <h3 className="text-[14px] font-semibold text-slate-300">
               {filterKind === 'deleted'
                 ? 'Sin archivos eliminados recuperables en este proyecto'
                 : 'Sin copias de seguridad registradas'}
             </h3>
-            <p className="mt-1.5 max-w-md text-[13px] text-slate-500">
+            <p className="mt-1.5 max-w-md text-[13px] text-slate-400">
               Cada edición guardada o archivo eliminado crea automáticamente un respaldo reversible aquí sin perder contenido.
             </p>
           </div>
@@ -276,7 +276,7 @@ export function RollbackTab({
                 <th className="px-4 py-2.5 text-right">Acción</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-800/60 font-mono text-[12.5px]">
+            <tbody className="divide-y divide-slate-800/60 font-mono text-[12px]">
               {visibleBackups.map((b) => {
                 const selected = selectedIds.has(b.id);
                 const deleted = isDeletedBackup(b);
@@ -294,17 +294,17 @@ export function RollbackTab({
                       {selected ? (
                         <CheckSquare size={14} className="text-[#00BFFF]" />
                       ) : (
-                        <Square size={14} className="text-slate-500" />
+                        <Square size={14} className="text-slate-400" />
                       )}
                     </td>
                     <td className="whitespace-nowrap px-4 py-2.5 font-sans">
                       {deleted ? (
-                        <span className="inline-flex items-center gap-1 rounded border border-[#00BFFF]/35 bg-[#00BFFF]/15 px-2 py-0.5 text-[10.5px] font-medium text-[#7DD3FC]">
+                        <span className="inline-flex items-center gap-1 rounded border border-[#00BFFF]/35 bg-[#00BFFF]/15 px-2 py-0.5 text-[11px] font-medium text-[#7DD3FC]">
                           <Trash2 size={10} />
                           Eliminado
                         </span>
                       ) : (
-                        <span className="inline-flex items-center gap-1 rounded border border-[#A78BFA]/30 bg-[#A78BFA]/10 px-2 py-0.5 text-[10.5px] text-[#DDD6FE]">
+                        <span className="inline-flex items-center gap-1 rounded border border-[#A78BFA]/30 bg-[#A78BFA]/10 px-2 py-0.5 text-[11px] text-[#DDD6FE]">
                           Edición
                         </span>
                       )}

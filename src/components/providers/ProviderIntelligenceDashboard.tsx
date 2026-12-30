@@ -273,7 +273,7 @@ export function ProviderIntelligenceDashboard({
             </div>
             <div className="tabular-nums mt-1 text-[20px] font-semibold text-slate-100">
               {fleet.providersWithHealthyKeys}
-              <span className="text-[12px] font-normal text-slate-500">
+              <span className="text-[12px] font-normal text-slate-400">
                 /{fleet.activeProviders} activos
               </span>
             </div>
@@ -288,7 +288,7 @@ export function ProviderIntelligenceDashboard({
             </div>
             <div className="tabular-nums mt-1 text-[20px] font-semibold text-emerald-300">
               {fleet.availableKeys + fleet.inUseKeys}
-              <span className="text-[12px] font-normal text-slate-500">
+              <span className="text-[12px] font-normal text-slate-400">
                 /{fleet.totalKeys} totales
               </span>
             </div>
@@ -355,13 +355,13 @@ export function ProviderIntelligenceDashboard({
               <Shield size={14} className="text-emerald-400" />
               Estado por proveedor y claves registradas
             </h4>
-            <span className="text-[11.5px] text-slate-400">
+            <span className="text-[12px] text-slate-400">
               Rotación ponderada por prioridad, peso, RPM y menor carga activa
             </span>
           </div>
 
           {resilience.providers.length === 0 ? (
-            <p className="py-4 text-[12.5px] text-slate-500">
+            <p className="py-4 text-[12px] text-slate-400">
               No hay proveedores configurados todavía.
             </p>
           ) : (
@@ -373,7 +373,7 @@ export function ProviderIntelligenceDashboard({
                 >
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div className="flex flex-wrap items-center gap-2.5">
-                      <span className="text-[13.5px] font-semibold text-slate-100">
+                      <span className="text-[14px] font-semibold text-slate-100">
                         {prov.providerName}
                       </span>
                       <span className="tabular-nums font-mono text-[11px] text-slate-400">
@@ -390,23 +390,23 @@ export function ProviderIntelligenceDashboard({
                         saludables
                       </span>
                       {prov.rateLimitedKeys > 0 && (
-                        <span className="tabular-nums text-[11.5px] text-amber-300">
+                        <span className="tabular-nums text-[12px] text-amber-300">
                           {prov.rateLimitedKeys} en cooldown
                         </span>
                       )}
                       {prov.quotaExhaustedKeys > 0 && (
-                        <span className="tabular-nums text-[11.5px] text-orange-300">
+                        <span className="tabular-nums text-[12px] text-orange-300">
                           {prov.quotaExhaustedKeys} agotada(s)
                         </span>
                       )}
                       {(prov.invalidKeys > 0 || prov.permissionDeniedKeys > 0) && (
-                        <span className="tabular-nums text-[11.5px] text-rose-300">
+                        <span className="tabular-nums text-[12px] text-rose-300">
                           {prov.invalidKeys + prov.permissionDeniedKeys} con error auth/perm
                         </span>
                       )}
                     </div>
 
-                    <div className="flex flex-wrap items-center gap-2 text-[11.5px]">
+                    <div className="flex flex-wrap items-center gap-2 text-[12px]">
                       <span className="tabular-nums text-slate-400">
                         {prov.avgLatencyMs}ms · {prov.totalRequests} req ·{' '}
                         {prov.totalErrors} err
@@ -419,7 +419,7 @@ export function ProviderIntelligenceDashboard({
                       <button
                         type="button"
                         onClick={() => onInspectProvider(prov.providerName)}
-                        className="btn-base py-1 text-[11.5px] text-sky-300"
+                        className="btn-base py-1 text-[12px] text-sky-300"
                       >
                         Administrar pool
                       </button>
@@ -439,7 +439,7 @@ export function ProviderIntelligenceDashboard({
                         return (
                           <div
                             key={k.keyId}
-                            className="flex items-center justify-between gap-2 rounded-md border border-slate-800/80 bg-slate-950/40 px-2.5 py-2 text-[11.5px]"
+                            className="flex items-center justify-between gap-2 rounded-md border border-slate-800/80 bg-slate-950/40 px-2.5 py-2 text-[12px]"
                           >
                             <div className="min-w-0 space-y-0.5">
                               <div className="flex flex-wrap items-center gap-1.5">
@@ -447,17 +447,17 @@ export function ProviderIntelligenceDashboard({
                                   {k.label}
                                 </span>
                                 <span
-                                  className={`rounded border px-1.5 py-0.5 text-[10.5px] ${meta.badgeClass}`}
+                                  className={`rounded border px-1.5 py-0.5 text-[11px] ${meta.badgeClass}`}
                                 >
                                   {meta.label}
                                 </span>
                                 {k.circuitState !== 'closed' && (
-                                  <span className="font-mono text-[10.5px] text-amber-300 uppercase">
+                                  <span className="font-mono text-[11px] text-amber-300 uppercase">
                                     [{k.circuitState}]
                                   </span>
                                 )}
                               </div>
-                              <div className="flex flex-wrap items-center gap-2 font-mono text-[10.5px] text-slate-400">
+                              <div className="flex flex-wrap items-center gap-2 font-mono text-[11px] text-slate-400">
                                 <span>{k.keyPreview}</span>
                                 <span>· P{k.priority}</span>
                                 <span>· W{k.weight}</span>
@@ -483,7 +483,7 @@ export function ProviderIntelligenceDashboard({
                                     return (
                                       <span
                                         key={`${k.keyId}-${ms.modelId}`}
-                                        className={`rounded border px-1.5 py-0.5 font-mono text-[9.5px] ${msMeta.badgeClass}`}
+                                        className={`rounded border px-1.5 py-0.5 font-mono text-[11px] ${msMeta.badgeClass}`}
                                         title={ms.lastErrorMessage || `${ms.modelId}: ${ms.statusLabelEs}`}
                                       >
                                         {ms.modelId}: {ms.statusLabelEs}
@@ -493,7 +493,7 @@ export function ProviderIntelligenceDashboard({
                                 </div>
                               )}
                               {k.lastErrorMessage && k.status !== 'available' && (
-                                <div className="truncate text-[10.5px] text-rose-300/90">
+                                <div className="truncate text-[11px] text-rose-300/90">
                                   {k.lastErrorMessage}
                                 </div>
                               )}
@@ -696,7 +696,7 @@ export function ProviderIntelligenceDashboard({
               <select
                 value={eventFilterProvider}
                 onChange={(e) => setEventFilterProvider(e.target.value)}
-                className="field-input py-1 text-[11.5px]"
+                className="field-input py-1 text-[12px]"
               >
                 <option value="all">Todos los proveedores</option>
                 {providerNames.map((p) => (
@@ -708,7 +708,7 @@ export function ProviderIntelligenceDashboard({
               <select
                 value={eventFilterType}
                 onChange={(e) => setEventFilterType(e.target.value)}
-                className="field-input py-1 text-[11.5px]"
+                className="field-input py-1 text-[12px]"
               >
                 <option value="all">Todos los eventos</option>
                 <option value="rotations">Rotaciones y fallbacks</option>
@@ -720,7 +720,7 @@ export function ProviderIntelligenceDashboard({
           </div>
 
           {filteredEvents.length === 0 ? (
-            <p className="py-4 text-[12px] text-slate-500">
+            <p className="py-4 text-[12px] text-slate-400">
               No hay eventos registrados para este filtro todavía.
             </p>
           ) : (
@@ -740,7 +740,7 @@ export function ProviderIntelligenceDashboard({
                 return (
                   <div
                     key={ev.id}
-                    className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-slate-800/80 bg-[var(--bg-input)] px-3 py-2 text-[11.5px]"
+                    className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-slate-800/80 bg-[var(--bg-input)] px-3 py-2 text-[12px]"
                   >
                     <div className="flex min-w-0 items-start gap-2">
                       {isError ? (
@@ -768,12 +768,12 @@ export function ProviderIntelligenceDashboard({
                             {formatEventType(ev)}
                           </span>
                           {ev.keyPreview && (
-                            <span className="font-mono text-[10.5px] text-slate-400">
+                            <span className="font-mono text-[11px] text-slate-400">
                               {ev.keyPreview}
                             </span>
                           )}
                           {ev.httpStatus && (
-                            <span className="font-mono text-[10.5px] text-amber-300">
+                            <span className="font-mono text-[11px] text-amber-300">
                               HTTP {ev.httpStatus}
                             </span>
                           )}
@@ -781,7 +781,7 @@ export function ProviderIntelligenceDashboard({
                         <p className="mt-0.5 text-slate-300">{ev.message}</p>
                       </div>
                     </div>
-                    <span className="tabular-nums shrink-0 font-mono text-[10.5px] text-slate-500">
+                    <span className="tabular-nums shrink-0 font-mono text-[11px] text-slate-400">
                       {new Date(ev.timestamp).toLocaleTimeString()}
                     </span>
                   </div>
@@ -800,7 +800,7 @@ export function ProviderIntelligenceDashboard({
                   <Activity size={14} className="text-emerald-400" />
                   Disponibilidad Inteligente en Vivo (10 Estados · Evidencia Verificable)
                 </h4>
-                <p className="mt-0.5 text-[11.5px] text-slate-400">
+                <p className="mt-0.5 text-[12px] text-slate-400">
                   Distinción estricta entre registro, configuración y disponibilidad verificada; incluye latencias, circuit breakers, cooldowns y cambios automáticos.
                 </p>
               </div>
@@ -824,7 +824,7 @@ export function ProviderIntelligenceDashboard({
                   ['QUOTA_EXHAUSTED', providerAvailability.totals.quotaExhausted, 'text-rose-300 border-rose-500/35'],
                   ['CIRCUIT_OPEN', providerAvailability.totals.circuitOpen, 'text-amber-300 border-amber-500/35'],
                   ['UNAVAILABLE', providerAvailability.totals.unavailable, 'text-slate-300 border-slate-600/50'],
-                  ['DISABLED', providerAvailability.totals.disabled, 'text-slate-500 border-slate-800'],
+                  ['DISABLED', providerAvailability.totals.disabled, 'text-slate-400 border-slate-800'],
                 ] as Array<[ProviderAvailabilityState, number, string]>
               ).map(([stateKey, count, tone]) => (
                 <div key={stateKey} className={`rounded border bg-[var(--bg-input)] px-2.5 py-2 ${tone}`}>
@@ -839,7 +839,7 @@ export function ProviderIntelligenceDashboard({
                 {providerAvailability.providers.map((entry) => (
                   <div
                     key={entry.providerId}
-                    className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-slate-800/80 bg-[var(--bg-input)] px-3 py-2 text-[11.5px]"
+                    className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-slate-800/80 bg-[var(--bg-input)] px-3 py-2 text-[12px]"
                   >
                     <div className="min-w-0 space-y-0.5">
                       <div className="flex flex-wrap items-center gap-2">
@@ -847,16 +847,16 @@ export function ProviderIntelligenceDashboard({
                         <span className="rounded border border-slate-700 px-1.5 py-0.5 font-mono text-[10px] text-sky-300">
                           {entry.state}
                         </span>
-                        <span className="text-[10.5px] text-slate-400">
+                        <span className="text-[11px] text-slate-400">
                           {entry.availableModels.filter((m) => !m.deprecated).length} modelos · evidencia: {entry.verification.evidenceKind}
                         </span>
                       </div>
-                      <div className="text-[10.5px] text-slate-400">
+                      <div className="text-[11px] text-slate-400">
                         Latencia media: {entry.avgLatencyMs !== null ? `${entry.avgLatencyMs}ms` : 'N/A'} · Circuit: {entry.circuitBreaker.state} · Recuperación: {entry.recoveryState}
                         {entry.cooldownUntil ? ` · Cooldown hasta ${new Date(entry.cooldownUntil).toLocaleTimeString()}` : ''}
                       </div>
                       {entry.recentErrors.length > 0 && (
-                        <div className="text-[10.5px] text-rose-300">
+                        <div className="text-[11px] text-rose-300">
                           Último error ({entry.recentErrors[0].errorType}): {entry.recentErrors[0].message}
                         </div>
                       )}
@@ -890,7 +890,7 @@ export function ProviderIntelligenceDashboard({
 
             {providerAvailability.recentSwitches.length > 0 && (
               <div className="space-y-1 border-t border-slate-800/80 pt-3">
-                <div className="text-[11.5px] font-semibold text-slate-200">
+                <div className="text-[12px] font-semibold text-slate-200">
                   Cambios automáticos de proveedor ({providerAvailability.recentSwitches.length})
                 </div>
                 {providerAvailability.recentSwitches.slice(0, 8).map((sw) => (

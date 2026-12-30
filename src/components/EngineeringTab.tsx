@@ -1157,7 +1157,7 @@ export function EngineeringTab({
                 key={item.id}
                 type="button"
                 onClick={() => setSection(item.id)}
-                className={`inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-[11.5px] font-medium transition-colors ${
+                className={`inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-[12px] font-medium transition-colors ${
                   active
                     ? 'bg-indigo-500/25 text-slate-100'
                     : 'text-slate-400 hover:text-slate-200'
@@ -1185,7 +1185,7 @@ export function EngineeringTab({
               <section className="surface-panel rounded-xl border p-4">
                 <div className="flex flex-wrap items-center justify-between gap-3">
                   <div className="min-w-[260px] flex-1">
-                    <label className="text-[11.5px] font-medium text-slate-300">
+                    <label className="text-[12px] font-medium text-slate-300">
                       Objetivo del workflow de ingeniería
                     </label>
                     <input
@@ -1193,7 +1193,7 @@ export function EngineeringTab({
                       value={workflowObjective}
                       onChange={(e) => setWorkflowObjective(e.target.value)}
                       placeholder="Ej. Auditar seguridad, validar TypeScript/tests o planificar refactor de módulos..."
-                      className="field-input mt-1 w-full text-[12.5px]"
+                      className="field-input mt-1 w-full text-[12px]"
                     />
                   </div>
                   <div className="mt-4 flex flex-wrap items-center gap-2">
@@ -1253,7 +1253,7 @@ export function EngineeringTab({
                             {wf.recommendedRoutingProfile}
                           </span>
                         </div>
-                        <h3 className="mt-1 text-[13.5px] font-semibold text-slate-100">
+                        <h3 className="mt-1 text-[14px] font-semibold text-slate-100">
                           {wf.name}
                         </h3>
                         <p className="mt-1 text-[12px] leading-relaxed text-slate-400">
@@ -1272,7 +1272,7 @@ export function EngineeringTab({
                       </div>
 
                       <div className="mt-3 flex items-center justify-between border-t border-[var(--border-hairline)] pt-2.5">
-                        <span className="text-[11px] text-slate-500">
+                        <span className="text-[11px] text-slate-400">
                           {wf.steps.length} paso(s) ·{' '}
                           {wf.mutatesFiles
                             ? wfAllowWrite
@@ -1284,7 +1284,7 @@ export function EngineeringTab({
                           type="button"
                           disabled={Boolean(runningWorkflowId)}
                           onClick={() => handleRunWorkflow(wf.id)}
-                          className="btn-base btn-primary py-1 text-[11.5px]"
+                          className="btn-base btn-primary py-1 text-[12px]"
                         >
                           {isRunning ? (
                             <Loader2 size={12} className="animate-spin" />
@@ -1302,13 +1302,13 @@ export function EngineeringTab({
               {workflowRuns.length > 0 && (
                 <section className="surface-panel rounded-xl border p-4">
                   <div className="mb-3 flex items-center justify-between">
-                    <h3 className="text-[13.5px] font-semibold text-slate-100">
+                    <h3 className="text-[14px] font-semibold text-slate-100">
                       Historial reciente de Workflows ({workflowRuns.length})
                     </h3>
                     <button
                       type="button"
                       onClick={loadWorkflows}
-                      className="btn-base py-1 text-[11.5px]"
+                      className="btn-base py-1 text-[12px]"
                     >
                       <RefreshCw size={12} />
                       Actualizar
@@ -1372,11 +1372,11 @@ export function EngineeringTab({
                           </div>
                         </div>
                         {run.artifactSummary && (
-                          <div className="mt-1 text-[11.5px] text-slate-300">
+                          <div className="mt-1 text-[12px] text-slate-300">
                             {run.artifactSummary}
                           </div>
                         )}
-                        <div className="mt-1.5 flex flex-wrap items-center gap-2 font-mono text-[10.5px] text-slate-400">
+                        <div className="mt-1.5 flex flex-wrap items-center gap-2 font-mono text-[11px] text-slate-400">
                           <span>Fase: {run.currentPhase}</span>
                           {run.approvalState && (
                             <span>· Aprobación: {run.approvalState}</span>
@@ -1421,7 +1421,7 @@ export function EngineeringTab({
                                 key={`${pc.path}-${idx}`}
                                 className="rounded border border-slate-800 bg-slate-950/70 px-2 py-1"
                               >
-                                <summary className="cursor-pointer font-mono text-[10.5px] text-slate-200">
+                                <summary className="cursor-pointer font-mono text-[11px] text-slate-200">
                                   [{pc.action}] {pc.path} ·{' '}
                                   <span
                                     className={
@@ -1440,7 +1440,7 @@ export function EngineeringTab({
                           </div>
                         )}
                         {run.logs.length > 0 && (
-                          <div className="mt-2 max-h-28 space-y-0.5 overflow-y-auto border-t border-slate-800 pt-1.5 font-mono text-[10.5px] text-slate-400">
+                          <div className="mt-2 max-h-28 space-y-0.5 overflow-y-auto border-t border-slate-800 pt-1.5 font-mono text-[11px] text-slate-400">
                             {run.logs.map((l, idx) => (
                               <div key={idx}>{l}</div>
                             ))}
@@ -1515,7 +1515,7 @@ export function EngineeringTab({
                   onSubmit={handleCreateSkill}
                   className="surface-panel space-y-3 rounded-xl border border-sky-500/35 p-4 text-[12px]"
                 >
-                  <h3 className="text-[13.5px] font-semibold text-slate-100">
+                  <h3 className="text-[14px] font-semibold text-slate-100">
                     Registrar Skill de Ingeniería
                   </h3>
                   <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
@@ -1595,7 +1595,7 @@ export function EngineeringTab({
                             <span className="rounded border border-indigo-500/30 bg-indigo-500/10 px-1.5 py-0.5 font-mono text-[10px] text-indigo-200">
                               {sk.category}
                             </span>
-                            <span className="font-mono text-[10.5px] text-slate-500">
+                            <span className="font-mono text-[11px] text-slate-400">
                               v{sk.version}
                             </span>
                           </div>
@@ -1607,7 +1607,7 @@ export function EngineeringTab({
                               ? 'border-emerald-500/35 bg-emerald-500/10 text-emerald-300'
                               : sk.status === 'inactive'
                                 ? 'border-amber-500/35 bg-amber-500/10 text-amber-300'
-                                : 'border-slate-700 bg-slate-900 text-slate-500'
+                                : 'border-slate-700 bg-slate-900 text-slate-400'
                           }`}
                         >
                           {sk.status}
@@ -1627,7 +1627,7 @@ export function EngineeringTab({
                     </div>
 
                     <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-[var(--border-hairline)] pt-2.5 text-[11px]">
-                      <div className="font-mono text-slate-500">
+                      <div className="font-mono text-slate-400">
                         Usos: {sk.usageCount}
                         {sk.lastTestResult && (
                           <span
@@ -1682,7 +1682,7 @@ export function EngineeringTab({
                       key={st}
                       type="button"
                       onClick={() => setLearningFilter(st)}
-                      className={`rounded-md border px-2.5 py-1 text-[11.5px] font-medium ${
+                      className={`rounded-md border px-2.5 py-1 text-[12px] font-medium ${
                         learningFilter === st
                           ? 'border-sky-500/45 bg-sky-500/15 text-sky-200'
                           : 'border-[var(--border-hairline)] bg-[var(--bg-input)] text-slate-400'
@@ -1707,7 +1707,7 @@ export function EngineeringTab({
                   onSubmit={handleRecordLearning}
                   className="surface-panel space-y-3 rounded-xl border border-sky-500/35 p-4 text-[12px]"
                 >
-                  <h3 className="text-[13.5px] font-semibold text-slate-100">
+                  <h3 className="text-[14px] font-semibold text-slate-100">
                     Nuevo Aprendizaje Candidato (flujo obligatorio de evaluación)
                   </h3>
                   <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
@@ -1768,7 +1768,7 @@ export function EngineeringTab({
               )}
 
               {filteredLearnings.length === 0 ? (
-                <div className="surface-panel rounded-xl border border-dashed p-8 text-center text-[12.5px] text-slate-400">
+                <div className="surface-panel rounded-xl border border-dashed p-8 text-center text-[12px] text-slate-400">
                   No hay aprendizajes registrados en este estado. Se capturan automáticamente al finalizar ejecuciones o reparaciones del supervisor, o manualmente arriba.
                 </div>
               ) : (

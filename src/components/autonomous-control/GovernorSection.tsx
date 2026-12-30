@@ -138,7 +138,7 @@ export function GovernorSection({
 
   if (!governor) {
     return (
-      <div className="glass-card rounded-2xl p-5 sm:p-6">
+      <div className="glass-card rounded-xl p-5 sm:p-6">
         <h3 className="text-sm font-semibold text-white">Trabajo autónomo</h3>
         <p className="mt-2 text-xs text-slate-400">{error || 'Cargando gobernador…'}</p>
       </div>
@@ -149,7 +149,7 @@ export function GovernorSection({
   const awayTotal = away ? away.done + away.failed + away.interrupted : 0;
 
   return (
-    <div className="glass-card rounded-2xl p-5 sm:p-6 space-y-4">
+    <div className="glass-card rounded-xl p-5 sm:p-6 space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h3 className="text-sm font-semibold text-white">
           Trabajo autónomo · cola {counts.queued + counts.running}/{AUTONOMOUS_QUEUE_MAX} · rondas{' '}
@@ -294,7 +294,7 @@ export function GovernorSection({
             if (e.key === 'Enter') void enqueue();
           }}
           placeholder="Encargo para la cola autónoma (se hacen en orden, uno por uno)"
-          className="min-w-[240px] flex-1 rounded-lg border border-slate-600 bg-slate-900 px-3 py-2 text-xs text-white placeholder:text-slate-500"
+          className="min-w-[240px] flex-1 rounded-lg border border-slate-600 bg-slate-900 px-3 py-2 text-xs text-white placeholder:text-slate-400"
         />
         <button
           type="button"

@@ -67,37 +67,37 @@ export function UsageResourcesPanel({
             <h3 className="text-[13px] font-bold tracking-wide text-slate-100 uppercase">
               CONSUMO Y RECURSOS DE IA
             </h3>
-            <p className="text-[11.5px] text-slate-400">
+            <p className="text-[12px] text-slate-400">
               Tokens reales reportados por proveedor vs estimaciones locales, cuotas confirmadas y estado de API keys
             </p>
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2 text-[11.5px]">
+        <div className="flex flex-wrap items-center gap-2 text-[12px]">
           {totals && (
             <div className="flex flex-wrap items-center gap-2 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-input)] px-3 py-1 font-mono tabular-nums">
               <span className="text-slate-300">
                 Total: <strong className="text-sky-300">{formatNumber(totals.totalTokens)}</strong>
               </span>
-              <span className="text-slate-600">|</span>
+              <span className="text-slate-400">|</span>
               <span className="text-slate-400">In: {formatNumber(totals.inputTokens)}</span>
               <span className="text-slate-400">Out: {formatNumber(totals.outputTokens)}</span>
-              <span className="text-slate-600">|</span>
+              <span className="text-slate-400">|</span>
               <span className="text-emerald-300" title="Tokens reportados directamente por la API del proveedor">
                 Reales: {formatNumber(totals.providerReportedTokens)}
               </span>
               <span className="text-amber-300" title="Tokens estimados localmente por MINATO cuando el proveedor no devolvió usage">
                 Est.: {formatNumber(totals.estimatedTokens)}
               </span>
-              <span className="text-slate-600">|</span>
+              <span className="text-slate-400">|</span>
               <span className="text-cyan-300" title="Coste estimado acumulado (modelos gratis = $0.00)">
                 Coste est.: {formatUsd(totals.estimatedCostUsd)}
               </span>
-              <span className="text-slate-600">|</span>
+              <span className="text-slate-400">|</span>
               <span className="text-slate-300">
                 Lat.: {totals.avgLatencyMs ? `${totals.avgLatencyMs}ms` : '—'}
               </span>
-              <span className="text-slate-600">|</span>
+              <span className="text-slate-400">|</span>
               <span className="text-slate-300">
                 Req: {totals.requests} ({totals.failedRequests} err)
               </span>
@@ -108,7 +108,7 @@ export function UsageResourcesPanel({
             type="button"
             disabled={loading}
             onClick={onRefresh}
-            className="btn-base py-1 text-[11.5px]"
+            className="btn-base py-1 text-[12px]"
             title="Actualizar métricas y cuotas"
           >
             <RefreshCw size={12} className={loading ? 'animate-spin' : ''} />
@@ -118,7 +118,7 @@ export function UsageResourcesPanel({
           <button
             type="button"
             onClick={() => setExpanded((v) => !v)}
-            className="btn-base py-1 text-[11.5px]"
+            className="btn-base py-1 text-[12px]"
           >
             {expanded ? <ChevronUp size={13} /> : <ChevronDown size={13} />}
             {expanded ? 'Ocultar detalle' : 'Ver detalle'}
@@ -130,7 +130,7 @@ export function UsageResourcesPanel({
         <div className="mt-4 space-y-3 border-t border-[var(--border-hairline)] pt-3">
           {/* Sub-navigation */}
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="flex flex-wrap gap-1 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-input)] p-1 text-[11.5px]">
+            <div className="flex flex-wrap gap-1 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-input)] p-1 text-[12px]">
               <button
                 type="button"
                 onClick={() => setSubTab('providers')}
@@ -206,7 +206,7 @@ export function UsageResourcesPanel({
               <div className="rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-input)] p-3">
                 <div className="mb-2 flex items-center justify-between text-[11px] font-semibold text-slate-300">
                   <span>Disponibilidad y latencia por proveedor</span>
-                  <span className="font-mono text-[10.5px] text-slate-500">SVG Telemetría</span>
+                  <span className="font-mono text-[11px] text-slate-400">SVG Telemetría</span>
                 </div>
                 {(() => {
                   const active = usage.byProvider.filter((p) => p.requests > 0).slice(0, 6);
@@ -253,7 +253,7 @@ export function UsageResourcesPanel({
               <div className="rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-input)] p-3">
                 <div className="mb-2 flex items-center justify-between text-[11px] font-semibold text-slate-300">
                   <span>Volumen de tokens (Reales vs Estimados)</span>
-                  <span className="font-mono text-[10.5px] text-slate-500">Top modelos</span>
+                  <span className="font-mono text-[11px] text-slate-400">Top modelos</span>
                 </div>
                 {(() => {
                   const topModels = usage.byModel.slice(0, 6);
@@ -312,7 +312,7 @@ export function UsageResourcesPanel({
           ) : subTab === 'providers' ? (
             <div className="grid grid-cols-1 gap-2.5 md:grid-cols-2 xl:grid-cols-3">
               {usage.byProvider.length === 0 ? (
-                <div className="col-span-full text-[12px] text-slate-500">
+                <div className="col-span-full text-[12px] text-slate-400">
                   No hay proveedores registrados todavía.
                 </div>
               ) : (
@@ -359,7 +359,7 @@ export function UsageResourcesPanel({
                           <span>{p.providerName}</span>
                         </div>
                         <span
-                          className={`rounded border px-2 py-0.5 text-[10.5px] font-semibold ${keyBadge.cls}`}
+                          className={`rounded border px-2 py-0.5 text-[11px] font-semibold ${keyBadge.cls}`}
                         >
                           {keyBadge.label}
                         </span>
@@ -367,19 +367,19 @@ export function UsageResourcesPanel({
 
                       <div className="mt-2 grid grid-cols-3 gap-2 font-mono text-[11px] tabular-nums">
                         <div>
-                          <div className="text-slate-500">Tokens</div>
+                          <div className="text-slate-400">Tokens</div>
                           <div className="font-semibold text-slate-200">
                             {formatNumber(p.totalTokens)}
                           </div>
                         </div>
                         <div>
-                          <div className="text-slate-500">Solicitudes</div>
+                          <div className="text-slate-400">Solicitudes</div>
                           <div className="font-semibold text-slate-200">
                             {p.requests}
                           </div>
                         </div>
                         <div>
-                          <div className="text-slate-500">Errores</div>
+                          <div className="text-slate-400">Errores</div>
                           <div
                             className={`font-semibold ${
                               p.errors > 0 ? 'text-rose-300' : 'text-emerald-300'
@@ -390,7 +390,7 @@ export function UsageResourcesPanel({
                         </div>
                       </div>
 
-                      <div className="mt-2 flex items-center justify-between text-[10.5px] text-slate-400">
+                      <div className="mt-2 flex items-center justify-between text-[11px] text-slate-400">
                         <span className="text-emerald-300">
                           Reales: {formatNumber(p.providerReportedTokens)}
                         </span>
@@ -417,7 +417,7 @@ export function UsageResourcesPanel({
                             </div>
                             {quota.limitTokens !== null && quota.remainingTokens !== null && (
                               <div>
-                                <div className="flex justify-between font-mono text-[10.5px] text-slate-300">
+                                <div className="flex justify-between font-mono text-[11px] text-slate-300">
                                   <span>Tokens rest.: {formatNumber(quota.remainingTokens)}</span>
                                   <span>Límite: {formatNumber(quota.limitTokens)}</span>
                                 </div>
@@ -432,7 +432,7 @@ export function UsageResourcesPanel({
                               </div>
                             )}
                             {quota.limitRequests !== null && quota.remainingRequests !== null && (
-                              <div className="flex justify-between font-mono text-[10.5px] text-slate-400">
+                              <div className="flex justify-between font-mono text-[11px] text-slate-400">
                                 <span>
                                   Req. rest.: {formatNumber(quota.remainingRequests)} /{' '}
                                   {formatNumber(quota.limitRequests)}
@@ -442,7 +442,7 @@ export function UsageResourcesPanel({
                             )}
                           </div>
                         ) : (
-                          <div className="text-slate-500">
+                          <div className="text-slate-400">
                             Cuota restante:{' '}
                             <span className="text-slate-400">
                               No disponible vía API del proveedor (solo métricas locales).
@@ -452,7 +452,7 @@ export function UsageResourcesPanel({
                       </div>
 
                       {p.recentErrors.length > 0 && (
-                        <div className="mt-2 rounded border border-rose-500/30 bg-rose-500/10 p-1.5 text-[10.5px] text-rose-200">
+                        <div className="mt-2 rounded border border-rose-500/30 bg-rose-500/10 p-1.5 text-[11px] text-rose-200">
                           <div className="flex items-center gap-1 font-semibold">
                             <AlertTriangle size={11} />
                             Último error ({p.recentErrors[0].category}):
@@ -467,7 +467,7 @@ export function UsageResourcesPanel({
             </div>
           ) : subTab === 'models' ? (
             <div className="overflow-x-auto rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-input)]">
-              <table className="w-full text-left text-[11.5px]">
+              <table className="w-full text-left text-[12px]">
                 <thead className="border-b border-[var(--border-hairline)] text-slate-400">
                   <tr>
                     <th className="px-3 py-2">Proveedor / Modelo</th>
@@ -483,7 +483,7 @@ export function UsageResourcesPanel({
                 <tbody className="divide-y divide-[var(--border-hairline)] font-mono tabular-nums">
                   {usage.byModel.length === 0 ? (
                     <tr>
-                      <td colSpan={8} className="px-3 py-4 text-center text-slate-500">
+                      <td colSpan={8} className="px-3 py-4 text-center text-slate-400">
                         Aún no hay consumo registrado por modelo.
                       </td>
                     </tr>
@@ -506,7 +506,7 @@ export function UsageResourcesPanel({
                         <td className="px-3 py-2 text-right font-semibold text-sky-300">
                           {formatNumber(m.totalTokens)}
                         </td>
-                        <td className="px-3 py-2 text-right text-[10.5px]">
+                        <td className="px-3 py-2 text-right text-[11px]">
                           <span className="text-emerald-300">
                             {formatNumber(m.providerReportedTokens)}
                           </span>{' '}
@@ -517,7 +517,7 @@ export function UsageResourcesPanel({
                         </td>
                         <td className="px-3 py-2 text-right">
                           {m.requests}{' '}
-                          <span className={m.errors > 0 ? 'text-rose-300' : 'text-slate-500'}>
+                          <span className={m.errors > 0 ? 'text-rose-300' : 'text-slate-400'}>
                             ({m.errors})
                           </span>
                         </td>
@@ -535,7 +535,7 @@ export function UsageResourcesPanel({
             </div>
           ) : subTab === 'agents' ? (
             <div className="overflow-x-auto rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-input)]">
-              <table className="w-full text-left text-[11.5px]">
+              <table className="w-full text-left text-[12px]">
                 <thead className="border-b border-[var(--border-hairline)] text-slate-400">
                   <tr>
                     <th className="px-3 py-2">Agente</th>
@@ -549,7 +549,7 @@ export function UsageResourcesPanel({
                 <tbody className="divide-y divide-[var(--border-hairline)] font-mono tabular-nums">
                   {usage.byAgent.length === 0 ? (
                     <tr>
-                      <td colSpan={6} className="px-3 py-4 text-center text-slate-500">
+                      <td colSpan={6} className="px-3 py-4 text-center text-slate-400">
                         Ejecuta una consulta multiagente para ver el consumo por agente.
                       </td>
                     </tr>
@@ -568,7 +568,7 @@ export function UsageResourcesPanel({
                         <td className="px-3 py-2 text-right font-semibold text-sky-300">
                           {formatNumber(a.totalTokens)}
                         </td>
-                        <td className="px-3 py-2 text-right text-[10.5px]">
+                        <td className="px-3 py-2 text-right text-[11px]">
                           <span className="text-emerald-300">
                             {formatNumber(a.providerReportedTokens)}
                           </span>{' '}
@@ -579,7 +579,7 @@ export function UsageResourcesPanel({
                         </td>
                         <td className="px-3 py-2 text-right">
                           {a.requests}{' '}
-                          <span className={a.errors > 0 ? 'text-rose-300' : 'text-slate-500'}>
+                          <span className={a.errors > 0 ? 'text-rose-300' : 'text-slate-400'}>
                             ({a.errors})
                           </span>
                         </td>
@@ -591,7 +591,7 @@ export function UsageResourcesPanel({
             </div>
           ) : subTab === 'roles' ? (
             <div className="overflow-x-auto rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-input)]">
-              <table className="w-full text-left text-[11.5px]">
+              <table className="w-full text-left text-[12px]">
                 <thead className="border-b border-[var(--border-hairline)] text-slate-400">
                   <tr>
                     <th className="px-3 py-2">Rol de Agente</th>
@@ -604,7 +604,7 @@ export function UsageResourcesPanel({
                 <tbody className="divide-y divide-[var(--border-hairline)] font-mono tabular-nums">
                   {(usage.byRole || []).length === 0 ? (
                     <tr>
-                      <td colSpan={5} className="px-3 py-4 text-center text-slate-500">
+                      <td colSpan={5} className="px-3 py-4 text-center text-slate-400">
                         Sin benchmarks por rol todavía. Ejecuta una sesión en Chat Global.
                       </td>
                     </tr>
@@ -631,7 +631,7 @@ export function UsageResourcesPanel({
           ) : (
             <div className="max-h-64 space-y-1 overflow-y-auto rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-input)] p-2 font-mono text-[11px]">
               {usage.recentHistory.length === 0 ? (
-                <div className="p-2 text-slate-500">
+                <div className="p-2 text-slate-400">
                   Sin historial de solicitudes todavía.
                 </div>
               ) : (
@@ -657,7 +657,7 @@ export function UsageResourcesPanel({
                     </div>
                     <div className="flex items-center gap-2 tabular-nums">
                       <span
-                        className={`rounded px-1.5 py-0.5 text-[9.5px] font-semibold ${
+                        className={`rounded px-1.5 py-0.5 text-[11px] font-semibold ${
                           item.source === 'provider_reported'
                             ? 'bg-emerald-500/15 text-emerald-300'
                             : 'bg-amber-500/15 text-amber-300'
@@ -668,7 +668,7 @@ export function UsageResourcesPanel({
                       <span className="text-slate-200">
                         {item.inputTokens} in / {item.outputTokens} out
                       </span>
-                      <span className="text-slate-500">{item.latencyMs}ms</span>
+                      <span className="text-slate-400">{item.latencyMs}ms</span>
                       {!item.ok && item.errorCategory && (
                         <span className="text-rose-300">[{item.errorCategory}]</span>
                       )}

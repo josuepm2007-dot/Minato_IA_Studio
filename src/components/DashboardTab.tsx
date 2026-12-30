@@ -306,7 +306,7 @@ export function DashboardTab({
     <div className="surface-canvas h-full min-h-0 overflow-y-auto px-4 py-5 sm:px-6 sm:py-6">
       <div className="mx-auto max-w-6xl space-y-6">
         {/* Hero Command Center */}
-        <section className="tahoe-hero rounded-2xl p-5 sm:p-6">
+        <section className="tahoe-hero rounded-xl p-5 sm:p-6">
           <div className="flex flex-col justify-between gap-5 lg:flex-row lg:items-center">
             <div className="min-w-0 space-y-3">
               <div className="flex flex-wrap items-center gap-2">
@@ -360,7 +360,7 @@ export function DashboardTab({
                 <h1 className="brand-gradient font-display text-[26px] font-bold tracking-tight sm:text-[30px]">
                   MINATO Beta
                 </h1>
-                <p className="mt-1.5 max-w-2xl text-[13.5px] leading-relaxed text-[#CBD5E1]">
+                <p className="mt-1.5 max-w-2xl text-[14px] leading-relaxed text-[#CBD5E1]">
                   Estudio de ingeniería multi-agente con persistencia híbrida, continuidad Chat Global ↔ Live Studio, recuperación inteligente y diagnóstico que se refresca al entrar a esta pestaña.
                 </p>
               </div>
@@ -375,7 +375,7 @@ export function DashboardTab({
                   {sourceErrors.quota}
                 </p>
               )}
-              <p className="text-[11px] text-[#64759B]">
+              <p className="text-[11px] text-[#8EA0C2]">
                 {lastUpdatedAt
                   ? `Actualizado a las ${lastUpdatedAt.toLocaleTimeString('es-ES')}`
                   : 'Cargando datos del panel…'}
@@ -394,14 +394,14 @@ export function DashboardTab({
               <button
                 type="button"
                 onClick={() => onNavigate('live-studio')}
-                className="btn-base px-3.5 py-2 text-[12.5px] text-[#7DD3FC]"
+                className="btn-base px-3.5 py-2 text-[12px] text-[#7DD3FC]"
               >
                 Live Studio
               </button>
               <button
                 type="button"
                 onClick={onOpenMemoryManager}
-                className="btn-base px-3.5 py-2 text-[12.5px] text-[#DDD6FE]"
+                className="btn-base px-3.5 py-2 text-[12px] text-[#DDD6FE]"
               >
                 <Brain size={14} />
                 Memoria
@@ -410,7 +410,7 @@ export function DashboardTab({
                 type="button"
                 onClick={() => void refreshDashboard()}
                 disabled={refreshing}
-                className="btn-base px-3.5 py-2 text-[12.5px] text-[#7DD3FC] disabled:opacity-60"
+                className="btn-base px-3.5 py-2 text-[12px] text-[#7DD3FC] disabled:opacity-60"
               >
                 {refreshing ? 'Actualizando…' : 'Actualizar'}
               </button>
@@ -431,7 +431,7 @@ export function DashboardTab({
                   }
                   void onToggleFreeMode(nextFreeOnly);
                 }}
-                className="btn-base px-3.5 py-2 text-[12.5px] text-[#98A8CA]"
+                className="btn-base px-3.5 py-2 text-[12px] text-[#98A8CA]"
               >
                 {settings.freeModeOnly
                   ? 'Permitir modelos de pago'
@@ -451,13 +451,13 @@ export function DashboardTab({
                 type="button"
                 onClick={() => onNavigate(card.tab)}
                 title={`Abrir ${card.label}`}
-                className="tahoe-kpi rounded-2xl p-4 text-left transition-colors hover:border-[#00BFFF]/38"
+                className="tahoe-kpi rounded-xl p-4 text-left transition-colors hover:border-[#00BFFF]/38"
               >
                 <div
                   className={`pointer-events-none absolute inset-x-0 top-0 h-[2px] bg-gradient-to-r opacity-75 ${card.accentBar}`}
                 />
                 <div className="flex items-start justify-between gap-2">
-                  <span className="text-[11.5px] font-medium leading-tight text-[#98A8CA]">
+                  <span className="text-[12px] font-medium leading-tight text-[#98A8CA]">
                     {card.label}
                   </span>
                   <div
@@ -469,12 +469,12 @@ export function DashboardTab({
                 <div className="font-display tabular-nums mt-3 flex items-baseline gap-1 text-[24px] font-bold tracking-tight text-[#F1F5FF]">
                   <span>{card.value}</span>
                   {card.suffix && (
-                    <span className="text-[12.5px] font-medium text-[#64759B]">
+                    <span className="text-[12px] font-medium text-[#8EA0C2]">
                       {card.suffix}
                     </span>
                   )}
                 </div>
-                <div className="mt-1.5 text-[10.5px] leading-snug text-[#64759B]">
+                <div className="mt-1.5 text-[11px] leading-snug text-[#8EA0C2]">
                   {card.detail}
                 </div>
               </button>
@@ -484,23 +484,23 @@ export function DashboardTab({
 
         {/* Live Telemetry Strip */}
         {(usage || sourceErrors.usage) && (
-          <section className="glass-card rounded-2xl p-4 sm:p-5">
+          <section className="glass-card rounded-xl p-4 sm:p-5">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div className="flex items-center gap-2.5">
                 <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-[#00BFFF]/14 ring-1 ring-[#00BFFF]/30">
                   <BarChart3 size={15} className="text-[#00BFFF]" />
                 </div>
                 <div>
-                  <h2 className="text-[13.5px] font-semibold text-[#F1F5FF]">
+                  <h2 className="text-[14px] font-semibold text-[#F1F5FF]">
                     Uso reciente
                   </h2>
-                  <p className="text-[11px] text-[#64759B]">
+                  <p className="text-[11px] text-[#8EA0C2]">
                     Últimas {DASHBOARD_WINDOWS.usageCalls} llamadas registradas; coste estimado, no factura ni cuota restante
                   </p>
                 </div>
               </div>
               {usage && (
-              <div className="flex flex-wrap items-center gap-2 font-mono text-[11.5px] tabular-nums">
+              <div className="flex flex-wrap items-center gap-2 font-mono text-[12px] tabular-nums">
                 <span className="tahoe-chip border border-[var(--border-hairline)] bg-[rgba(8,12,26,0.72)] text-[#E2E8F0]">
                   Tokens {new Intl.NumberFormat('es-ES').format(usage.totals.totalTokens)}
                 </span>
@@ -563,17 +563,17 @@ export function DashboardTab({
 
         {/* Engineering Core Health Matrix */}
         {(engOverview || sourceErrors.engineering) && (
-          <section className="glass-card rounded-2xl p-4 sm:p-5">
+          <section className="glass-card rounded-xl p-4 sm:p-5">
             <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-2.5">
                 <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-[#22C55E]/14 ring-1 ring-[#22C55E]/30">
                   <ShieldCheck size={15} className="text-[#22C55E]" />
                 </div>
                 <div>
-                  <h2 className="text-[13.5px] font-semibold text-[#F1F5FF]">
+                  <h2 className="text-[14px] font-semibold text-[#F1F5FF]">
                     MINATO Engineering Core
                   </h2>
-                  <p className="text-[11px] text-[#64759B]">
+                  <p className="text-[11px] text-[#8EA0C2]">
                     Estado real de ejecución, skills, calidad e integridad local
                   </p>
                 </div>
@@ -600,7 +600,7 @@ export function DashboardTab({
                 <div className="font-mono tabular-nums mt-1.5 text-[14px] font-semibold text-[#F1F5FF]">
                   {runSuccess.pct !== null ? `${runSuccess.pct}%` : 'Sin datos'}
                 </div>
-                <div className="mt-0.5 text-[10.5px] text-[#64759B]">
+                <div className="mt-0.5 text-[11px] text-[#8EA0C2]">
                   {runSuccess.label}
                 </div>
               </div>
@@ -609,7 +609,7 @@ export function DashboardTab({
                 <div className="font-mono tabular-nums mt-1.5 text-[14px] font-semibold text-[#00BFFF]">
                   {engOverview.skills.active}/{engOverview.skills.total}
                 </div>
-                <div className="mt-0.5 text-[10.5px] text-[#64759B]">
+                <div className="mt-0.5 text-[11px] text-[#8EA0C2]">
                   {engOverview.workflows.catalogCount} workflows
                 </div>
               </div>
@@ -618,7 +618,7 @@ export function DashboardTab({
                 <div className="font-mono tabular-nums mt-1.5 text-[14px] font-semibold text-[#22C55E]">
                   {engOverview.learnings.approved} aprob.
                 </div>
-                <div className="mt-0.5 text-[10.5px] text-[#64759B]">
+                <div className="mt-0.5 text-[11px] text-[#8EA0C2]">
                   {engOverview.learnings.candidate} cand. · {engOverview.learnings.evaluating} eval.
                 </div>
               </div>
@@ -629,7 +629,7 @@ export function DashboardTab({
                     ? `${Math.round(engOverview.evaluations.avgScore * 100)}%`
                     : 'Sin evals'}
                 </div>
-                <div className="mt-0.5 text-[10.5px] text-[#64759B]">
+                <div className="mt-0.5 text-[11px] text-[#8EA0C2]">
                   Regresiones: {engOverview.evaluations.regressionsDetected}
                 </div>
               </div>
@@ -638,7 +638,7 @@ export function DashboardTab({
                 <div className="font-mono tabular-nums mt-1.5 text-[14px] font-semibold text-[#F59E0B]">
                   {engOverview.incidents.resolved}/{engOverview.incidents.total}
                 </div>
-                <div className="mt-0.5 text-[10.5px] text-[#64759B]">
+                <div className="mt-0.5 text-[11px] text-[#8EA0C2]">
                   Rollbacks: {engOverview.incidents.rolledBack}
                 </div>
               </div>
@@ -653,7 +653,7 @@ export function DashboardTab({
                 >
                   {engOverview.persistence.healthy ? 'Integridad OK' : 'Revisar'}
                 </div>
-                <div className="mt-0.5 text-[10.5px] text-[#64759B]">
+                <div className="mt-0.5 text-[11px] text-[#8EA0C2]">
                   Backups: {engOverview.persistence.backupCount}
                 </div>
               </div>
@@ -695,7 +695,7 @@ export function DashboardTab({
             )}
 
             {engOverview && (
-            <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-[11px] text-[#64759B]">
+            <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-[11px] text-[#8EA0C2]">
               <span>
                 Dominios: Arq {engOverview.agents.byDomain.architecture} · Dev{' '}
                 {engOverview.agents.byDomain.development} · Cal{' '}
@@ -712,7 +712,7 @@ export function DashboardTab({
         {/* Quick Launchers Bento Grid */}
         <section className="space-y-3.5">
           <div className="flex items-center justify-between">
-            <h2 className="font-display text-[15.5px] font-semibold tracking-tight text-[#F1F5FF]">
+            <h2 className="font-display text-[14px] font-semibold tracking-tight text-[#F1F5FF]">
               Módulos del estudio
             </h2>
             <button
@@ -731,7 +731,7 @@ export function DashboardTab({
                   key={card.tab}
                   type="button"
                   onClick={() => onNavigate(card.tab)}
-                  className="tahoe-module-card group flex flex-col justify-between rounded-2xl p-4 text-left"
+                  className="tahoe-module-card group flex flex-col justify-between rounded-xl p-4 text-left"
                 >
                   <div>
                     <div className="flex items-center justify-between gap-2">
@@ -740,18 +740,18 @@ export function DashboardTab({
                       >
                         <Icon size={18} className={card.iconColor} />
                       </div>
-                      <span className="tahoe-chip border border-[var(--border-hairline)] bg-[rgba(8,12,26,0.55)] text-[10.5px] text-[#98A8CA]">
+                      <span className="tahoe-chip border border-[var(--border-hairline)] bg-[rgba(8,12,26,0.55)] text-[11px] text-[#98A8CA]">
                         {card.tag}
                       </span>
                     </div>
-                    <h3 className="font-display mt-3.5 text-[14.5px] font-semibold text-[#F1F5FF]">
+                    <h3 className="font-display mt-3.5 text-[14px] font-semibold text-[#F1F5FF]">
                       {card.title}
                     </h3>
-                    <p className="mt-1 text-[12.5px] leading-relaxed text-[#98A8CA]">
+                    <p className="mt-1 text-[12px] leading-relaxed text-[#98A8CA]">
                       {card.subtitle}
                     </p>
                   </div>
-                  <div className="mt-3.5 flex items-center gap-1.5 text-[11.5px] font-medium text-[#7DD3FC] opacity-80 transition-opacity group-hover:opacity-100">
+                  <div className="mt-3.5 flex items-center gap-1.5 text-[12px] font-medium text-[#7DD3FC] opacity-80 transition-opacity group-hover:opacity-100">
                     <span>Abrir módulo</span>
                     <ArrowRight
                       size={13}
@@ -766,11 +766,11 @@ export function DashboardTab({
 
         {/* Bottom Split: Agents Roster + Recent Global Runs */}
         <section className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-          <div className="glass-card flex min-w-0 flex-col rounded-2xl p-4 sm:p-5">
+          <div className="glass-card flex min-w-0 flex-col rounded-xl p-4 sm:p-5">
             <div className="mb-3.5 flex items-center justify-between gap-2">
               <div className="flex min-w-0 items-center gap-2">
                 <Layers size={15} className="shrink-0 text-[#A78BFA]" />
-                <h3 className="truncate text-[13.5px] font-semibold text-[#F1F5FF]">
+                <h3 className="truncate text-[14px] font-semibold text-[#F1F5FF]">
                   Equipo de agentes ({enabledAgents.length} activos)
                 </h3>
               </div>
@@ -803,11 +803,11 @@ export function DashboardTab({
                         {ag.name}
                       </span>
                     </div>
-                    <div className="mt-0.5 truncate pl-4.5 text-[11px] text-[#64759B]">
+                    <div className="mt-0.5 truncate pl-4.5 text-[11px] text-[#8EA0C2]">
                       {ag.specialty}
                     </div>
                   </div>
-                  <div className="shrink-0 rounded-md border border-[var(--border-hairline)] bg-[rgba(19,26,48,0.75)] px-2 py-0.5 font-mono text-[10.5px] text-[#CBD5E1]">
+                  <div className="shrink-0 rounded-md border border-[var(--border-hairline)] bg-[rgba(19,26,48,0.75)] px-2 py-0.5 font-mono text-[11px] text-[#CBD5E1]">
                     {ag.providerName || 'Auto'}
                     {ag.modelId ? ` · ${ag.modelId.slice(0, 18)}` : ''}
                   </div>
@@ -816,21 +816,21 @@ export function DashboardTab({
             </div>
           </div>
 
-          <div className="glass-card flex min-w-0 flex-col rounded-2xl p-4 sm:p-5">
+          <div className="glass-card flex min-w-0 flex-col rounded-xl p-4 sm:p-5">
             <div className="mb-3.5 flex items-center justify-between gap-2">
               <div className="flex min-w-0 items-center gap-2">
                 <Network size={15} className="shrink-0 text-[#00BFFF]" />
-                <h3 className="truncate text-[13.5px] font-semibold text-[#F1F5FF]">
+                <h3 className="truncate text-[14px] font-semibold text-[#F1F5FF]">
                   Últimas ejecuciones globales
                 </h3>
               </div>
-              <span className="shrink-0 truncate rounded-md border border-[var(--border-hairline)] bg-[rgba(8,12,26,0.65)] px-2 py-0.5 font-mono text-[10.5px] text-[#98A8CA]">
+              <span className="shrink-0 truncate rounded-md border border-[var(--border-hairline)] bg-[rgba(8,12,26,0.65)] px-2 py-0.5 font-mono text-[11px] text-[#98A8CA]">
                 {projectName}
               </span>
             </div>
 
             {recentRuns.length === 0 ? (
-              <div className="flex flex-1 flex-col items-center justify-center rounded-xl border border-dashed border-[rgba(167,139,250,0.22)] bg-[rgba(8,12,26,0.42)] p-6 text-center text-[12.5px] leading-relaxed text-[#98A8CA]">
+              <div className="flex flex-1 flex-col items-center justify-center rounded-xl border border-dashed border-[rgba(167,139,250,0.22)] bg-[rgba(8,12,26,0.42)] p-6 text-center text-[12px] leading-relaxed text-[#98A8CA]">
                 Aún no hay ejecuciones globales registradas. Lanza una instrucción paralela en Chat Global para coordinar varios modelos a la vez.
               </div>
             ) : (
@@ -843,16 +843,16 @@ export function DashboardTab({
                     className="flex w-full items-center justify-between gap-3 rounded-xl border border-[var(--border-hairline)] bg-[rgba(8,12,26,0.58)] px-3.5 py-2.5 text-left transition-colors hover:border-[#00BFFF]/38"
                   >
                     <div className="min-w-0">
-                      <div className="truncate text-[12.5px] font-medium text-[#F1F5FF]">
+                      <div className="truncate text-[12px] font-medium text-[#F1F5FF]">
                         {run.instruction}
                       </div>
-                      <div className="mt-0.5 truncate text-[11px] text-[#64759B]">
+                      <div className="mt-0.5 truncate text-[11px] text-[#8EA0C2]">
                         {run.sessionTitle} · Modo {run.mode} ·{' '}
                         {run.rounds.length} ronda(s)
                       </div>
                     </div>
                     <span
-                      className={`tahoe-chip shrink-0 border font-mono text-[10.5px] ${
+                      className={`tahoe-chip shrink-0 border font-mono text-[11px] ${
                         run.status === 'completed'
                           ? 'border-[#22C55E]/30 bg-[#22C55E]/12 text-[#86EFAC]'
                           : run.status === 'error'

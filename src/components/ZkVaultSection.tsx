@@ -502,7 +502,7 @@ export function ZkVaultSection({
   const hasRecoveryEnvelope = Boolean(envelope?.recoveryEnvelope?.wrappedMasterKey);
   const badge = !cloudUserUid ? (
     <span className="inline-flex items-center gap-1.5 text-[11px] font-medium text-slate-400">
-      <Shield size={12} className="text-slate-500" />
+      <Shield size={12} className="text-slate-400" />
       Requiere sesión Google
     </span>
   ) : error ? (
@@ -546,7 +546,7 @@ export function ZkVaultSection({
           </div>
           <div>
             <div className="flex flex-wrap items-center gap-2.5">
-              <h3 className="text-[13.5px] font-semibold text-slate-100">
+              <h3 className="text-[14px] font-semibold text-slate-100">
                 Bóveda de credenciales ($0)
               </h3>
               {badge}
@@ -562,7 +562,7 @@ export function ZkVaultSection({
               type="button"
               onClick={() => void refreshState()}
               disabled={loading || busy}
-              className="btn-base py-1 text-[11.5px]"
+              className="btn-base py-1 text-[12px]"
               title="Actualizar estado de la bóveda"
             >
               <RefreshCw size={12} className={loading ? 'animate-spin' : ''} />
@@ -573,7 +573,7 @@ export function ZkVaultSection({
                 type="button"
                 onClick={() => void handleLock()}
                 disabled={busy}
-                className="btn-base border-rose-500/40 py-1 text-[11.5px] text-rose-300 hover:bg-rose-500/10"
+                className="btn-base border-rose-500/40 py-1 text-[12px] text-rose-300 hover:bg-rose-500/10"
               >
                 <Lock size={12} />
                 Bloquear bóveda
@@ -604,21 +604,21 @@ export function ZkVaultSection({
       ) : (
         <>
           {/* Metadata strip */}
-          <div className="grid grid-cols-1 gap-2 rounded-lg border border-[var(--border-hairline)] bg-slate-950/60 p-3 text-[11.5px] sm:grid-cols-3">
+          <div className="grid grid-cols-1 gap-2 rounded-lg border border-[var(--border-hairline)] bg-slate-950/60 p-3 text-[12px] sm:grid-cols-3">
             <div>
-              <div className="text-slate-500">Cuenta vinculada</div>
+              <div className="text-slate-400">Cuenta vinculada</div>
               <div className="truncate font-mono text-slate-200">
                 {cloudUserEmail || cloudUserUid}
               </div>
             </div>
             <div>
-              <div className="text-slate-500">Cifrado de envoltorio</div>
+              <div className="text-slate-400">Cifrado de envoltorio</div>
               <div className="font-mono text-cyan-300">
                 scrypt + AES-256-GCM + AAD
               </div>
             </div>
             <div>
-              <div className="text-slate-500">Bloqueo automático</div>
+              <div className="text-slate-400">Bloqueo automático</div>
               <div className="text-slate-200">
                 {session?.unlocked && session.idleLockAt
                   ? `Inactividad: ${new Date(session.idleLockAt).toLocaleTimeString('es-ES')}`
@@ -661,7 +661,7 @@ export function ZkVaultSection({
                 <button
                   type="button"
                   onClick={() => setPanel('overview')}
-                  className="text-[11.5px] text-slate-400 hover:text-slate-200"
+                  className="text-[12px] text-slate-400 hover:text-slate-200"
                 >
                   Cancelar
                 </button>
@@ -675,7 +675,7 @@ export function ZkVaultSection({
                     value={createPassphrase}
                     onChange={(e) => setCreatePassphrase(e.target.value)}
                     placeholder="Mín. 12 caracteres robustos"
-                    className="field-input w-full text-[12.5px]"
+                    className="field-input w-full text-[12px]"
                     required
                   />
                 </label>
@@ -687,12 +687,12 @@ export function ZkVaultSection({
                     value={createConfirm}
                     onChange={(e) => setCreateConfirm(e.target.value)}
                     placeholder="Repite la passphrase"
-                    className="field-input w-full text-[12.5px]"
+                    className="field-input w-full text-[12px]"
                     required
                   />
                 </label>
               </div>
-              <div className={`text-[11.5px] ${strengthHint.tone}`}>
+              <div className={`text-[12px] ${strengthHint.tone}`}>
                 {strengthHint.label}
               </div>
               <div className="flex items-center justify-end gap-2">
@@ -719,20 +719,20 @@ export function ZkVaultSection({
                   <h4 className="text-[13px] font-semibold text-amber-200">
                     Paso 2 de 2 · Guarda tu Recovery Code (se muestra una sola vez)
                   </h4>
-                  <p className="text-[11.5px] text-amber-200/80">
+                  <p className="text-[12px] text-amber-200/80">
                     Clave generada <code className="font-mono">{pendingKeyId}</code>. Si pierdes tu passphrase y este código, nadie podrá descifrar la bóveda.
                   </p>
                 </div>
               </div>
 
               <div className="flex flex-wrap items-center gap-2 rounded-lg border border-amber-500/35 bg-slate-950 p-3">
-                <code className="min-w-0 flex-1 break-all font-mono text-[12.5px] text-cyan-300">
+                <code className="min-w-0 flex-1 break-all font-mono text-[12px] text-cyan-300">
                   {pendingRecoveryCode}
                 </code>
                 <button
                   type="button"
                   onClick={() => void handleCopyRecoveryCode()}
-                  className="btn-base py-1 text-[11.5px]"
+                  className="btn-base py-1 text-[12px]"
                 >
                   {copiedCode ? <Check size={12} className="text-emerald-400" /> : <Copy size={12} />}
                   {copiedCode ? 'Copiado' : 'Copiar'}
@@ -846,7 +846,7 @@ export function ZkVaultSection({
                         value={recoverNewPassphrase}
                         onChange={(e) => setRecoverNewPassphrase(e.target.value)}
                         placeholder="Déjalo vacío para solo desbloquear"
-                        className="field-input w-full text-[12.5px]"
+                        className="field-input w-full text-[12px]"
                       />
                     </label>
                     <label className="space-y-1 text-[12px]">
@@ -857,12 +857,12 @@ export function ZkVaultSection({
                         value={recoverConfirmPassphrase}
                         onChange={(e) => setRecoverConfirmPassphrase(e.target.value)}
                         placeholder="Repite la nueva passphrase"
-                        className="field-input w-full text-[12.5px]"
+                        className="field-input w-full text-[12px]"
                       />
                     </label>
                   </div>
                   {recoverNewPassphrase && (
-                    <div className={`text-[11.5px] ${recoverStrengthHint.tone}`}>
+                    <div className={`text-[12px] ${recoverStrengthHint.tone}`}>
                       {recoverStrengthHint.label}
                     </div>
                   )}
@@ -889,7 +889,7 @@ export function ZkVaultSection({
                       value={unlockPassphrase}
                       onChange={(e) => setUnlockPassphrase(e.target.value)}
                       placeholder="Ingresa tu passphrase para desbloquear en memoria"
-                      className="field-input w-full text-[12.5px]"
+                      className="field-input w-full text-[12px]"
                       required
                     />
                   </label>
@@ -950,7 +950,7 @@ export function ZkVaultSection({
                         autoComplete="current-password"
                         value={currentPassphrase}
                         onChange={(e) => setCurrentPassphrase(e.target.value)}
-                        className="field-input w-full text-[12.5px]"
+                        className="field-input w-full text-[12px]"
                         required
                       />
                     </label>
@@ -961,7 +961,7 @@ export function ZkVaultSection({
                         autoComplete="new-password"
                         value={newPassphrase}
                         onChange={(e) => setNewPassphrase(e.target.value)}
-                        className="field-input w-full text-[12.5px]"
+                        className="field-input w-full text-[12px]"
                         required
                       />
                     </label>
@@ -972,12 +972,12 @@ export function ZkVaultSection({
                         autoComplete="new-password"
                         value={newPassphraseConfirm}
                         onChange={(e) => setNewPassphraseConfirm(e.target.value)}
-                        className="field-input w-full text-[12.5px]"
+                        className="field-input w-full text-[12px]"
                         required
                       />
                     </label>
                   </div>
-                  <div className={`text-[11.5px] ${changeStrengthHint.tone}`}>
+                  <div className={`text-[12px] ${changeStrengthHint.tone}`}>
                     {changeStrengthHint.label}
                   </div>
                   <div className="flex justify-end gap-2">
@@ -1033,7 +1033,7 @@ export function ZkVaultSection({
                     </div>
                   </div>
                   {migrationReport.summary.pendingRecoveryCount > 0 && (
-                    <p className="text-[11.5px] text-amber-200/90">
+                    <p className="text-[12px] text-amber-200/90">
                       Las credenciales históricas pendientes (por ejemplo <code className="font-mono">cr48ce28</code>, <code className="font-mono">enc:v2</code> o <code className="font-mono">enc:v1</code> sin su clave original) no fueron sobrescritas ni marcadas como recuperadas.
                     </p>
                   )}

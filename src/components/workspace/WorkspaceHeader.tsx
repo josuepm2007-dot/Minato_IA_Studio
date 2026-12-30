@@ -95,7 +95,7 @@ export function WorkspaceHeader({
             <History size={13} />
             Administrar y Versiones
           </button>
-          <span className="ml-2 text-[11.5px] text-[#98A8CA]" title="Proyecto activo ahora mismo">
+          <span className="ml-2 text-[12px] text-[#98A8CA]" title="Proyecto activo ahora mismo">
             Activo:{' '}
             <strong className="text-[#7DD3FC]">
               {allRecords.find((p) => p.projectId === activeProjectId)?.name || 'ninguno'}
@@ -151,7 +151,7 @@ export function WorkspaceHeader({
             </span>
           </span>
           {(persistenceSysStatus.pendingBackups > 0 || persistenceSysStatus.failedBackups > 0) && (
-            <span className="shrink-0 font-mono text-[10.5px]">
+            <span className="shrink-0 font-mono text-[11px]">
               {persistenceSysStatus.pendingBackups} pendiente(s) · {persistenceSysStatus.failedBackups} error(es)
             </span>
           )}
@@ -221,7 +221,7 @@ export function WorkspaceHeader({
                 <button
                   type="button"
                   onClick={() => void handleCancelZipImport()}
-                  className="btn-base py-1 text-[11.5px] text-rose-300 hover:border-rose-400/40 hover:bg-rose-500/15"
+                  className="btn-base py-1 text-[12px] text-rose-300 hover:border-rose-400/40 hover:bg-rose-500/15"
                 >
                   <X size={12} />
                   Cancelar

@@ -20,7 +20,7 @@ export function SecuritySection({
           <h3 className="text-[14px] font-semibold text-slate-100">
             Security Engine (AgentShield Architecture)
           </h3>
-          <p className="text-[11.5px] text-slate-400">
+          <p className="text-[12px] text-slate-400">
             Escanea código fuente, configuración de agentes, permisos, scripts de package.json y secretos expuestos sin modificar archivos.
           </p>
         </div>
@@ -58,7 +58,7 @@ export function SecuritySection({
                 {securityReport.coveragePct !== undefined &&
                   ` (${securityReport.coveragePct}%)`}
               </div>
-              <div className="text-[10.5px] text-slate-500">
+              <div className="text-[11px] text-slate-400">
                 Agentes: {securityReport.scannedAgents} ·{' '}
                 {new Date(securityReport.timestamp).toLocaleString()}
               </div>
@@ -97,7 +97,7 @@ export function SecuritySection({
               </div>
             )}
             {securityReport.findings.length === 0 ? (
-              <div className="rounded-lg border border-emerald-500/30 bg-emerald-500/10 p-4 text-[12.5px] text-emerald-200">
+              <div className="rounded-lg border border-emerald-500/30 bg-emerald-500/10 p-4 text-[12px] text-emerald-200">
                 {securityReport.complete === false
                   ? 'Sin hallazgos en lo revisado; el resto del proyecto no se revisó.'
                   : 'No se detectaron hallazgos de riesgo estático en los archivos analizados.'}
@@ -127,24 +127,24 @@ export function SecuritySection({
                         {f.file}:{f.line}
                       </span>
                     </div>
-                    <span className="font-mono text-[10.5px] text-slate-400">
+                    <span className="font-mono text-[11px] text-slate-400">
                       {f.category} · conf: {f.confidence}
                     </span>
                   </div>
                   <div className="mt-1.5 rounded bg-slate-950/70 px-2.5 py-1.5 font-mono text-[11px] text-slate-300">
                     {f.evidence}
                   </div>
-                  <div className="mt-1.5 text-[11.5px] text-slate-400">
+                  <div className="mt-1.5 text-[12px] text-slate-400">
                     <strong>Impacto:</strong> {f.impact}
                   </div>
-                  <div className="mt-1 text-[11.5px] text-emerald-300">
+                  <div className="mt-1 text-[12px] text-emerald-300">
                     <strong>Recomendación:</strong> {f.recommendation}
                   </div>
                 </div>
               ))
             )}
 
-            <div className="rounded-lg border border-amber-500/30 bg-amber-500/5 p-3 text-[11.5px] text-amber-200">
+            <div className="rounded-lg border border-amber-500/30 bg-amber-500/5 p-3 text-[12px] text-amber-200">
               <div className="mb-1 font-semibold">Limitaciones honestas del análisis:</div>
               <ul className="list-inside list-disc space-y-0.5 text-amber-200/90">
                 {securityReport.limitations.map((lim, i) => (

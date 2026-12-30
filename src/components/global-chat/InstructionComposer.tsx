@@ -51,7 +51,7 @@ export function ComposerTop({ boundProjectName, boundProjectId, loadedProjectInf
           <span className="font-display text-[14px] font-semibold text-[#F1F5FF]">
             Centro de instrucciones
           </span>
-          <span className="text-[11.5px] text-[#98A8CA]">
+          <span className="text-[12px] text-[#98A8CA]">
             · Proyecto:{' '}
             {boundProjectName
               ? `${boundProjectName} (${boundProjectId || 'local'})`
@@ -59,7 +59,7 @@ export function ComposerTop({ boundProjectName, boundProjectId, loadedProjectInf
           </span>
           {loadedProjectInfo &&
             loadedProjectInfo.projectId === boundProjectId && (
-              <span className="rounded border border-violet-500/35 bg-violet-500/10 px-2 py-0.5 text-[10.5px] text-violet-200">
+              <span className="rounded border border-violet-500/35 bg-violet-500/10 px-2 py-0.5 text-[11px] text-violet-200">
                 {loadedProjectInfo.fileCount} arch. · {loadedProjectInfo.versionCount} ver.
               </span>
             )}
@@ -84,8 +84,8 @@ export function ComposerTop({ boundProjectName, boundProjectId, loadedProjectInf
           </button>
         </div>
 
-        <div className="flex flex-wrap items-center gap-1.5 text-[11.5px]">
-          <span className="text-slate-500">Memoria:</span>
+        <div className="flex flex-wrap items-center gap-1.5 text-[12px]">
+          <span className="text-slate-400">Memoria:</span>
           {(['global', 'project', 'agent'] as MemoryScope[]).map(
             (sc) => {
               const active = memoryScopes.includes(sc);
@@ -98,7 +98,7 @@ export function ComposerTop({ boundProjectName, boundProjectId, loadedProjectInf
                   className={`rounded border px-2 py-0.5 transition-colors ${
                     active
                       ? 'border-sky-500/40 bg-sky-500/15 text-sky-200'
-                      : 'border-slate-700/70 bg-slate-900 text-slate-500'
+                      : 'border-slate-700/70 bg-slate-900 text-slate-400'
                   }`}
                 >
                   {sc === 'global'
@@ -117,7 +117,7 @@ export function ComposerTop({ boundProjectName, boundProjectId, loadedProjectInf
           sobre la clasificación automática; en Auto se muestra qué se
           detectó antes de ejecutar. */}
       <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Modo de ejecución">
-        <span className="text-[11.5px] text-slate-500">Modo:</span>
+        <span className="text-[12px] text-slate-400">Modo:</span>
         {GLOBAL_RUN_MODES.map((m) => (
           <button
             key={m}
@@ -125,7 +125,7 @@ export function ComposerTop({ boundProjectName, boundProjectId, loadedProjectInf
             disabled={running}
             aria-pressed={runMode === m}
             onClick={() => setRunMode(m)}
-            className={`rounded border px-2 py-0.5 text-[11.5px] font-medium transition-colors ${
+            className={`rounded border px-2 py-0.5 text-[12px] font-medium transition-colors ${
               runMode === m
                 ? m === 'fix'
                   ? 'border-rose-500/50 bg-rose-500/15 text-rose-200'
@@ -195,7 +195,7 @@ export function ComposerTop({ boundProjectName, boundProjectId, loadedProjectInf
                   handleInstructionChange(errPrompt);
                   onStatusMessage('Errores de Live Studio cargados en la instrucción.');
                 }}
-                className="rounded border border-rose-500/40 bg-rose-500/15 px-2 py-0.5 text-[10.5px] font-medium text-rose-200 hover:bg-rose-500/25"
+                className="rounded border border-rose-500/40 bg-rose-500/15 px-2 py-0.5 text-[11px] font-medium text-rose-200 hover:bg-rose-500/25"
               >
                 Reparar errores
               </button>
@@ -208,7 +208,7 @@ export function ComposerTop({ boundProjectName, boundProjectId, loadedProjectInf
                     liveStudioSyncCtx.projectPath || boundProjectPath || undefined
                   )
                 }
-                className="rounded border border-sky-500/35 bg-sky-500/10 px-2 py-0.5 text-[10.5px] text-sky-200 hover:bg-sky-500/20"
+                className="rounded border border-sky-500/35 bg-sky-500/10 px-2 py-0.5 text-[11px] text-sky-200 hover:bg-sky-500/20"
               >
                 Ver en Live Studio
               </button>
@@ -273,7 +273,7 @@ export function ComposerTop({ boundProjectName, boundProjectId, loadedProjectInf
                   <button
                     type="button"
                     onClick={() => void handleResumePendingContinuityWork()}
-                    className="rounded border border-cyan-500/45 bg-cyan-500/15 px-2 py-0.5 text-[10.5px] font-semibold text-cyan-100 hover:bg-cyan-500/25"
+                    className="rounded border border-cyan-500/45 bg-cyan-500/15 px-2 py-0.5 text-[11px] font-semibold text-cyan-100 hover:bg-cyan-500/25"
                   >
                     Retomar trabajo pendiente
                   </button>
@@ -282,7 +282,7 @@ export function ComposerTop({ boundProjectName, boundProjectId, loadedProjectInf
                 type="button"
                 disabled={continuityBusy}
                 onClick={() => void handleVerifyContinuityIntegrity()}
-                className="rounded border border-slate-700/80 bg-slate-900/70 px-2 py-0.5 text-[10.5px] text-slate-300 hover:border-slate-500 hover:text-slate-100"
+                className="rounded border border-slate-700/80 bg-slate-900/70 px-2 py-0.5 text-[11px] text-slate-300 hover:border-slate-500 hover:text-slate-100"
               >
                 {continuityBusy ? 'Verificando…' : 'Verificar integridad'}
               </button>
@@ -295,13 +295,13 @@ export function ComposerTop({ boundProjectName, boundProjectId, loadedProjectInf
             </div>
           ) : (
             projectContinuity && (
-              <div className="mt-2 grid grid-cols-1 gap-x-4 gap-y-1 text-[10.5px] text-slate-300 md:grid-cols-3">
+              <div className="mt-2 grid grid-cols-1 gap-x-4 gap-y-1 text-[11px] text-slate-300 md:grid-cols-3">
                 <div className="min-w-0 truncate" title={projectContinuity.architecture.summary}>
-                  <span className="text-slate-500">Arquitectura: </span>
+                  <span className="text-slate-400">Arquitectura: </span>
                   {projectContinuity.architecture.summary}
                 </div>
                 <div>
-                  <span className="text-slate-500">Avance: </span>
+                  <span className="text-slate-400">Avance: </span>
                   <strong className="text-emerald-300">
                     {projectContinuity.implementedFeatures.length}
                   </strong>{' '}
@@ -316,7 +316,7 @@ export function ComposerTop({ boundProjectName, boundProjectId, loadedProjectInf
                   archivos
                 </div>
                 <div>
-                  <span className="text-slate-500">Validación/Reparación: </span>
+                  <span className="text-slate-400">Validación/Reparación: </span>
                   <strong
                     className={
                       projectContinuity.validationResults.status === 'PASS'
@@ -350,7 +350,7 @@ export function ComposerTop({ boundProjectName, boundProjectId, loadedProjectInf
           }
         }}
         placeholder="Describe el objetivo, proyecto, código o análisis que quieres que todos los agentes seleccionados resuelvan simultáneamente (Ctrl+Enter para ejecutar)..."
-        className="field-input w-full resize-none bg-[#070a11] p-3 text-[13.5px] leading-relaxed"
+        className="field-input w-full resize-none bg-[#070a11] p-3 text-[14px] leading-relaxed"
       />
 
       <input
@@ -365,7 +365,7 @@ export function ComposerTop({ boundProjectName, boundProjectId, loadedProjectInf
 
       {(uploadedAttachments.length > 0 ||
         selectedDocumentIds.length > 0) && (
-        <div className="flex flex-wrap gap-1.5 text-[11.5px]">
+        <div className="flex flex-wrap gap-1.5 text-[12px]">
           {uploadedAttachments.map((att) => (
             <span
               key={att.id}
@@ -431,7 +431,7 @@ export function ComposerTop({ boundProjectName, boundProjectId, loadedProjectInf
                         : [...prev, doc.id]
                     )
                   }
-                  className={`rounded border px-2 py-1 text-[11.5px] ${
+                  className={`rounded border px-2 py-1 text-[12px] ${
                     checked
                       ? 'border-indigo-400/60 bg-indigo-500/20 text-indigo-100'
                       : 'border-slate-700 text-slate-300 hover:bg-slate-800'
@@ -452,7 +452,7 @@ export function ComposerTop({ boundProjectName, boundProjectId, loadedProjectInf
               <AlertTriangle size={13} className="shrink-0 text-amber-300" />
               <span>Contexto demasiado extenso</span>
             </div>
-            <p className="text-[11.5px] text-amber-100/90">
+            <p className="text-[12px] text-amber-100/90">
               {contextOverflow.message}
             </p>
             {contextOverflow.overflowComponent && (
@@ -466,7 +466,7 @@ export function ComposerTop({ boundProjectName, boundProjectId, loadedProjectInf
               type="button"
               disabled={running}
               onClick={() => handleRunGlobalChat({ reducedContext: true })}
-              className="btn-base btn-primary shrink-0 py-1 text-[11.5px]"
+              className="btn-base btn-primary shrink-0 py-1 text-[12px]"
             >
               <RefreshCw size={12} />
               Continuar con contexto reducido
@@ -476,7 +476,7 @@ export function ComposerTop({ boundProjectName, boundProjectId, loadedProjectInf
       )}
 
       {!contextOverflow && contextNotice && (
-        <div className="rounded-lg border border-sky-500/30 bg-sky-500/10 px-3 py-1.5 text-[11.5px] text-sky-200">
+        <div className="rounded-lg border border-sky-500/30 bg-sky-500/10 px-3 py-1.5 text-[12px] text-sky-200">
           Contexto optimizado automáticamente
           {contextNotice.estimatedTokensBefore > 0
             ? ` (~${contextNotice.estimatedTokensBefore.toLocaleString()} → ${contextNotice.estimatedTokensAfter.toLocaleString()} tokens)`
@@ -565,7 +565,7 @@ export function AutoResultSummary({ autoResult }: AutoResultSummaryProps) {
         <span>{autoResult.summary}</span>
         <span className="font-mono text-slate-400">{autoResult.durationMs} ms</span>
       </div>
-      <div className="flex flex-wrap gap-1.5 text-[10.5px] text-slate-400">
+      <div className="flex flex-wrap gap-1.5 text-[11px] text-slate-400">
         <span>Agentes ({autoResult.selectedAgents.length}): {autoResult.selectedAgents.slice(0, 6).map((a) => a.name).join(', ')}{autoResult.selectedAgents.length > 6 ? ` +${autoResult.selectedAgents.length - 6}` : ''}</span>
         {autoResult.selectedSkills.length > 0 && (
           <span>· Skills ({autoResult.selectedSkills.length}): {autoResult.selectedSkills.map((s) => s.name).join(', ')}</span>
@@ -601,7 +601,7 @@ export function AutoResultSummary({ autoResult }: AutoResultSummaryProps) {
                 {st.output && <span className="text-slate-400 truncate">— {st.output}</span>}
                 {st.error && <span className="text-rose-300 truncate">— {st.error}</span>}
               </div>
-              <span className="font-mono text-[10px] text-slate-500">{st.durationMs}ms</span>
+              <span className="font-mono text-[10px] text-slate-400">{st.durationMs}ms</span>
             </div>
           ))}
         </div>
@@ -647,7 +647,7 @@ export function AutoResultSummary({ autoResult }: AutoResultSummaryProps) {
             )}
           </div>
           {autoResult.budgetSummary.haltReason && (
-            <div className="text-[10.5px] text-rose-200">
+            <div className="text-[11px] text-rose-200">
               {autoResult.budgetSummary.userMessage || autoResult.budgetSummary.haltReason}
             </div>
           )}

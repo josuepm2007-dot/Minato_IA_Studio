@@ -975,7 +975,7 @@ export function ProvidersTab({
       >
         <div className="min-w-0 space-y-1">
           <div className="flex flex-wrap items-center gap-2">
-            <span className="text-[13.5px] font-semibold text-slate-100">
+            <span className="text-[14px] font-semibold text-slate-100">
               {presetName}
             </span>
             {(preset.type === 'lm_studio' || preset.type === 'ollama') && (
@@ -996,14 +996,14 @@ export function ProvidersTab({
               </span>
             )}
             {existing?.hasKey && (
-              <span className="inline-flex items-center gap-1 text-[11.5px] text-sky-400">
+              <span className="inline-flex items-center gap-1 text-[12px] text-sky-400">
                 <CheckCircle2 size={12} />
                 Key configurada
               </span>
             )}
           </div>
-          <p className="text-[12.5px] text-slate-300">{preset.billingNote}</p>
-          <div className="flex flex-wrap items-center gap-2 font-mono text-[11.5px] text-slate-500">
+          <p className="text-[12px] text-slate-300">{preset.billingNote}</p>
+          <div className="flex flex-wrap items-center gap-2 font-mono text-[12px] text-slate-400">
             <span>
               Modelo sugerido: {preset.model} · {preset.url}
             </span>
@@ -1096,7 +1096,7 @@ export function ProvidersTab({
           <select
             value={selectedPreset}
             onChange={(e) => setSelectedPreset(e.target.value)}
-            className="field-input py-1.5 text-[12.5px]"
+            className="field-input py-1.5 text-[12px]"
           >
             <optgroup label="100% Gratuitos / Sin pago">
               {freePresets.map(([p]) => (
@@ -1338,7 +1338,7 @@ export function ProvidersTab({
 
             <div className="min-h-0 flex-1 space-y-4 overflow-y-auto p-2">
               {providers.length === 0 ? (
-                <p className="px-3 py-4 text-[12.5px] text-slate-500">
+                <p className="px-3 py-4 text-[12px] text-slate-400">
                   No hay proveedores registrados todavía.
                 </p>
               ) : (
@@ -1373,16 +1373,16 @@ export function ProvidersTab({
                           <span className="flex min-w-0 items-center gap-1.5 text-[13px] font-medium">
                             <span className="truncate">{p.name}</span>
                             {(p.isLocal || p.type === 'lm_studio' || p.type === 'ollama') && (
-                              <span className="shrink-0 rounded border border-cyan-500/35 bg-cyan-500/15 px-1 py-0.2 font-mono text-[9.5px] font-semibold text-cyan-300">
+                              <span className="shrink-0 rounded border border-cyan-500/35 bg-cyan-500/15 px-1 py-0.2 font-mono text-[11px] font-semibold text-cyan-300">
                                 LOCAL
                               </span>
                             )}
                           </span>
-                          <span className="tabular-nums shrink-0 font-mono text-[11px] text-slate-500">
+                          <span className="tabular-nums shrink-0 font-mono text-[11px] text-slate-400">
                             P{p.priority}
                           </span>
                         </div>
-                        <div className="mt-0.5 truncate font-mono text-[11px] text-slate-500">
+                        <div className="mt-0.5 truncate font-mono text-[11px] text-slate-400">
                           {p.model}
                         </div>
                         {p.isolatedKind && (
@@ -1397,7 +1397,7 @@ export function ProvidersTab({
                             {' — no se usa en automático'}
                           </div>
                         )}
-                        <div className="mt-0.5 truncate text-[11.5px] text-slate-400">
+                        <div className="mt-0.5 truncate text-[12px] text-slate-400">
                           {(() => {
                             const isKeyless =
                               p.type === 'ollama' ||
@@ -1475,7 +1475,7 @@ export function ProvidersTab({
                                   p.primaryKeyStatus === 'available' ||
                                   p.primaryKeyStatus === 'in_use';
                                 stateLabel = p.enabled ? 'Habilitado' : 'Deshabilitado';
-                                stateColor = p.enabled ? 'text-emerald-400' : 'text-slate-500';
+                                stateColor = p.enabled ? 'text-emerald-400' : 'text-slate-400';
                                 keyBadgeLabel = p.hasKey
                                   ? verifiedOperational
                                     ? 'Operativo'
@@ -1595,7 +1595,7 @@ export function ProvidersTab({
           <div className="min-w-0 flex-1 overflow-y-auto px-6 py-6">
             <div className="mx-auto max-w-2xl space-y-6">
               {matchedPreset && (
-                <div className="surface-panel flex flex-wrap items-center justify-between gap-3 rounded-lg border px-4 py-3 text-[12.5px]">
+                <div className="surface-panel flex flex-wrap items-center justify-between gap-3 rounded-lg border px-4 py-3 text-[12px]">
                   <div className="min-w-0 space-y-0.5">
                     <div className="flex items-center gap-2">
                       <span
@@ -1609,7 +1609,7 @@ export function ProvidersTab({
                           ? 'Proveedor Gratuito'
                           : 'Proveedor de Pago'}
                       </span>
-                      <span className="text-slate-600">·</span>
+                      <span className="text-slate-400">·</span>
                       <span className="text-slate-300">
                         {matchedPreset.billingNote}
                       </span>
@@ -1634,7 +1634,7 @@ export function ProvidersTab({
                     <div className="font-medium text-slate-200">
                       Privacidad de API Keys
                     </div>
-                    <p className="text-[11.5px] text-slate-400">
+                    <p className="text-[12px] text-slate-400">
                       {localOnlyCloudKeys
                         ? 'Las claves viven en la memoria del servidor de MINATO (no en localStorage); Firestore recibe solo nombre y modelo. Al reiniciar sin sincronización se pierden.'
                         : 'Sincronización completa activa: las claves viven en memoria del servidor y se respaldan cifradas en tu colección privada de Firestore.'}
@@ -1715,7 +1715,7 @@ export function ProvidersTab({
                             INTACTA · BLOQUEADA
                           </span>
                         </div>
-                        <p className="text-[11.5px] text-indigo-100/90">
+                        <p className="text-[12px] text-indigo-100/90">
                           {activeProviderRecord.configurationIssue ||
                             `Desbloquea tu bóveda Zero-Knowledge (${activeProviderRecord.vaultRequiredKeyId || 'original'}) arriba con tu passphrase o Recovery Code para recuperar el acceso. Esta credencial no está dañada; no reemplaces tu API Key.`}
                         </p>
@@ -1740,7 +1740,7 @@ export function ProvidersTab({
                             INTACTA · NO BLOQUEANTE
                           </span>
                         </div>
-                        <p className="text-[11.5px] text-amber-100/90">
+                        <p className="text-[12px] text-amber-100/90">
                           La credencial cifrada permanece guardada intacta en Firestore y no bloquea otros proveedores. Configura <code className="font-mono">MINATO_LEGACY_VAULT_SECRET</code> en el backend para migrarla a <code className="font-mono">enc:v3</code> o pega una nueva API Key abajo para reemplazar solo este proveedor.
                         </p>
                       </div>
@@ -1924,7 +1924,7 @@ export function ProvidersTab({
                         <button
                           type="button"
                           onClick={() => setModel('openai/gpt-oss-120b')}
-                          className="btn-base py-1 text-[11.5px] text-amber-100"
+                          className="btn-base py-1 text-[12px] text-amber-100"
                         >
                           Usar openai/gpt-oss-120b
                         </button>
@@ -1941,7 +1941,7 @@ export function ProvidersTab({
                         <button
                           type="button"
                           onClick={() => setModel('command-a-03-2025')}
-                          className="btn-base py-1 text-[11.5px] text-amber-100"
+                          className="btn-base py-1 text-[12px] text-amber-100"
                         >
                           Usar command-a-03-2025
                         </button>
@@ -1958,7 +1958,7 @@ export function ProvidersTab({
                         <button
                           type="button"
                           onClick={() => setModel('deepseek-flash')}
-                          className="btn-base py-1 text-[11.5px] text-amber-100"
+                          className="btn-base py-1 text-[12px] text-amber-100"
                         >
                           Usar deepseek-flash
                         </button>
@@ -1974,7 +1974,7 @@ export function ProvidersTab({
                         <button
                           type="button"
                           onClick={() => setModel('gpt-oss-120b')}
-                          className="btn-base py-1 text-[11.5px] text-amber-100"
+                          className="btn-base py-1 text-[12px] text-amber-100"
                         >
                           Usar gpt-oss-120b
                         </button>
@@ -1992,7 +1992,7 @@ export function ProvidersTab({
                         <button
                           type="button"
                           onClick={() => setModel('gpt-6.2-sol')}
-                          className="btn-base py-1 text-[11.5px] text-amber-100"
+                          className="btn-base py-1 text-[12px] text-amber-100"
                         >
                           Usar gpt-6.2-sol
                         </button>
@@ -2009,7 +2009,7 @@ export function ProvidersTab({
                         <button
                           type="button"
                           onClick={() => setModel('claude-sonnet-5-5')}
-                          className="btn-base py-1 text-[11.5px] text-amber-100"
+                          className="btn-base py-1 text-[12px] text-amber-100"
                         >
                           Usar claude-sonnet-5-5
                         </button>
@@ -2027,7 +2027,7 @@ export function ProvidersTab({
                         <button
                           type="button"
                           onClick={() => setModel('mistral-small-latest')}
-                          className="btn-base py-1 text-[11.5px] text-amber-100"
+                          className="btn-base py-1 text-[12px] text-amber-100"
                         >
                           Usar mistral-small-latest
                         </button>
@@ -2057,7 +2057,7 @@ export function ProvidersTab({
                         <button
                           type="button"
                           onClick={() => setModel('gemini-3.5-flash-lite')}
-                          className="btn-base py-1 text-[11.5px] text-amber-100"
+                          className="btn-base py-1 text-[12px] text-amber-100"
                         >
                           Usar gemini-3.5-flash-lite
                         </button>
@@ -2086,7 +2086,7 @@ export function ProvidersTab({
                     onChange={(e) => setPriority(Number(e.target.value) || 100)}
                     className="field-input tabular-nums w-28"
                   />
-                  <span className="text-[12px] text-slate-500">
+                  <span className="text-[12px] text-slate-400">
                     Menor número equivale a mayor prioridad
                   </span>
                 </div>

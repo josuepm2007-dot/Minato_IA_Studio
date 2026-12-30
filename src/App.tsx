@@ -932,11 +932,11 @@ export function App() {
                   <span>Cargando módulo...</span>
                 </div>
                 <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
-                  <div className="tahoe-kpi h-24 rounded-2xl" />
-                  <div className="tahoe-kpi h-24 rounded-2xl" />
-                  <div className="tahoe-kpi h-24 rounded-2xl" />
+                  <div className="tahoe-kpi h-24 rounded-xl" />
+                  <div className="tahoe-kpi h-24 rounded-xl" />
+                  <div className="tahoe-kpi h-24 rounded-xl" />
                 </div>
-                <div className="glass-card min-h-[220px] flex-1 rounded-2xl" />
+                <div className="glass-card min-h-[220px] flex-1 rounded-xl" />
               </div>
             }
           >

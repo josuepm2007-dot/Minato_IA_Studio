@@ -53,7 +53,7 @@ export function TopBarProjectRow({ running, creatingProjectBusy, handleOpenNewPr
         </button>
       </div>
 
-      <div className="flex flex-wrap items-center gap-2 text-[11.5px]">
+      <div className="flex flex-wrap items-center gap-2 text-[12px]">
         <div
           className={`flex items-center gap-1.5 rounded-md border px-2.5 py-1 ${
             boundProjectId || boundProjectPath
@@ -71,7 +71,7 @@ export function TopBarProjectRow({ running, creatingProjectBusy, handleOpenNewPr
             {boundProjectName || 'Sin proyecto seleccionado'}
           </span>
           {boundProjectId && (
-            <span className="font-mono text-[10.5px] text-emerald-300/80">
+            <span className="font-mono text-[11px] text-emerald-300/80">
               {boundProjectId}
             </span>
           )}
@@ -93,7 +93,7 @@ export function TopBarProjectRow({ running, creatingProjectBusy, handleOpenNewPr
             <span className="max-w-[150px] truncate font-medium">
               {activeSession.title}
             </span>
-            <span className="font-mono text-[10.5px] text-slate-500">
+            <span className="font-mono text-[11px] text-slate-400">
               {activeSession.id}
             </span>
           </div>
@@ -141,7 +141,7 @@ export function TopBarSessionRow({ activeSession, running, sessions, handleSelec
               if (found) handleSelectSession(found);
             }}
             aria-label="Sesión global"
-            className="field-input max-w-[260px] py-1 text-[12.5px]"
+            className="field-input max-w-[260px] py-1 text-[12px]"
           >
             {sessions.map((s) => (
               <option key={s.id} value={s.id}>
@@ -174,7 +174,7 @@ export function TopBarSessionRow({ activeSession, running, sessions, handleSelec
         <div className="flex min-w-0 flex-wrap items-center gap-2 text-[12px]">
           {/* MODO AUTOMÁTICO vs MODO MANUAL */}
           <div
-            className="flex shrink-0 items-center rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-input)] p-0.5 text-[11.5px]"
+            className="flex shrink-0 items-center rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-input)] p-0.5 text-[12px]"
             role="group"
             aria-label="Modo de asignación de modelos"
           >
@@ -219,7 +219,7 @@ export function TopBarSessionRow({ activeSession, running, sessions, handleSelec
           </select>
 
           <label
-            className={`flex shrink-0 cursor-pointer items-center gap-1.5 rounded-md border px-2.5 py-1 text-[11.5px] transition-colors ${
+            className={`flex shrink-0 cursor-pointer items-center gap-1.5 rounded-md border px-2.5 py-1 text-[12px] transition-colors ${
               allowWorkspaceWrite
                 ? 'border-cyan-500/40 bg-cyan-500/12 text-cyan-200'
                 : 'border-[var(--border-hairline)] bg-[var(--bg-input)] text-slate-400'
@@ -240,7 +240,7 @@ export function TopBarSessionRow({ activeSession, running, sessions, handleSelec
             <span>Auto-proyecto</span>
           </label>
 
-          <label className="flex shrink-0 cursor-pointer items-center gap-1.5 rounded-md border border-[var(--border-hairline)] bg-[var(--bg-input)] px-2.5 py-1 text-[11.5px] text-slate-300">
+          <label className="flex shrink-0 cursor-pointer items-center gap-1.5 rounded-md border border-[var(--border-hairline)] bg-[var(--bg-input)] px-2.5 py-1 text-[12px] text-slate-300">
             <input
               type="checkbox"
               checked={!allowPaid}
@@ -274,7 +274,7 @@ export function TopBarSessionRow({ activeSession, running, sessions, handleSelec
           <button
             type="button"
             onClick={() => setShowAdvancedControls((v) => !v)}
-            className={`btn-base shrink-0 py-1 text-[11.5px] ${
+            className={`btn-base shrink-0 py-1 text-[12px] ${
               showAdvancedControls
                 ? 'border-violet-400/50 bg-violet-500/20 text-violet-100'
                 : 'text-slate-300'
@@ -365,7 +365,7 @@ export function AdvancedControlsRest({ routingProfile, running, setRoutingProfil
               type="button"
               disabled={running || opsBusy}
               onClick={handleRunInlineWorkflow}
-              className="btn-base px-2 py-1 text-[11.5px] text-cyan-300"
+              className="btn-base px-2 py-1 text-[12px] text-cyan-300"
               title="Ejecutar workflow seleccionado en MINATO ENGINEERING CORE"
             >
               {opsBusy ? <Loader2 size={12} className="animate-spin" /> : <Play size={12} />}
@@ -398,7 +398,7 @@ export function AdvancedControlsRest({ routingProfile, running, setRoutingProfil
         type="button"
         disabled={opsBusy}
         onClick={handleQuickQualityGates}
-        className="btn-base shrink-0 py-1 text-[11.5px] text-emerald-300"
+        className="btn-base shrink-0 py-1 text-[12px] text-emerald-300"
         title="Ejecutar Quality Gates sobre el proyecto activo"
       >
         <CheckCircle2 size={12} />
@@ -408,7 +408,7 @@ export function AdvancedControlsRest({ routingProfile, running, setRoutingProfil
         type="button"
         disabled={opsBusy}
         onClick={handleQuickSecurityAudit}
-        className="btn-base shrink-0 py-1 text-[11.5px] text-amber-300"
+        className="btn-base shrink-0 py-1 text-[12px] text-amber-300"
         title="Ejecutar Auditoría de Seguridad estática"
       >
         <ShieldCheck size={12} />

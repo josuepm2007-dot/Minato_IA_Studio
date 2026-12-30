@@ -29,7 +29,7 @@ export function DeletedFilesModal({
           aria-modal="true"
           aria-label="Recuperar archivos eliminados"
         >
-          <div className="glass-card flex max-h-[82vh] w-full max-w-3xl flex-col overflow-hidden rounded-2xl border border-[#A78BFA]/35 shadow-2xl">
+          <div className="glass-card flex max-h-[82vh] w-full max-w-3xl flex-col overflow-hidden rounded-xl border border-[#A78BFA]/35 shadow-2xl">
             <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--border-hairline)] px-5 py-4">
               <div>
                 <h3 className="font-display text-[15px] font-semibold text-[#F1F5FF]">
@@ -72,7 +72,7 @@ export function DeletedFilesModal({
                         : new Set(deletedFilesList.map((f) => f.id))
                     );
                   }}
-                  className="btn-base px-2.5 py-1 text-[11.5px]"
+                  className="btn-base px-2.5 py-1 text-[12px]"
                 >
                   {deletedFilesList.every((f) => selectedDeletedFileIds.has(f.id)) ? (
                     <CheckSquare size={12} />
@@ -89,7 +89,7 @@ export function DeletedFilesModal({
                   onClick={() =>
                     void handleRestoreDeletedFiles(Array.from(selectedDeletedFileIds))
                   }
-                  className="btn-base btn-primary px-3 py-1 text-[11.5px] disabled:opacity-50"
+                  className="btn-base btn-primary px-3 py-1 text-[12px] disabled:opacity-50"
                 >
                   <RotateCcw size={12} />
                   {restoringDeletedFiles
@@ -101,11 +101,11 @@ export function DeletedFilesModal({
 
             <div className="min-h-0 flex-1 overflow-y-auto px-5 py-3">
               {deletedFilesLoading ? (
-                <div className="py-12 text-center text-[12.5px] text-[#98A8CA]">
+                <div className="py-12 text-center text-[12px] text-[#98A8CA]">
                   Cargando respaldos de archivos eliminados...
                 </div>
               ) : deletedFilesList.length === 0 ? (
-                <div className="py-12 text-center text-[12.5px] text-[#98A8CA]">
+                <div className="py-12 text-center text-[12px] text-[#98A8CA]">
                   No se encontraron archivos con respaldo before-delete en este proyecto.
                 </div>
               ) : (
@@ -131,13 +131,13 @@ export function DeletedFilesModal({
                           {checked ? (
                             <CheckSquare size={14} className="shrink-0 text-[#00BFFF]" />
                           ) : (
-                            <Square size={14} className="shrink-0 text-slate-500" />
+                            <Square size={14} className="shrink-0 text-slate-400" />
                           )}
                           <div className="min-w-0">
-                            <p className="truncate font-mono text-[12.5px] text-[#7DD3FC]">
+                            <p className="truncate font-mono text-[12px] text-[#7DD3FC]">
                               {entry.relative_path}
                             </p>
-                            <p className="font-mono text-[10.5px] text-[#64759B]">
+                            <p className="font-mono text-[11px] text-[#8EA0C2]">
                               {entry.timestamp} · {entry.size.toLocaleString('es-ES')} B
                             </p>
                           </div>

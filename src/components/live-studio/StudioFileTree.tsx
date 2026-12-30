@@ -51,9 +51,9 @@ export function StudioFileTree({
                   className="flex min-w-0 flex-1 items-center gap-1.5 text-left"
                 >
                   {expanded ? (
-                    <ChevronDown size={12} className="shrink-0 text-slate-500 transition-colors group-hover:text-sky-300" />
+                    <ChevronDown size={12} className="shrink-0 text-slate-400 transition-colors group-hover:text-sky-300" />
                   ) : (
-                    <ChevronRight size={12} className="shrink-0 text-slate-500 transition-colors group-hover:text-sky-300" />
+                    <ChevronRight size={12} className="shrink-0 text-slate-400 transition-colors group-hover:text-sky-300" />
                   )}
                   <FolderTypeIcon name={node.name} path={node.path} expanded={expanded} size={14} />
                   <span className="truncate font-medium">{node.name}</span>
@@ -108,7 +108,7 @@ export function StudioFileTree({
               className="flex min-w-0 flex-1 items-center gap-1.5 text-left"
             >
               <FileTypeIcon path={node.path} size={14} />
-              <span className="truncate font-mono text-[11.5px]">{node.name}</span>
+              <span className="truncate font-mono text-[12px]">{node.name}</span>
             </button>
       
             <div className="flex shrink-0 items-center gap-1">

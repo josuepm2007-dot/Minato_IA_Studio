@@ -91,11 +91,11 @@ export function AppHeader({
                 {activeNavLabel}
               </span>
               {projectName && (
-                <span className="hidden shrink-0 rounded-md border border-[var(--border-hairline)] bg-[rgba(19,26,48,0.75)] px-2 py-0.5 font-mono text-[10.5px] text-[#A78BFA] sm:inline-flex">
+                <span className="hidden shrink-0 rounded-md border border-[var(--border-hairline)] bg-[rgba(19,26,48,0.75)] px-2 py-0.5 font-mono text-[11px] text-[#A78BFA] sm:inline-flex">
                   {projectName}
                 </span>
               )}
-              <span className="hidden text-[#64759B] xl:inline" aria-hidden="true">
+              <span className="hidden text-[#8EA0C2] xl:inline" aria-hidden="true">
                 ·
               </span>
               <span className="hidden min-w-0 truncate text-[12px] text-[#98A8CA] xl:inline">
@@ -104,7 +104,7 @@ export function AppHeader({
             </div>
           </div>
 
-          <div className="flex shrink-0 items-center gap-2 text-[11.5px]">
+          <div className="flex shrink-0 items-center gap-2 text-[12px]">
             <button
               type="button"
               onClick={() => {
@@ -153,7 +153,7 @@ export function AppHeader({
               >
                 <span>{effectiveSelectedProvider}</span>
                 {effectiveSelectedModel ? (
-                  <span className="text-[#64759B]">
+                  <span className="text-[#8EA0C2]">
                     {` · ${effectiveSelectedModel}`}
                   </span>
                 ) : null}

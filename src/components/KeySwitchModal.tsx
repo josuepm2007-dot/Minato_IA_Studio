@@ -161,7 +161,7 @@ export function KeySwitchModal({
 
         <form onSubmit={handleSubmitNewKey} className="space-y-4 px-5 py-4">
           {request.reason && (
-            <div className="rounded-lg border border-amber-500/30 bg-amber-500/10 px-3.5 py-2.5 text-[12.5px] leading-relaxed text-amber-100">
+            <div className="rounded-lg border border-amber-500/30 bg-amber-500/10 px-3.5 py-2.5 text-[12px] leading-relaxed text-amber-100">
               {request.reason}
             </div>
           )}
@@ -207,7 +207,7 @@ export function KeySwitchModal({
                           {b.exhausted ? 'Agotada antes' : 'Disponible'}
                         </span>
                       </div>
-                      <div className="font-mono text-[11px] text-slate-500">
+                      <div className="font-mono text-[11px] text-slate-400">
                         {b.keyPreview}
                       </div>
                     </div>
@@ -215,7 +215,7 @@ export function KeySwitchModal({
                       type="button"
                       disabled={submitting}
                       onClick={() => handleUseBackup(idx)}
-                      className="btn-base shrink-0 py-1 text-[11.5px] text-sky-300"
+                      className="btn-base shrink-0 py-1 text-[12px] text-sky-300"
                     >
                       <Check size={12} />
                       {b.exhausted ? 'Reactivar' : 'Usar clave'}
@@ -227,7 +227,7 @@ export function KeySwitchModal({
           )}
 
           <div className="space-y-2">
-            <label className="block text-[12.5px] font-medium text-slate-200">
+            <label className="block text-[12px] font-medium text-slate-200">
               Pega una nueva API Key para {request.providerName}
             </label>
             <div className="flex items-center gap-2">
@@ -238,7 +238,7 @@ export function KeySwitchModal({
                 value={newKey}
                 onChange={(e) => setNewKey(e.target.value)}
                 placeholder="Pega aquí tu nueva API Key..."
-                className="field-input min-w-0 flex-1 font-mono text-[12.5px]"
+                className="field-input min-w-0 flex-1 font-mono text-[12px]"
               />
               <button
                 type="button"
@@ -275,7 +275,7 @@ export function KeySwitchModal({
 
           {alternativeProviders.length > 0 && (
             <div className="space-y-1.5 border-t border-slate-800/80 pt-3">
-              <div className="text-[11.5px] text-slate-400">
+              <div className="text-[12px] text-slate-400">
                 O cambia temporalmente a otro proveedor activo:
               </div>
               <div className="flex flex-wrap gap-1.5">
@@ -285,7 +285,7 @@ export function KeySwitchModal({
                     type="button"
                     disabled={submitting}
                     onClick={() => onSwitchProvider(alt, Boolean(request.hasRetry))}
-                    className="btn-base py-1 text-[11.5px]"
+                    className="btn-base py-1 text-[12px]"
                   >
                     Usar {alt}
                   </button>

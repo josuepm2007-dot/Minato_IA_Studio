@@ -101,7 +101,7 @@ export function WorkspaceHubView({
         <div className="min-h-0 flex-1 overflow-y-auto px-6 py-5">
           <div className="mx-auto max-w-6xl space-y-4">
             {/* Fase 27: activo siempre evidente + tope N/tope con expulsiones */}
-            <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#00BFFF]/35 bg-[#00BFFF]/10 px-4 py-2.5 text-[12.5px]">
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#00BFFF]/35 bg-[#00BFFF]/10 px-4 py-2.5 text-[12px]">
               <span className="text-[#E0F2FE]">
                 Proyecto activo:{' '}
                 <strong className="text-[#7DD3FC]">
@@ -181,7 +181,7 @@ export function WorkspaceHubView({
                 <div className="relative min-w-0 flex-1 sm:flex-none">
                   <Search
                     size={14}
-                    className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-[#64759B]"
+                    className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-[#8EA0C2]"
                   />
                   <input
                     type="text"
@@ -300,7 +300,7 @@ export function WorkspaceHubView({
                           : new Set(filteredProjects.map((p) => p.projectId))
                       );
                     }}
-                    className="btn-base px-2.5 py-1 text-[11.5px]"
+                    className="btn-base px-2.5 py-1 text-[12px]"
                   >
                     {filteredProjects.every((p) => selectedTrashProjectIds.has(p.projectId)) ? (
                       <CheckSquare size={12} />
@@ -320,7 +320,7 @@ export function WorkspaceHubView({
                       );
                       void handleBulkRestoreProjects(targets);
                     }}
-                    className="btn-base btn-primary px-3 py-1 text-[11.5px] disabled:opacity-50"
+                    className="btn-base btn-primary px-3 py-1 text-[12px] disabled:opacity-50"
                   >
                     <RotateCcw size={12} />
                     Restaurar seleccionados ({selectedTrashProjectIds.size})
@@ -334,7 +334,7 @@ export function WorkspaceHubView({
                       );
                       void handleBulkPermanentDeleteProjects(targets);
                     }}
-                    className="btn-base border border-rose-400/45 bg-rose-500/15 px-3 py-1 text-[11.5px] text-rose-200 hover:bg-rose-500/25 disabled:opacity-50"
+                    className="btn-base border border-rose-400/45 bg-rose-500/15 px-3 py-1 text-[12px] text-rose-200 hover:bg-rose-500/25 disabled:opacity-50"
                   >
                     <Trash2 size={12} />
                     Eliminar permanentemente seleccionados ({selectedTrashProjectIds.size})
@@ -364,7 +364,7 @@ export function WorkspaceHubView({
                         type="button"
                         disabled={busyAction}
                         onClick={() => void handleRestoreDeletedBackup(b)}
-                        className="btn-base px-2.5 py-1 text-[11.5px] text-emerald-200 disabled:opacity-50"
+                        className="btn-base px-2.5 py-1 text-[12px] text-emerald-200 disabled:opacity-50"
                       >
                         <RotateCcw size={12} />
                         Restaurar
@@ -376,8 +376,8 @@ export function WorkspaceHubView({
             )}
 
             {filteredProjects.length === 0 ? (
-              <div className="glass-card flex flex-col items-center justify-center rounded-2xl border-dashed p-12 text-center">
-                <Folder size={30} className="mb-3 text-[#64759B]" />
+              <div className="glass-card flex flex-col items-center justify-center rounded-xl border-dashed p-12 text-center">
+                <Folder size={30} className="mb-3 text-[#8EA0C2]" />
                 <h3 className="font-display text-[15px] font-semibold text-[#F1F5FF]">
                   {scopeTab === 'active'
                     ? 'No hay proyectos que coincidan'
@@ -385,7 +385,7 @@ export function WorkspaceHubView({
                       ? 'Sin proyectos archivados'
                       : 'La papelera está vacía'}
                 </h3>
-                <p className="mt-1 max-w-md text-[12.5px] text-[#98A8CA]">
+                <p className="mt-1 max-w-md text-[12px] text-[#98A8CA]">
                   Crea un proyecto estructurado con plantilla, importa un ZIP o ajusta los filtros de búsqueda.
                 </p>
               </div>
@@ -413,7 +413,7 @@ export function WorkspaceHubView({
                   return (
                     <article
                       key={proj.projectId}
-                      className={`glass-card flex min-w-0 flex-col justify-between gap-4 rounded-2xl p-5 transition-all ${
+                      className={`glass-card flex min-w-0 flex-col justify-between gap-4 rounded-xl p-5 transition-all ${
                         trashedSelected
                           ? 'ring-1 ring-[#A78BFA]/70'
                           : isCurrent
@@ -443,7 +443,7 @@ export function WorkspaceHubView({
                                 {proj.name}
                               </h3>
                               {isCurrent && (
-                                <span className="tahoe-chip shrink-0 border border-[#00BFFF]/35 bg-[#00BFFF]/15 text-[10.5px] font-semibold text-[#7DD3FC]">
+                                <span className="tahoe-chip shrink-0 border border-[#00BFFF]/35 bg-[#00BFFF]/15 text-[11px] font-semibold text-[#7DD3FC]">
                                   Activo
                                 </span>
                               )}
@@ -460,7 +460,7 @@ export function WorkspaceHubView({
                               </button>
                               {isGhostProject(proj) && !remoteOnly && (
                                 <span
-                                  className="tahoe-chip shrink-0 border border-rose-400/45 bg-rose-500/15 text-[10.5px] font-semibold text-rose-200"
+                                  className="tahoe-chip shrink-0 border border-rose-400/45 bg-rose-500/15 text-[11px] font-semibold text-rose-200"
                                   title="Hay registro pero la carpeta local no existe en este equipo. No está sano: recupéralo o bórralo."
                                 >
                                   Carpeta ausente
@@ -468,7 +468,7 @@ export function WorkspaceHubView({
                               )}
                               <span
                                 title={proj.lastSyncError || syncBadge.label}
-                                className={`tahoe-chip shrink-0 border text-[10.5px] ${syncBadge.className}`}
+                                className={`tahoe-chip shrink-0 border text-[11px] ${syncBadge.className}`}
                               >
                                 {syncBadge.label}
                               </span>
@@ -478,15 +478,15 @@ export function WorkspaceHubView({
                                 return (
                                   <span
                                     title={proj.recoveryReport?.message || recBadge.label}
-                                    className={`tahoe-chip shrink-0 border text-[10.5px] ${recBadge.className}`}
+                                    className={`tahoe-chip shrink-0 border text-[11px] ${recBadge.className}`}
                                   >
                                     {recBadge.label}
                                   </span>
                                 );
                               })()}
                             </div>
-                            <div className="mt-1.5 flex flex-wrap items-center gap-2 text-[11.5px] text-[#98A8CA]">
-                              <span className="rounded-md border border-[var(--border-hairline)] bg-[rgba(8,12,26,0.72)] px-2 py-0.5 font-mono text-[10.5px] text-[#A78BFA]">
+                            <div className="mt-1.5 flex flex-wrap items-center gap-2 text-[12px] text-[#98A8CA]">
+                              <span className="rounded-md border border-[var(--border-hairline)] bg-[rgba(8,12,26,0.72)] px-2 py-0.5 font-mono text-[11px] text-[#A78BFA]">
                                 {proj.projectType}
                               </span>
                               <span className="inline-flex items-center gap-1 text-[11px] text-[#CBD5E1]">
@@ -500,7 +500,7 @@ export function WorkspaceHubView({
                               {integrityBadge && !remoteOnly && (
                                 <span
                                   title={integrityBadge.title}
-                                  className={`tahoe-chip shrink-0 border text-[10.5px] ${integrityBadge.className}`}
+                                  className={`tahoe-chip shrink-0 border text-[11px] ${integrityBadge.className}`}
                                 >
                                   {integrityBadge.label}
                                 </span>
@@ -511,7 +511,7 @@ export function WorkspaceHubView({
                                 return (
                                   <span
                                     title={persistBadge.title}
-                                    className={`tahoe-chip shrink-0 border text-[10.5px] ${persistBadge.className}`}
+                                    className={`tahoe-chip shrink-0 border text-[11px] ${persistBadge.className}`}
                                   >
                                     {persistBadge.label}
                                   </span>
@@ -535,7 +535,7 @@ export function WorkspaceHubView({
                               )}
                               {proj.lastRemoteVersionId && (
                                 <span
-                                  className="font-mono text-[10.5px] text-emerald-200/80"
+                                  className="font-mono text-[11px] text-emerald-200/80"
                                   title={`Última versión remota confirmada en GitHub: ${proj.lastRemoteVersionId}`}
                                 >
                                   · Remota: {proj.lastRemoteVersionId}
@@ -558,7 +558,7 @@ export function WorkspaceHubView({
                                 <button
                                   type="button"
                                   onClick={() => void handleOpenDeletedFiles(proj)}
-                                  className="inline-flex items-center gap-1 rounded border border-[#00BFFF]/35 bg-[#00BFFF]/12 px-1.5 py-0.5 text-[10.5px] font-medium text-[#7DD3FC] hover:bg-[#00BFFF]/22"
+                                  className="inline-flex items-center gap-1 rounded border border-[#00BFFF]/35 bg-[#00BFFF]/12 px-1.5 py-0.5 text-[11px] font-medium text-[#7DD3FC] hover:bg-[#00BFFF]/22"
                                   title="Ver y recuperar archivos eliminados de este proyecto"
                                 >
                                   <Trash2 size={10} />
@@ -569,7 +569,7 @@ export function WorkspaceHubView({
                           </div>
 
                           <span
-                            className="shrink-0 font-mono text-[11px] text-[#64759B]"
+                            className="shrink-0 font-mono text-[11px] text-[#8EA0C2]"
                             title={proj.diskUpdatedAt ? 'Último cambio real en disco' : 'Fecha del registro (sin carpeta local que leer)'}
                           >
                             {formatDateShort(proj.diskUpdatedAt || proj.updatedAt)}
@@ -581,7 +581,7 @@ export function WorkspaceHubView({
                           proj.recoveryOutcome === 'metadata_only' ||
                           proj.recoveryOutcome === 'partial') &&
                           !proj.deletedAt && (
-                            <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[#A78BFA]/25 bg-[#A78BFA]/10 px-3 py-1.5 text-[11.5px] text-[#DDD6FE]">
+                            <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[#A78BFA]/25 bg-[#A78BFA]/10 px-3 py-1.5 text-[12px] text-[#DDD6FE]">
                               <span className="min-w-0 flex-1">
                                 {proj.recoveryReport?.message ||
                                   (proj.recoveryOutcome === 'partial'
@@ -592,7 +592,7 @@ export function WorkspaceHubView({
                                 type="button"
                                 disabled={isBusy}
                                 onClick={() => triggerRecoverZipForProject(proj)}
-                                className="inline-flex shrink-0 items-center gap-1 rounded border border-[#00BFFF]/40 bg-[#00BFFF]/15 px-2 py-0.5 text-[10.5px] font-medium text-[#7DD3FC] hover:bg-[#00BFFF]/25 disabled:opacity-50"
+                                className="inline-flex shrink-0 items-center gap-1 rounded border border-[#00BFFF]/40 bg-[#00BFFF]/15 px-2 py-0.5 text-[11px] font-medium text-[#7DD3FC] hover:bg-[#00BFFF]/25 disabled:opacity-50"
                                 title="Restaurar el código fuente original desde un archivo ZIP en este mismo projectId"
                               >
                                 <Upload size={10} />
@@ -602,22 +602,22 @@ export function WorkspaceHubView({
                           )}
 
                         {proj.syncStatus === 'conflict' && (
-                          <div className="rounded-lg border border-rose-400/35 bg-rose-500/10 px-3 py-1.5 text-[11.5px] text-rose-200">
+                          <div className="rounded-lg border border-rose-400/35 bg-rose-500/10 px-3 py-1.5 text-[12px] text-rose-200">
                             Conflicto detectado con Firebase. Revisa y sincroniza antes de sobrescribir.
                           </div>
                         )}
 
                         {proj.description && (
-                          <p className="line-clamp-2 text-[12.5px] leading-relaxed text-[#CBD5E1]">
+                          <p className="line-clamp-2 text-[12px] leading-relaxed text-[#CBD5E1]">
                             {proj.description}
                           </p>
                         )}
                         {proj.goal && (
-                          <p className="line-clamp-1 text-[11.5px] text-[#98A8CA]">
+                          <p className="line-clamp-1 text-[12px] text-[#98A8CA]">
                             Objetivo: {proj.goal}
                           </p>
                         )}
-                        <p className="text-[11.5px] text-[#98A8CA]" title="Qué corrida tocó este proyecto por última vez">
+                        <p className="text-[12px] text-[#98A8CA]" title="Qué corrida tocó este proyecto por última vez">
                           {lastActivityLabel(proj)}
                         </p>
                         <ProjectTechInventoryPanel
@@ -657,7 +657,7 @@ export function WorkspaceHubView({
                                   const activated = await activateProject(proj);
                                   if (activated) await onOpenInLiveStudio?.(proj.path, proj.projectId);
                                 }}
-                                className={`btn-base px-3 py-1.5 text-[11.5px] disabled:opacity-50 ${
+                                className={`btn-base px-3 py-1.5 text-[12px] disabled:opacity-50 ${
                                   remoteOnly
                                     ? 'border border-[#A78BFA]/45 bg-[#A78BFA]/18 text-[#E9D5FF] hover:bg-[#A78BFA]/28'
                                     : 'btn-primary text-[#F1F5FF]'
@@ -686,7 +686,7 @@ export function WorkspaceHubView({
                                   const activated = await activateProject(proj);
                                   if (activated) setHubView('explorer');
                                 }}
-                                className="btn-base px-2.5 py-1.5 text-[11.5px] text-[#7DD3FC] disabled:opacity-50"
+                                className="btn-base px-2.5 py-1.5 text-[12px] text-[#7DD3FC] disabled:opacity-50"
                               >
                                 <Folder size={12} />
                                 Ver archivos
@@ -705,7 +705,7 @@ export function WorkspaceHubView({
                                   const activated = await activateProject(proj);
                                   if (activated) await onOpenInGlobalChat?.(proj.path, proj.projectId);
                                 }}
-                                className="btn-base px-2.5 py-1.5 text-[11.5px] disabled:opacity-50"
+                                className="btn-base px-2.5 py-1.5 text-[12px] disabled:opacity-50"
                               >
                                 <Network size={12} />
                                 Chat Global
@@ -715,7 +715,7 @@ export function WorkspaceHubView({
                                 disabled={isBusy}
                                 onClick={() => void handleSyncSingleProject(proj)}
                                 title="Sincronizar metadatos con Firebase"
-                                className="btn-base px-2.5 py-1.5 text-[11.5px] disabled:opacity-50"
+                                className="btn-base px-2.5 py-1.5 text-[12px] disabled:opacity-50"
                               >
                                 <RefreshCw size={12} className={isBusy ? 'animate-spin' : ''} />
                                 Sincronizar
@@ -727,7 +727,7 @@ export function WorkspaceHubView({
                                     disabled={isBusy}
                                     onClick={() => void handleBackupProject(proj)}
                                     title="Crear snapshot completo SHA-256 en almacén CAS local (y respaldo remoto si está configurado)"
-                                    className="btn-base px-2.5 py-1.5 text-[11.5px] text-[#7DD3FC] disabled:opacity-50"
+                                    className="btn-base px-2.5 py-1.5 text-[12px] text-[#7DD3FC] disabled:opacity-50"
                                   >
                                     <ShieldCheck size={12} />
                                     Respaldar
@@ -737,7 +737,7 @@ export function WorkspaceHubView({
                                     disabled={isBusy}
                                     onClick={() => void handleVerifyProject(proj)}
                                     title="Verificar integridad real SHA-256 de todos los archivos del proyecto"
-                                    className="btn-base px-2.5 py-1.5 text-[11.5px] disabled:opacity-50"
+                                    className="btn-base px-2.5 py-1.5 text-[12px] disabled:opacity-50"
                                   >
                                     <ShieldAlert size={12} />
                                     Verificar
@@ -751,7 +751,7 @@ export function WorkspaceHubView({
                                   setManagedProjectId(proj.projectId);
                                   setHubView('manage');
                                 }}
-                                className="btn-base px-2.5 py-1.5 text-[11.5px] disabled:opacity-50"
+                                className="btn-base px-2.5 py-1.5 text-[12px] disabled:opacity-50"
                               >
                                 Administrar
                               </button>
@@ -801,7 +801,7 @@ export function WorkspaceHubView({
                               type="button"
                               disabled={isBusy}
                               onClick={() => handleRestoreProject(proj)}
-                              className="btn-base px-2.5 py-1 text-[11.5px] text-emerald-300 disabled:opacity-50"
+                              className="btn-base px-2.5 py-1 text-[12px] text-emerald-300 disabled:opacity-50"
                             >
                               <RotateCcw size={12} />
                               Restaurar
@@ -810,7 +810,7 @@ export function WorkspaceHubView({
                               type="button"
                               disabled={isBusy}
                               onClick={() => handlePermanentDeleteProject(proj)}
-                              className="btn-base btn-danger px-2.5 py-1 text-[11.5px] disabled:opacity-50"
+                              className="btn-base btn-danger px-2.5 py-1 text-[12px] disabled:opacity-50"
                             >
                               <Trash2 size={12} />
                               {isBusy ? 'Eliminando...' : 'Eliminar definitivo'}

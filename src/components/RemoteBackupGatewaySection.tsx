@@ -1131,7 +1131,7 @@ export function RemoteBackupGatewaySection({
           )}
 
           {versionsError && (
-            <p className="rounded border border-rose-500/30 bg-rose-500/10 px-2.5 py-2 text-[11.5px] text-rose-200">
+            <p className="rounded border border-rose-500/30 bg-rose-500/10 px-2.5 py-2 text-[12px] text-rose-200">
               {versionsError}
             </p>
           )}
@@ -1146,12 +1146,12 @@ export function RemoteBackupGatewaySection({
                 </div>
               </div>
               {remoteVersions.length === 0 ? (
-                <p className="text-[11.5px] text-slate-400">
+                <p className="text-[12px] text-slate-400">
                   No se encontraron manifiestos remotos para este proyecto.
                 </p>
               ) : (
                 <div className="overflow-x-auto">
-                  <table className="w-full border-collapse text-left text-[11.5px]">
+                  <table className="w-full border-collapse text-left text-[12px]">
                     <thead>
                       <tr className="border-b border-[var(--border-hairline)] text-slate-400">
                         <th className="py-1.5 pr-3 font-medium">Versión</th>
@@ -1236,7 +1236,7 @@ export function RemoteBackupGatewaySection({
                 </span>
               </div>
 
-              <p className="text-[11.5px] text-slate-300">{dryRunReport.detail}</p>
+              <p className="text-[12px] text-slate-300">{dryRunReport.detail}</p>
 
               <dl className="grid grid-cols-2 gap-2 sm:grid-cols-4">
                 <div className="rounded border border-[var(--border-hairline)] px-2.5 py-1.5">
@@ -1377,7 +1377,7 @@ export function RemoteBackupGatewaySection({
             </table>
           </div>
           {result.cleanup.status === 'manual_required' && result.cleanup.path && (
-            <div className="rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-[11.5px] text-amber-200">
+            <div className="rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-[12px] text-amber-200">
               <div>{result.cleanup.note}</div>
               <div className="mt-1 font-mono text-amber-100 break-all">{result.cleanup.path}</div>
             </div>
@@ -1436,7 +1436,7 @@ export function RemoteBackupGatewaySection({
           )}
 
           {e2eResult.cleanup.remoteCleanupStatus === 'manual_required' && (
-            <div className="rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-[11.5px] text-amber-200">
+            <div className="rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-[12px] text-amber-200">
               <div>{e2eResult.cleanup.note}</div>
               <div className="mt-1 font-mono text-amber-100 break-all">
                 Carpeta temporal remota: {e2eResult.cleanup.remotePath}
@@ -1482,7 +1482,7 @@ export function RemoteBackupGatewaySection({
           </dl>
 
           {(syncReport.versionsBackedUp.length > 0 || syncReport.versionsAlreadyVerified.length > 0) && (
-            <div className="text-[11.5px] text-slate-300 space-y-1">
+            <div className="text-[12px] text-slate-300 space-y-1">
               {syncReport.versionsBackedUp.length > 0 && (
                 <div>
                   <span className="text-slate-400">Versiones respaldadas:</span>{' '}
@@ -1503,7 +1503,7 @@ export function RemoteBackupGatewaySection({
           )}
 
           {syncReport.realProjectsFound === 0 && (
-            <p className="rounded border border-amber-500/30 bg-amber-500/10 px-2.5 py-2 text-[11.5px] text-amber-200">
+            <p className="rounded border border-amber-500/30 bg-amber-500/10 px-2.5 py-2 text-[12px] text-amber-200">
               No se encontraron proyectos reales locales ni en CAS en{' '}
               <span className="font-mono">{syncReport.dataRoot}</span>. Si tus proyectos anteriores solo existen como metadatos en la nube o en otra instancia, importa sus archivos o créalos/edítalos aquí para respaldarlos automáticamente.
             </p>
@@ -1511,10 +1511,10 @@ export function RemoteBackupGatewaySection({
 
           {syncReport.skippedProjects.length > 0 && (
             <div className="space-y-1">
-              <div className="text-[11.5px] font-medium text-slate-300">
+              <div className="text-[12px] font-medium text-slate-300">
                 Proyectos omitidos ({syncReport.skippedProjects.length}):
               </div>
-              <ul className="space-y-1 text-[11.5px] text-slate-400">
+              <ul className="space-y-1 text-[12px] text-slate-400">
                 {syncReport.skippedProjects.map((s) => (
                   <li key={s.projectId} className="font-mono">
                     {s.projectId} — <span className="text-amber-200">{s.reason}</span>: {s.detail}
@@ -1525,7 +1525,7 @@ export function RemoteBackupGatewaySection({
           )}
 
           {syncReport.errors.length > 0 && (
-            <div className="space-y-1 rounded border border-rose-500/30 bg-rose-500/10 p-2 text-[11.5px] text-rose-200">
+            <div className="space-y-1 rounded border border-rose-500/30 bg-rose-500/10 p-2 text-[12px] text-rose-200">
               <div className="font-medium">Errores ({syncReport.errors.length}):</div>
               <ul className="space-y-1">
                 {syncReport.errors.map((e, idx) => (
@@ -1543,7 +1543,7 @@ export function RemoteBackupGatewaySection({
 
           {syncReport.remoteVerification.length > 0 && (
             <div className="overflow-x-auto">
-              <table className="w-full border-collapse text-left text-[11.5px]">
+              <table className="w-full border-collapse text-left text-[12px]">
                 <thead>
                   <tr className="border-b border-[var(--border-hairline)] text-slate-400">
                     <th className="py-1 pr-3 font-medium">Proyecto / Versión</th>
@@ -1607,7 +1607,7 @@ export function RemoteBackupGatewaySection({
           </dl>
 
           {locateReport.remoteListError && (
-            <p className="rounded border border-rose-500/30 bg-rose-500/10 px-2.5 py-1.5 text-[11.5px] text-rose-200">
+            <p className="rounded border border-rose-500/30 bg-rose-500/10 px-2.5 py-1.5 text-[12px] text-rose-200">
               Error consultando GitHub: {locateReport.remoteListError}
             </p>
           )}
@@ -1616,7 +1616,7 @@ export function RemoteBackupGatewaySection({
             <p className="text-slate-400">No se encontraron documentos en users/{'{uid}'}/projects.</p>
           ) : (
             <div className="overflow-x-auto">
-              <table className="w-full border-collapse text-left text-[11.5px]">
+              <table className="w-full border-collapse text-left text-[12px]">
                 <thead>
                   <tr className="border-b border-[var(--border-hairline)] text-slate-400">
                     <th className="py-1.5 pr-3 font-medium">Proyecto / ID</th>
@@ -1632,7 +1632,7 @@ export function RemoteBackupGatewaySection({
                     <tr key={p.projectId}>
                       <td className="py-2 pr-3">
                         <div className="font-medium text-slate-100">{p.name}</div>
-                        <div className="font-mono text-[10.5px] text-slate-400">{p.projectId}</div>
+                        <div className="font-mono text-[11px] text-slate-400">{p.projectId}</div>
                       </td>
                       <td className="py-2 pr-3 font-mono text-[11px] text-slate-300">
                         {p.realLocation}
@@ -1660,7 +1660,7 @@ export function RemoteBackupGatewaySection({
                             {recoveringId === p.projectId ? 'Procesando…' : 'Recuperar y respaldar'}
                           </button>
                         ) : (
-                          <span className="text-[11px] text-slate-500">Sin archivos fuente</span>
+                          <span className="text-[11px] text-slate-400">Sin archivos fuente</span>
                         )}
                       </td>
                     </tr>
@@ -1677,7 +1677,7 @@ export function RemoteBackupGatewaySection({
           <div className="flex items-center gap-2.5">
             <ShieldCheck className="h-4 w-4 text-emerald-300" />
             <div>
-              <h4 className="text-[13.5px] font-semibold text-slate-100">
+              <h4 className="text-[14px] font-semibold text-slate-100">
                 Autoverificación de aislamiento M-006 (dos cuentas reales)
               </h4>
               <p className="text-[12px] text-slate-400">
@@ -1805,7 +1805,7 @@ export function RemoteBackupGatewaySection({
                 onChange={(e) => setAccountBSnapshotText(e.target.value)}
                 rows={4}
                 placeholder='{"version":"m006-isolation-v1","accountTag":"...","emailVerified":true,"projectIds":[...],"generatedAt":"..."}'
-                className="w-full rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-panel)] px-3 py-2 font-mono text-[11.5px] text-slate-100 placeholder:text-slate-500 focus:border-sky-400/60 focus:outline-none"
+                className="w-full rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-panel)] px-3 py-2 font-mono text-[12px] text-slate-100 placeholder:text-slate-400 focus:border-sky-400/60 focus:outline-none"
               />
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <p className="text-[11px] text-slate-400">

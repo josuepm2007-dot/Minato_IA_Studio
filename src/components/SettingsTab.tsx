@@ -381,7 +381,7 @@ export function SettingsTab({
               <div className="flex items-center gap-2">
                 <ShieldCheck size={16} className="text-emerald-400" />
                 <div>
-                  <h3 className="text-[13.5px] font-semibold text-slate-100">
+                  <h3 className="text-[14px] font-semibold text-slate-100">
                     Orquestación, Persistencia e Información Universal
                   </h3>
                   <p className="text-[12px] text-slate-400">
@@ -410,7 +410,7 @@ export function SettingsTab({
                 <div className="font-medium">
                   Modo 100% Gratuito / Comunidad por defecto
                 </div>
-                <div className="text-[11.5px] text-slate-400">
+                <div className="text-[12px] text-slate-400">
                   Bloquea accidentalmente modelos de pago salvo autorización explícita.
                   Es el mismo interruptor de Dashboard y Proveedores: una sola
                   fuente, manda el último cambio guardado.
@@ -429,7 +429,7 @@ export function SettingsTab({
                 <div className="font-medium">
                   Guardado automático global con cola offline
                 </div>
-                <div className="text-[11.5px] text-slate-400">
+                <div className="text-[12px] text-slate-400">
                   Si está apagado, los guardados programados quedan pendientes y
                   visibles hasta sincronizar a mano; no se pierden en silencio.
                 </div>
@@ -564,7 +564,7 @@ export function SettingsTab({
               </div>
             </div>
 
-            <p className="rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-input)] px-3.5 py-2.5 text-[11.5px] leading-relaxed text-slate-400">
+            <p className="rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-input)] px-3.5 py-2.5 text-[12px] leading-relaxed text-slate-400">
               Límite de llamadas honesto:{' '}
               {effectiveMaxCallsLabel({
                 configured: maxCallsPerRun,
@@ -580,7 +580,7 @@ export function SettingsTab({
 
           {/* Fase 29 · Apariencia, idioma y notificaciones */}
           <section className="surface-panel space-y-4 rounded-xl border p-5">
-            <h3 className="text-[13.5px] font-semibold text-slate-100">
+            <h3 className="text-[14px] font-semibold text-slate-100">
               {texts.appearance}
             </h3>
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
@@ -595,7 +595,7 @@ export function SettingsTab({
                   <option value="neon">Neón</option>
                   <option value="contraste">Alto contraste</option>
                 </select>
-                <p className="text-[11.5px] text-slate-400">
+                <p className="text-[12px] text-slate-400">
                   Se aplica al guardar, en toda la app (acentos y superficies).
                 </p>
               </div>
@@ -609,7 +609,7 @@ export function SettingsTab({
                   <option value="es">Español</option>
                   <option value="en">English</option>
                 </select>
-                <p className="text-[11.5px] text-slate-400">
+                <p className="text-[12px] text-slate-400">
                   Aplica a los textos clave de esta pantalla al guardar; el
                   resto de la interfaz sigue en español por ahora.
                 </p>
@@ -624,7 +624,7 @@ export function SettingsTab({
               />
               <div>
                 <div className="font-medium">Notificaciones del navegador</div>
-                <div className="text-[11.5px] text-slate-400">
+                <div className="text-[12px] text-slate-400">
                   Avisa cuando una respuesta termina y la pestaña está oculta.
                   Permiso del navegador: {notifPermission}
                   {notificationsEnabled && notifPermission !== 'granted'
@@ -633,14 +633,14 @@ export function SettingsTab({
                 </div>
               </div>
             </label>
-            <p className="text-[11.5px] text-slate-400">
+            <p className="text-[12px] text-slate-400">
               Tema, idioma y notificaciones se guardan con «{texts.save}» de arriba.
             </p>
           </section>
 
           {/* Fase 29 · Exportar / importar / restablecer sin secretos */}
           <section className="surface-panel space-y-3 rounded-xl border p-5">
-            <h3 className="text-[13.5px] font-semibold text-slate-100">
+            <h3 className="text-[14px] font-semibold text-slate-100">
               {texts.exportImport}
             </h3>
             <p className="text-[12px] text-slate-400">

@@ -70,18 +70,18 @@ export function ProjectLifecycleCard({
       <div className="flex flex-wrap items-start justify-between gap-2.5">
         <div className="min-w-0 flex-1 space-y-1">
           <div className="flex flex-wrap items-center gap-2">
-            <span className="inline-flex shrink-0 items-center gap-1 rounded-md border border-violet-500/40 bg-violet-500/15 px-2 py-0.5 text-[10.5px] font-semibold text-violet-200">
+            <span className="inline-flex shrink-0 items-center gap-1 rounded-md border border-violet-500/40 bg-violet-500/15 px-2 py-0.5 text-[11px] font-semibold text-violet-200">
               <Sparkles size={11} />
               {lifecycle.autoCreated ? 'Proyecto creado automáticamente' : 'Proyecto vinculado'}
             </span>
-            <span className={`inline-flex shrink-0 items-center gap-1 rounded-md border px-2 py-0.5 text-[10.5px] font-semibold ${statusTone}`}>
+            <span className={`inline-flex shrink-0 items-center gap-1 rounded-md border px-2 py-0.5 text-[11px] font-semibold ${statusTone}`}>
               {!isComplete && !isError && <Loader2 size={11} className="animate-spin" />}
               {isComplete && <CheckCircle2 size={11} />}
               {isError && <AlertTriangle size={11} />}
               {lifecycle.stageLabel}
             </span>
             {lifecycle.honestState && (
-              <span className={`inline-flex shrink-0 items-center gap-1 rounded-md border px-2 py-0.5 text-[10.5px] font-semibold ${honestTone}`}>
+              <span className={`inline-flex shrink-0 items-center gap-1 rounded-md border px-2 py-0.5 text-[11px] font-semibold ${honestTone}`}>
                 {lifecycle.honestState}
               </span>
             )}
@@ -101,16 +101,16 @@ export function ProjectLifecycleCard({
                 Live Studio: {lifecycle.liveStudioSynced ? 'Sincronizado' : 'Pendiente'}
               </span>
             )}
-            <span className="font-mono text-[10.5px] text-slate-400">
+            <span className="font-mono text-[11px] text-slate-400">
               {lifecycle.projectId}
             </span>
           </div>
 
           <div className="flex flex-wrap items-baseline gap-2">
-            <h4 className="truncate text-[14.5px] font-semibold text-slate-100">
+            <h4 className="truncate text-[14px] font-semibold text-slate-100">
               {lifecycle.name}
             </h4>
-            <span className="text-[11.5px] text-cyan-300">
+            <span className="text-[12px] text-cyan-300">
               {lifecycle.displayType}
             </span>
             <span className="text-[11px] text-slate-400">
@@ -130,7 +130,7 @@ export function ProjectLifecycleCard({
             <button
               type="button"
               onClick={() => onOpenInProjects(lifecycle.projectId, lifecycle.path)}
-              className="btn-base px-2.5 py-1 text-[11.5px] text-violet-200 border-violet-500/35 hover:border-violet-400/60"
+              className="btn-base px-2.5 py-1 text-[12px] text-violet-200 border-violet-500/35 hover:border-violet-400/60"
             >
               <FolderGit2 size={12} />
               <span>Ver en Proyectos</span>
@@ -140,7 +140,7 @@ export function ProjectLifecycleCard({
             <button
               type="button"
               onClick={() => onOpenLiveStudio(lifecycle.path)}
-              className="btn-base px-2.5 py-1 text-[11.5px] text-cyan-200 border-cyan-500/35 hover:border-cyan-400/60"
+              className="btn-base px-2.5 py-1 text-[12px] text-cyan-200 border-cyan-500/35 hover:border-cyan-400/60"
             >
               <Code2 size={12} />
               <span>Live Studio</span>
@@ -162,7 +162,7 @@ export function ProjectLifecycleCard({
                   ? 'border-cyan-400/60 bg-cyan-500/15 text-cyan-100'
                   : isDone
                     ? 'border-emerald-500/35 bg-emerald-500/10 text-emerald-200'
-                    : 'border-[var(--border-hairline)] bg-slate-900/50 text-slate-500'
+                    : 'border-[var(--border-hairline)] bg-slate-900/50 text-slate-400'
               }`}
               title={step.label}
             >
@@ -173,15 +173,15 @@ export function ProjectLifecycleCard({
       </div>
 
       {/* Progress & Metadata Grid */}
-      <div className="mt-3 grid grid-cols-1 gap-2 border-t border-[var(--border-hairline)] pt-2.5 text-[11.5px] sm:grid-cols-2 lg:grid-cols-4">
+      <div className="mt-3 grid grid-cols-1 gap-2 border-t border-[var(--border-hairline)] pt-2.5 text-[12px] sm:grid-cols-2 lg:grid-cols-4">
         <div className="min-w-0">
-          <div className="text-[10.5px] font-medium text-slate-500">Objetivo</div>
+          <div className="text-[11px] font-medium text-slate-400">Objetivo</div>
           <div className="truncate text-slate-200" title={lifecycle.goal}>
             {lifecycle.goal || 'Definir arquitectura y entregar MVP'}
           </div>
         </div>
         <div className="min-w-0">
-          <div className="flex items-center gap-1 text-[10.5px] font-medium text-slate-500">
+          <div className="flex items-center gap-1 text-[11px] font-medium text-slate-400">
             <Layers size={10} />
             <span>Stack tecnológico</span>
           </div>
@@ -196,20 +196,20 @@ export function ProjectLifecycleCard({
             ))}
           </div>
         </div>
-        <div className="flex items-center gap-3 text-[11.5px]">
+        <div className="flex items-center gap-3 text-[12px]">
           <div className="flex items-center gap-1 text-slate-300">
             <Users size={12} className="text-violet-300" />
             <span className="tabular-nums">{effectiveAgents}</span>
-            <span className="text-slate-500">agentes</span>
+            <span className="text-slate-400">agentes</span>
           </div>
           <div className="flex items-center gap-1 text-slate-300">
             <FileCode2 size={12} className="text-cyan-300" />
             <span className="tabular-nums">{effectiveFiles}</span>
-            <span className="text-slate-500">archivos</span>
+            <span className="text-slate-400">archivos</span>
           </div>
         </div>
         <div className="min-w-0">
-          <div className="flex items-center justify-between text-[10.5px] text-slate-400">
+          <div className="flex items-center justify-between text-[11px] text-slate-400">
             <span>Progreso real</span>
             <span className="tabular-nums font-semibold text-cyan-200">
               {Math.max(0, Math.min(100, Math.round(lifecycle.progressPct || 0)))}%
@@ -239,7 +239,7 @@ export function ProjectLifecycleCard({
             </div>
           )}
           {lifecycle.pendingValidations && lifecycle.pendingValidations.length > 0 && (
-            <div className="text-[10.5px] text-amber-200">
+            <div className="text-[11px] text-amber-200">
               <span className="font-semibold">Pendientes: </span>
               {lifecycle.pendingValidations.join(' · ')}
             </div>

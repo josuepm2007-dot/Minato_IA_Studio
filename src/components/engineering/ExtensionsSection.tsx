@@ -82,11 +82,11 @@ export function ExtensionsSection({
       <section className="surface-panel space-y-3 rounded-xl border p-4 text-[12px]">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
-            <h3 className="flex items-center gap-2 text-[13.5px] font-semibold text-slate-100">
+            <h3 className="flex items-center gap-2 text-[14px] font-semibold text-slate-100">
               <Plug size={14} className="text-cyan-400" />
               Conectores MCP Reales (JSON-RPC 2.0 · {mcpServers.length})
             </h3>
-            <p className="mt-0.5 text-[11.5px] text-slate-400">
+            <p className="mt-0.5 text-[12px] text-slate-400">
               Conexión real HTTP/SSE con descubrimiento de tools y resources, credenciales cifradas AES-256-GCM y aprobación explícita para tools mutantes.
             </p>
           </div>
@@ -94,7 +94,7 @@ export function ExtensionsSection({
             <button
               type="button"
               onClick={loadMcp}
-              className="btn-base px-2.5 py-1.5 text-[11.5px]"
+              className="btn-base px-2.5 py-1.5 text-[12px]"
             >
               <RefreshCw size={12} />
               Actualizar
@@ -102,7 +102,7 @@ export function ExtensionsSection({
             <button
               type="button"
               onClick={() => setShowNewMcpForm((v) => !v)}
-              className="btn-base btn-primary text-[11.5px]"
+              className="btn-base btn-primary text-[12px]"
             >
               <Plus size={12} />
               Añadir servidor MCP
@@ -153,7 +153,7 @@ export function ExtensionsSection({
               <button
                 type="button"
                 onClick={() => setShowNewMcpForm(false)}
-                className="btn-base px-3 py-1 text-[11.5px]"
+                className="btn-base px-3 py-1 text-[12px]"
               >
                 Cancelar
               </button>
@@ -162,7 +162,7 @@ export function ExtensionsSection({
                 disabled={
                   busyAction || !mcpName.trim() || !mcpEndpointUrl.trim()
                 }
-                className="btn-base btn-primary text-[11.5px]"
+                className="btn-base btn-primary text-[12px]"
               >
                 Guardar servidor MCP
               </button>
@@ -171,7 +171,7 @@ export function ExtensionsSection({
         )}
 
         {mcpServers.length === 0 ? (
-          <div className="rounded-lg border border-dashed border-slate-800 p-4 text-center text-[11.5px] text-slate-500">
+          <div className="rounded-lg border border-dashed border-slate-800 p-4 text-center text-[12px] text-slate-400">
             No hay servidores MCP registrados todavía para esta cuenta.
           </div>
         ) : (
@@ -199,7 +199,7 @@ export function ExtensionsSection({
                       <div className="font-semibold text-slate-100">
                         {srv.name}
                       </div>
-                      <div className="truncate font-mono text-[10.5px] text-slate-400">
+                      <div className="truncate font-mono text-[11px] text-slate-400">
                         {srv.endpointUrl}
                       </div>
                     </div>
@@ -254,7 +254,7 @@ export function ExtensionsSection({
 
                   {srv.tools.length > 0 && (
                     <div className="space-y-1 border-t border-slate-800 pt-2">
-                      <div className="text-[10.5px] font-semibold text-slate-300">
+                      <div className="text-[11px] font-semibold text-slate-300">
                         Tools ({srv.tools.length}):
                       </div>
                       <div className="flex flex-wrap gap-1">
@@ -280,7 +280,7 @@ export function ExtensionsSection({
 
                   {srv.resources.length > 0 && (
                     <div className="space-y-1 border-t border-slate-800 pt-2">
-                      <div className="text-[10.5px] font-semibold text-slate-300">
+                      <div className="text-[11px] font-semibold text-slate-300">
                         Resources ({srv.resources.length}):
                       </div>
                       <div className="flex flex-wrap gap-1">
@@ -315,7 +315,7 @@ export function ExtensionsSection({
             <summary className="cursor-pointer text-[11px] font-semibold text-slate-300">
               Actividad MCP reciente ({mcpActivity.length})
             </summary>
-            <div className="mt-2 max-h-40 space-y-1 overflow-y-auto font-mono text-[10.5px]">
+            <div className="mt-2 max-h-40 space-y-1 overflow-y-auto font-mono text-[11px]">
               {mcpActivity.slice(0, 15).map((act) => (
                 <div key={act.id} className="text-slate-400">
                   [{act.ok ? 'OK' : 'ERR'}] {act.serverName} · {act.action} ·{' '}
@@ -329,10 +329,10 @@ export function ExtensionsSection({
 
       <section className="surface-panel flex flex-wrap items-center justify-between gap-3 rounded-xl border p-4 text-[12px]">
         <div>
-          <h3 className="text-[13.5px] font-semibold text-slate-100">
+          <h3 className="text-[14px] font-semibold text-slate-100">
             Registro Formal de Extensiones y Conectores ({extensions.length})
           </h3>
-          <p className="mt-0.5 text-[11.5px] text-slate-400">
+          <p className="mt-0.5 text-[12px] text-slate-400">
             Manifiestos declarativos validados con versión semver, permisos explícitos y almacenamiento SHA-256 sin acceso cruzado entre usuarios.
           </p>
         </div>
@@ -340,7 +340,7 @@ export function ExtensionsSection({
           <button
             type="button"
             onClick={loadExtensions}
-            className="btn-base px-2.5 py-1.5 text-[11.5px]"
+            className="btn-base px-2.5 py-1.5 text-[12px]"
           >
             <RefreshCw size={12} />
             Actualizar
@@ -348,7 +348,7 @@ export function ExtensionsSection({
           <button
             type="button"
             onClick={() => setShowNewExtForm((v) => !v)}
-            className="btn-base btn-primary text-[11.5px]"
+            className="btn-base btn-primary text-[12px]"
           >
             <Plus size={12} />
             Registrar manifiesto
@@ -365,14 +365,14 @@ export function ExtensionsSection({
             value={extManifestJson}
             onChange={(e) => setExtManifestJson(e.target.value)}
             rows={11}
-            className="field-input w-full font-mono text-[11.5px]"
+            className="field-input w-full font-mono text-[12px]"
             spellCheck={false}
           />
           <div className="flex justify-end gap-2">
             <button
               type="button"
               onClick={() => setShowNewExtForm(false)}
-              className="btn-base px-3 py-1.5 text-[11.5px]"
+              className="btn-base px-3 py-1.5 text-[12px]"
             >
               Cancelar
             </button>
@@ -380,7 +380,7 @@ export function ExtensionsSection({
               type="button"
               disabled={busyAction}
               onClick={handleRegisterExtension}
-              className="btn-base btn-primary text-[11.5px]"
+              className="btn-base btn-primary text-[12px]"
             >
               Validar y registrar
             </button>
@@ -414,7 +414,7 @@ export function ExtensionsSection({
                       </span>
                     )}
                   </div>
-                  <div className="mt-0.5 font-mono text-[10.5px] text-slate-400">
+                  <div className="mt-0.5 font-mono text-[11px] text-slate-400">
                     {ext.manifest.id} · {ext.manifest.category} · {ext.manifest.entryType}
                   </div>
                 </div>
@@ -430,7 +430,7 @@ export function ExtensionsSection({
                 </span>
               </div>
 
-              <p className="text-[11.5px] leading-relaxed text-slate-300">
+              <p className="text-[12px] leading-relaxed text-slate-300">
                 {ext.manifest.description}
               </p>
 
@@ -455,7 +455,7 @@ export function ExtensionsSection({
             </div>
 
             <div className="flex items-center justify-between gap-2 border-t border-[var(--border-hairline)] pt-2.5">
-              <span className="text-[10.5px] text-slate-400">
+              <span className="text-[11px] text-slate-400">
                 {ext.compatibilityNote}
               </span>
               <div className="flex items-center gap-1.5">

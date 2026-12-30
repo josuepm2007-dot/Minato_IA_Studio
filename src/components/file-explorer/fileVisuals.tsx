@@ -919,7 +919,7 @@ export const FileTypeIcon: React.FC<FileTypeIconProps> = ({
 
   return (
     <span
-      className={`inline-flex shrink-0 items-center justify-center rounded-[4px] font-mono font-bold tracking-tighter select-none ${className}`}
+      className={`inline-flex shrink-0 items-center justify-center rounded-md font-mono font-bold tracking-tighter select-none ${className}`}
       style={{
         width: size + 2,
         height: size,
@@ -1119,7 +1119,7 @@ export const ExplorerStatusBadge: React.FC<{
       {status && (
         <span
           title={agentTitle}
-          className={`rounded px-1 font-mono text-[9.5px] font-bold ${
+          className={`rounded px-1 font-mono text-[11px] font-bold ${
             status === 'created'
               ? 'bg-emerald-500/18 text-emerald-300 ring-1 ring-emerald-400/30'
               : status === 'restored'

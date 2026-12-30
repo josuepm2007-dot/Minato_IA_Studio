@@ -44,7 +44,7 @@ export function WorkflowsSection({
   return (
     <div className="space-y-7">
       <div className="grid gap-5 lg:grid-cols-2">
-        <div className="glass-card flex h-full flex-col rounded-2xl p-5 sm:p-6 space-y-3.5">
+        <div className="glass-card flex h-full flex-col rounded-xl p-5 sm:p-6 space-y-3.5">
           <div className="flex items-center justify-between gap-2">
             <h3 className="text-sm font-semibold text-white">Crear flujo reutilizable</h3>
             {recording.recording && (
@@ -58,14 +58,14 @@ export function WorkflowsSection({
             value={newWfName}
             onChange={(e) => setNewWfName(e.target.value)}
             placeholder="Nombre del procedimiento..."
-            className="field-input w-full rounded-xl px-4 py-2.5 text-xs text-white placeholder:text-slate-500"
+            className="field-input w-full rounded-xl px-4 py-2.5 text-xs text-white placeholder:text-slate-400"
           />
           <input
             type="url"
             value={newWfUrl}
             onChange={(e) => setNewWfUrl(e.target.value)}
             placeholder="URL inicial del paso browser_open"
-            className="field-input w-full rounded-xl px-4 py-2.5 text-xs text-white placeholder:text-slate-500"
+            className="field-input w-full rounded-xl px-4 py-2.5 text-xs text-white placeholder:text-slate-400"
           />
           <button
             type="button"
@@ -76,7 +76,7 @@ export function WorkflowsSection({
           </button>
         </div>
 
-        <div className="glass-card flex h-full flex-col rounded-2xl p-5 sm:p-6 space-y-3.5">
+        <div className="glass-card flex h-full flex-col rounded-xl p-5 sm:p-6 space-y-3.5">
           <h3 className="flex items-center gap-2 text-sm font-semibold text-white">
             <FolderKanban size={15} className="text-cyan-300" /> Organizar archivos por categoría (Sandbox)
           </h3>
@@ -128,7 +128,7 @@ export function WorkflowsSection({
       </div>
 
       {schedulerStatus && (
-        <div className="glass-card flex flex-wrap items-center justify-between gap-4 rounded-2xl p-5 sm:p-6 text-xs">
+        <div className="glass-card flex flex-wrap items-center justify-between gap-4 rounded-xl p-5 sm:p-6 text-xs">
           <div>
             <div className="font-semibold text-white">
               Planificador persistente (recuperación tras reinicio)
@@ -158,7 +158,7 @@ export function WorkflowsSection({
         </div>
       )}
 
-      <div className="glass-card rounded-2xl p-5 sm:p-6">
+      <div className="glass-card rounded-xl p-5 sm:p-6">
         <h3 className="text-sm font-semibold text-white">
           Flujos guardados ({workflows.length})
         </h3>
@@ -197,7 +197,7 @@ export function WorkflowsSection({
       </div>
 
       {workflowRuns.length > 0 && (
-        <div className="glass-card rounded-2xl p-5 sm:p-6">
+        <div className="glass-card rounded-xl p-5 sm:p-6">
           <h3 className="text-sm font-semibold text-white">Ejecuciones recientes</h3>
           <div className="mt-4 space-y-3">
             {workflowRuns.slice(0, 8).map((r) => (

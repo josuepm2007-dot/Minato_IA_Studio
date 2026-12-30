@@ -54,7 +54,7 @@ export function ComputerUseSection({
 }: ComputerUseSectionProps) {
   return (
     <div className="space-y-7">
-      <div className="glass-card rounded-2xl p-5 sm:p-6 space-y-5">
+      <div className="glass-card rounded-xl p-5 sm:p-6 space-y-5">
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div className="min-w-0">
             <h2 className="text-sm font-semibold text-white">
@@ -328,7 +328,7 @@ export function ComputerUseSection({
                   {t.available ? (
                     <CheckCircle2 size={16} className="shrink-0 text-emerald-400" />
                   ) : (
-                    <CircleSlash size={16} className="shrink-0 text-slate-500" />
+                    <CircleSlash size={16} className="shrink-0 text-slate-400" />
                   )}
                 </div>
               ))}

@@ -63,7 +63,7 @@ export function SynthesisDock({ displayedSynthesis, liveContradictions, onStatus
                 <h3 className="text-[14px] font-semibold text-slate-100">
                   Síntesis Central del Orquestador
                 </h3>
-                <p className="text-[11.5px] text-slate-400">
+                <p className="text-[12px] text-slate-400">
                   Conclusión unificada combinando todas las aportaciones paralelas
                 </p>
               </div>
@@ -233,7 +233,7 @@ export function SynthesisDock({ displayedSynthesis, liveContradictions, onStatus
 
           {inlinePreviewOpen && (
             <div className="mb-4 overflow-hidden rounded-lg border border-cyan-500/35 bg-[#050811]">
-              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 bg-[#0a1020] px-3 py-2 text-[11.5px]">
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 bg-[#0a1020] px-3 py-2 text-[12px]">
                 <div className="flex items-center gap-2 font-mono text-cyan-200">
                   <Eye size={13} className="text-cyan-400" />
                   <span>Vista previa integrada en Chat Global</span>
@@ -298,7 +298,7 @@ export function SynthesisDock({ displayedSynthesis, liveContradictions, onStatus
             (displayedHistoryRun?.touchedFiles?.length || 0) > 0 ||
             liveRecoveryLog.length > 0 ||
             (displayedHistoryRun?.recoveryLog?.length || 0) > 0) && (
-            <div className="mb-3 flex flex-wrap items-center gap-2 text-[11.5px]">
+            <div className="mb-3 flex flex-wrap items-center gap-2 text-[12px]">
               {Array.from(
                 new Set(
                   liveTouchedFiles.length > 0

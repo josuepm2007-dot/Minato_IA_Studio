@@ -383,7 +383,7 @@ export function BackupKeysSection({
             onClick={() =>
               setAddMode((m) => (m === 'single' ? 'batch' : 'single'))
             }
-            className="btn-base py-1 text-[11.5px] text-indigo-300"
+            className="btn-base py-1 text-[12px] text-indigo-300"
           >
             <Layers size={12} />
             {addMode === 'batch' ? 'Agregar 1 clave' : 'Importar lote (5+)'}
@@ -421,12 +421,12 @@ export function BackupKeysSection({
                         {k.label}
                       </span>
                       <span
-                        className={`rounded border px-1.5 py-0.5 text-[10.5px] font-medium ${badge.cls}`}
+                        className={`rounded border px-1.5 py-0.5 text-[11px] font-medium ${badge.cls}`}
                       >
                         {badge.label}
                       </span>
                       {k.circuitState !== 'closed' && (
-                        <span className="font-mono text-[10.5px] text-amber-300 uppercase">
+                        <span className="font-mono text-[11px] text-amber-300 uppercase">
                           Circuit {k.circuitState}
                         </span>
                       )}
@@ -446,7 +446,7 @@ export function BackupKeysSection({
                       )}
                     </div>
                     {k.isFullyExhausted && (
-                      <div className="mt-1 rounded border border-rose-500/50 bg-rose-500/15 px-2 py-1 text-[10.5px] font-bold tracking-wide text-rose-200">
+                      <div className="mt-1 rounded border border-rose-500/50 bg-rose-500/15 px-2 py-1 text-[11px] font-bold tracking-wide text-rose-200">
                         {k.exhaustedBanner || '100% AGOTADA — NO DISPONIBLE PARA USO'}
                       </div>
                     )}
@@ -602,7 +602,7 @@ export function BackupKeysSection({
                           value={editLabel}
                           onChange={(e) => setEditLabel(e.target.value)}
                           placeholder="Etiqueta"
-                          className="field-input text-[11.5px]"
+                          className="field-input text-[12px]"
                         />
                         <input
                           type="number"
@@ -614,7 +614,7 @@ export function BackupKeysSection({
                           }
                           placeholder="Prioridad"
                           title="Prioridad (menor = mayor preferencia)"
-                          className="field-input tabular-nums text-[11.5px]"
+                          className="field-input tabular-nums text-[12px]"
                         />
                         <input
                           type="number"
@@ -626,7 +626,7 @@ export function BackupKeysSection({
                           }
                           placeholder="Peso"
                           title="Peso Weighted Round Robin"
-                          className="field-input tabular-nums text-[11.5px]"
+                          className="field-input tabular-nums text-[12px]"
                         />
                       </>
                     )}
@@ -635,14 +635,14 @@ export function BackupKeysSection({
                       value={editSecret}
                       onChange={(e) => setEditSecret(e.target.value)}
                       placeholder="Nueva API Key (opcional)"
-                      className="field-input font-mono text-[11.5px] sm:col-span-3"
+                      className="field-input font-mono text-[12px] sm:col-span-3"
                     />
                     <div className="flex items-center justify-end gap-1.5">
                       <button
                         type="button"
                         disabled={submitting}
                         onClick={() => saveEdit(k)}
-                        className="btn-base btn-primary py-1 text-[11.5px]"
+                        className="btn-base btn-primary py-1 text-[12px]"
                       >
                         <Check size={12} />
                         Guardar
@@ -720,12 +720,12 @@ export function BackupKeysSection({
             Agregar al pool
           </button>
           {limitError && (
-            <p className="w-full text-[11.5px] text-amber-300">{limitError}</p>
+            <p className="w-full text-[12px] text-amber-300">{limitError}</p>
           )}
         </div>
       ) : (
         <div className="space-y-2 rounded-md border border-indigo-500/25 bg-indigo-500/5 p-3">
-          <div className="text-[11.5px] text-slate-300">
+          <div className="text-[12px] text-slate-300">
             Pega una clave por línea (o <code className="font-mono text-indigo-300">Etiqueta: clave</code>) para registrar hasta {remainingPoolSlots} clave(s) adicional(es):
           </div>
           <textarea
@@ -736,13 +736,13 @@ export function BackupKeysSection({
               if (limitError) setLimitError(null);
             }}
             placeholder={'Key 1: AIza...\nKey 2: AIza...\nKey 3: AIza...\nKey 4: AIza...\nKey 5: AIza...'}
-            className="field-input w-full font-mono text-[11.5px]"
+            className="field-input w-full font-mono text-[12px]"
           />
           {limitError && (
-            <p className="text-[11.5px] text-amber-300">{limitError}</p>
+            <p className="text-[12px] text-amber-300">{limitError}</p>
           )}
           <div className="flex items-center justify-between gap-2">
-            <span className="tabular-nums text-[11.5px] text-slate-400">
+            <span className="tabular-nums text-[12px] text-slate-400">
               {parseBatchLines(batchText).length} clave(s) detectada(s) · Pool total: {totalPoolKeys}/{MAX_KEYS_PER_PROVIDER} ({remainingPoolSlots} disponible{remainingPoolSlots === 1 ? '' : 's'})
             </span>
             <button

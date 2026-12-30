@@ -497,7 +497,7 @@ export function ReposTab({
           </div>
         </div>
 
-        <span className="inline-flex items-center gap-1.5 rounded-md border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-1 text-[11.5px] text-emerald-300">
+        <span className="inline-flex items-center gap-1.5 rounded-md border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-1 text-[12px] text-emerald-300">
           <ShieldCheck size={13} />
           Sandbox aislado · Sin scripts automáticos
         </span>
@@ -508,7 +508,7 @@ export function ReposTab({
           {/* Universal Software & Repository Research */}
           <section className="surface-panel space-y-4 rounded-xl border p-5">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="flex items-center gap-2 text-[13.5px] font-semibold text-slate-100">
+              <div className="flex items-center gap-2 text-[14px] font-semibold text-slate-100">
                 <Globe size={15} className="text-cyan-400" />
                 Investigación Universal de Repositorios, Releases, Código y Paquetes
               </div>
@@ -526,7 +526,7 @@ export function ReposTab({
                 value={ecoQuery}
                 onChange={(e) => setEcoQuery(e.target.value)}
                 placeholder="Buscar repo, paquete o símbolo (ej. vite, react-router, owner/repo)"
-                className="field-input text-[12.5px]"
+                className="field-input text-[12px]"
               />
               <select
                 value={ecoPlatform}
@@ -541,7 +541,7 @@ export function ReposTab({
                       | 'pypi'
                   )
                 }
-                className="field-input text-[12.5px]"
+                className="field-input text-[12px]"
               >
                 <option value="all">Todas las plataformas</option>
                 <option value="github">GitHub</option>
@@ -571,7 +571,7 @@ export function ReposTab({
               <button
                 type="submit"
                 disabled={ecoSearching || !ecoQuery.trim()}
-                className="btn-base btn-primary text-[12.5px]"
+                className="btn-base btn-primary text-[12px]"
               >
                 {ecoSearching ? (
                   <Loader2 size={13} className="animate-spin" />
@@ -583,7 +583,7 @@ export function ReposTab({
             </form>
 
             {searchWarnings.length > 0 && (
-              <div className="rounded border border-amber-500/40 bg-amber-500/10 p-2.5 text-[11.5px] text-amber-200">
+              <div className="rounded border border-amber-500/40 bg-amber-500/10 p-2.5 text-[12px] text-amber-200">
                 {searchWarnings.map((w, i) => <div key={i}>⚠️ {w}</div>)}
               </div>
             )}
@@ -591,7 +591,7 @@ export function ReposTab({
             {(favorites.length > 0 || history.length > 0) && (
               <div className="grid grid-cols-1 gap-2.5 border-t border-[var(--border-hairline)] pt-3 md:grid-cols-2">
                 <div>
-                  <div className="mb-1 flex items-center gap-1.5 text-[11.5px] font-semibold text-slate-300">
+                  <div className="mb-1 flex items-center gap-1.5 text-[12px] font-semibold text-slate-300">
                     <Star size={12} className="text-amber-300" /> Favoritos ({favorites.length})
                   </div>
                   {favorites.slice(0, 6).map((f) => (
@@ -601,10 +601,10 @@ export function ReposTab({
                       {f.platform}: {f.fullName}{f.license ? ` · ${f.license}` : ''}
                     </button>
                   ))}
-                  {favorites.length === 0 && <div className="text-[11px] text-slate-500">Sin favoritos todavía.</div>}
+                  {favorites.length === 0 && <div className="text-[11px] text-slate-400">Sin favoritos todavía.</div>}
                 </div>
                 <div>
-                  <div className="mb-1 flex items-center gap-1.5 text-[11.5px] font-semibold text-slate-300">
+                  <div className="mb-1 flex items-center gap-1.5 text-[12px] font-semibold text-slate-300">
                     <History size={12} className="text-cyan-300" /> Revisados hace poco ({history.length})
                   </div>
                   {history.slice(0, 6).map((h) => (
@@ -681,11 +681,11 @@ export function ReposTab({
                                   </span>
                                 )}
                               </div>
-                              <p className="mt-1 line-clamp-2 text-[11.5px] text-slate-400">
+                              <p className="mt-1 line-clamp-2 text-[12px] text-slate-400">
                                 {item.description || 'Sin descripción.'}
                               </p>
-                              <p className="mt-1 text-[10.5px] text-slate-400">{licenseNoticeText(item.license)}</p>
-                              <div className="mt-1 flex flex-wrap gap-2 font-mono text-[10.5px] text-slate-500">
+                              <p className="mt-1 text-[11px] text-slate-400">{licenseNoticeText(item.license)}</p>
+                              <div className="mt-1 flex flex-wrap gap-2 font-mono text-[11px] text-slate-400">
                                 {typeof item.stars === 'number' && (
                                   <span>★ {item.stars}</span>
                                 )}
@@ -749,12 +749,12 @@ export function ReposTab({
                             <Package size={13} className="text-amber-300" />
                             {pkg.registry}: {pkg.name}@{pkg.latestVersion}
                           </span>
-                          <span className="font-mono text-[10.5px] text-slate-400">
+                          <span className="font-mono text-[11px] text-slate-400">
                             {pkg.license || 'Licencia n/d'}
                           </span>
                         </div>
                         {pkg.description && (
-                          <p className="mt-1 line-clamp-2 text-[11.5px] text-slate-400">
+                          <p className="mt-1 line-clamp-2 text-[12px] text-slate-400">
                             {pkg.description}
                           </p>
                         )}
@@ -783,7 +783,7 @@ export function ReposTab({
 
                 {ecoCodeMatches.length > 0 && (
                   <div className="space-y-1.5">
-                    <div className="text-[11.5px] font-semibold text-slate-300">
+                    <div className="text-[12px] font-semibold text-slate-300">
                       Coincidencias de código (Sourcegraph):
                     </div>
                     {ecoCodeMatches.map((m, idx) => (
@@ -816,7 +816,7 @@ export function ReposTab({
                   <button
                     type="button"
                     onClick={() => setInspectedPkg(null)}
-                    className="text-[11.5px] text-slate-400 hover:text-slate-200"
+                    className="text-[12px] text-slate-400 hover:text-slate-200"
                   >
                     Cerrar
                   </button>
@@ -840,7 +840,7 @@ export function ReposTab({
               <div className="space-y-3 rounded-lg border border-sky-500/35 bg-slate-950/70 p-4 text-[12px]">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div>
-                    <h4 className="font-mono text-[13.5px] font-semibold text-sky-200">
+                    <h4 className="font-mono text-[14px] font-semibold text-sky-200">
                       {inspectedRepo.platform}: {inspectedRepo.fullName}
                     </h4>
                     <div className="mt-0.5 flex flex-wrap gap-3 font-mono text-[11px] text-slate-400">
@@ -864,7 +864,7 @@ export function ReposTab({
                   <button
                     type="button"
                     onClick={() => setInspectedRepo(null)}
-                    className="text-[11.5px] text-slate-400 hover:text-slate-200"
+                    className="text-[12px] text-slate-400 hover:text-slate-200"
                   >
                     Cerrar
                   </button>
@@ -873,7 +873,7 @@ export function ReposTab({
                 {inspectedRepo.description && (
                   <p className="text-slate-300">{inspectedRepo.description}</p>
                 )}
-                <p className="text-[11.5px] text-slate-400">{licenseNoticeText(inspectedRepo.license)}</p>
+                <p className="text-[12px] text-slate-400">{licenseNoticeText(inspectedRepo.license)}</p>
                 <button
                   type="button"
                   onClick={() => toggleFavorite({ platform: inspectedRepo.platform, fullName: inspectedRepo.fullName, url: inspectedRepo.url, license: inspectedRepo.license })}
@@ -884,7 +884,7 @@ export function ReposTab({
 
                 {inspectedRepo.vulnerabilities &&
                   inspectedRepo.vulnerabilities.length > 0 && (
-                    <div className="rounded border border-rose-500/40 bg-rose-500/10 p-2.5 text-[11.5px] text-rose-200">
+                    <div className="rounded border border-rose-500/40 bg-rose-500/10 p-2.5 text-[12px] text-rose-200">
                       <div className="mb-1 flex items-center gap-1.5 font-semibold">
                         <ShieldAlert size={13} />
                         Vulnerabilidades conocidas (OSV):
@@ -937,13 +937,13 @@ export function ReposTab({
                     value={remoteFilePath}
                     onChange={(e) => setRemoteFilePath(e.target.value)}
                     placeholder="Ruta archivo (ej. package.json, src/index.ts)"
-                    className="field-input flex-1 font-mono text-[11.5px]"
+                    className="field-input flex-1 font-mono text-[12px]"
                   />
                   <button
                     type="button"
                     disabled={readingRemoteFile || !remoteFilePath.trim()}
                     onClick={handleReadRemoteFile}
-                    className="btn-base px-2.5 py-1 text-[11.5px] text-sky-300"
+                    className="btn-base px-2.5 py-1 text-[12px] text-sky-300"
                   >
                     {readingRemoteFile ? 'Leyendo...' : 'Leer archivo'}
                   </button>
@@ -951,7 +951,7 @@ export function ReposTab({
                     type="button"
                     disabled={!remoteFilePath.trim()}
                     onClick={handleFetchFileToProject}
-                    className="btn-base px-2.5 py-1 text-[11.5px] text-emerald-300"
+                    className="btn-base px-2.5 py-1 text-[12px] text-emerald-300"
                     title="Traer solo este archivo al proyecto activo"
                   >
                     <Download size={12} /> Traer al proyecto
@@ -998,16 +998,16 @@ export function ReposTab({
                   <button
                     type="button"
                     onClick={() => setEvaluationReport(null)}
-                    className="text-[11.5px] text-slate-400 hover:text-slate-200"
+                    className="text-[12px] text-slate-400 hover:text-slate-200"
                   >
                     Cerrar
                   </button>
                 </div>
                 {evaluationReport.securityNote && (
-                  <p className="text-[11.5px] text-slate-400">{evaluationReport.securityNote}</p>
+                  <p className="text-[12px] text-slate-400">{evaluationReport.securityNote}</p>
                 )}
                 {evaluationReport.licenseNotice && (
-                  <p className="text-[11.5px] text-slate-400">{evaluationReport.licenseNotice.message}</p>
+                  <p className="text-[12px] text-slate-400">{evaluationReport.licenseNotice.message}</p>
                 )}
                 <div className="max-h-64 overflow-y-auto rounded border border-slate-800 bg-[var(--bg-input)] p-3">
                   <MarkdownView content={evaluationReport.summaryMarkdown} />
@@ -1021,7 +1021,7 @@ export function ReposTab({
             onSubmit={handleImport}
             className="surface-panel space-y-4 rounded-xl border p-5"
           >
-            <div className="flex items-center gap-2 text-[13.5px] font-semibold text-slate-100">
+            <div className="flex items-center gap-2 text-[14px] font-semibold text-slate-100">
               <GitBranch size={15} className="text-sky-400" />
               Importar repositorio público desde GitHub
             </div>
@@ -1032,21 +1032,21 @@ export function ReposTab({
                 value={url}
                 onChange={(e) => setUrl(e.target.value)}
                 placeholder="https://github.com/usuario/repositorio"
-                className="field-input font-mono text-[12.5px]"
+                className="field-input font-mono text-[12px]"
               />
               <input
                 type="text"
                 value={branch}
                 onChange={(e) => setBranch(e.target.value)}
                 placeholder="Rama (opcional: main)"
-                className="field-input font-mono text-[12.5px]"
+                className="field-input font-mono text-[12px]"
               />
               <input
                 type="text"
                 value={name}
                 onChange={(e) => setName(e.target.value)}
                 placeholder="Nombre local (opcional)"
-                className="field-input text-[12.5px]"
+                className="field-input text-[12px]"
               />
             </div>
 
@@ -1062,14 +1062,14 @@ export function ReposTab({
                 type="button"
                 disabled={comparing || !url.trim()}
                 onClick={handleCompare}
-                className="btn-base text-[12.5px] text-sky-300"
+                className="btn-base text-[12px] text-sky-300"
               >
                 {comparing ? 'Comparando...' : 'Comparar antes de importar'}
               </button>
               <button
                 type="submit"
                 disabled={importing}
-                className="btn-base btn-primary text-[12.5px]"
+                className="btn-base btn-primary text-[12px]"
               >
                 {importing ? (
                   <>
@@ -1115,7 +1115,7 @@ export function ReposTab({
                   Cerrar
                 </button>
               </div>
-              <pre className="max-h-60 overflow-y-auto rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-input)] p-3 font-mono text-[11.5px] leading-relaxed text-slate-300 whitespace-pre-wrap">
+              <pre className="max-h-60 overflow-y-auto rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-input)] p-3 font-mono text-[12px] leading-relaxed text-slate-300 whitespace-pre-wrap">
                 {diagnosisOutput.report}
               </pre>
             </section>
@@ -1127,7 +1127,7 @@ export function ReposTab({
               Proyectos y repositorios disponibles ({repos.length})
             </h3>
             {repos.length === 0 ? (
-              <div className="surface-panel rounded-xl border border-dashed p-8 text-center text-[13px] text-slate-500">
+              <div className="surface-panel rounded-xl border border-dashed p-8 text-center text-[13px] text-slate-400">
                 No hay repositorios todavía. Importa uno desde GitHub arriba o crea un proyecto en Proyectos (Workspace).
               </div>
             ) : (
@@ -1149,7 +1149,7 @@ export function ReposTab({
                                 {repo.name}
                               </h4>
                               {isActive && (
-                                <span className="inline-flex items-center gap-1 rounded bg-emerald-500/15 px-1.5 py-0.5 text-[10.5px] text-emerald-300">
+                                <span className="inline-flex items-center gap-1 rounded bg-emerald-500/15 px-1.5 py-0.5 text-[11px] text-emerald-300">
                                   <CheckCircle2 size={11} />
                                   Activo
                                 </span>
@@ -1187,7 +1187,7 @@ export function ReposTab({
                         <button
                           type="button"
                           onClick={() => handleActivate(repo)}
-                          className="btn-base py-1 text-[11.5px]"
+                          className="btn-base py-1 text-[12px]"
                         >
                           <FolderOpen size={12} />
                           Abrir en Proyectos
@@ -1196,7 +1196,7 @@ export function ReposTab({
                           type="button"
                           disabled={diagnosingPath === repo.localPath}
                           onClick={() => handleDiagnose(repo)}
-                          className="btn-base py-1 text-[11.5px] text-sky-300"
+                          className="btn-base py-1 text-[12px] text-sky-300"
                         >
                           <Stethoscope size={12} />
                           {diagnosingPath === repo.localPath
@@ -1211,7 +1211,7 @@ export function ReposTab({
                               `Analiza en profundidad el repositorio "${repo.name}" (${repo.fileCount} archivos, ruta ${repo.localPath}). Propón arquitectura, detección de riesgos y mejoras prioritarias.`
                             )
                           }
-                          className="btn-base btn-primary py-1 text-[11.5px]"
+                          className="btn-base btn-primary py-1 text-[12px]"
                         >
                           <Network size={12} />
                           Analizar en Chat Global

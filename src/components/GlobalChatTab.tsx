@@ -1531,7 +1531,7 @@ export function GlobalChatTab({
       <div className="min-h-0 flex-1 overflow-y-auto px-4 py-4 sm:px-5">
         <div className="mx-auto max-w-[1550px] space-y-4">
           {/* A. Instruction Center + Agent Selector */}
-          <section className="glass-card rounded-2xl p-4 sm:p-5">
+          <section className="glass-card rounded-xl p-4 sm:p-5">
             <div className="grid grid-cols-1 gap-5 xl:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)]">
               {/* Left: Instruction Composer */}
               <div className="min-w-0 space-y-3">
@@ -1603,7 +1603,7 @@ export function GlobalChatTab({
                         <button
                           type="button"
                           onClick={handleCancelAll}
-                          className="btn-base btn-danger py-1.5 text-[12.5px]"
+                          className="btn-base btn-danger py-1.5 text-[12px]"
                         >
                           <Square size={12} />
                           <span>Cancelar todo</span>
@@ -1825,7 +1825,7 @@ export function GlobalChatTab({
                           selectedAgentIds.length === 0)
                       }
                       onClick={() => handleRunGlobalChat()}
-                      className="btn-base btn-primary shrink-0 whitespace-nowrap py-1.5 text-[12.5px]"
+                      className="btn-base btn-primary shrink-0 whitespace-nowrap py-1.5 text-[12px]"
                     >
                       {running ? (
                         <>

@@ -1816,10 +1816,10 @@ export function AutonomousControlTab({
           <div className="space-y-6">
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4 sm:gap-5">
               {[0, 1, 2, 3].map((i) => (
-                <div key={i} className="tahoe-kpi h-24 rounded-2xl p-5" />
+                <div key={i} className="tahoe-kpi h-24 rounded-xl p-5" />
               ))}
             </div>
-            <div className="glass-card flex h-40 items-center justify-center rounded-2xl text-xs text-slate-400">
+            <div className="glass-card flex h-40 items-center justify-center rounded-xl text-xs text-slate-400">
               <Loader2 size={16} className="mr-2 animate-spin text-cyan-300" />
               Cargando estado real de Autonomous Control 4.6.0...
             </div>
@@ -1840,7 +1840,7 @@ export function AutonomousControlTab({
                 type="button"
                 data-testid="active-tasks-kpi-button"
                 onClick={() => void handleOpenTasksSection('active')}
-                className={`tahoe-kpi flex h-full cursor-pointer flex-col justify-between rounded-2xl p-5 text-left transition sm:p-6 ${
+                className={`tahoe-kpi flex h-full cursor-pointer flex-col justify-between rounded-xl p-5 text-left transition sm:p-6 ${
                   snapshot.tasks.active > 0
                     ? 'border border-cyan-400/40 hover:border-cyan-300/70 hover:bg-cyan-500/10'
                     : 'hover:border-cyan-400/40 hover:bg-cyan-500/[0.06]'
@@ -1858,7 +1858,7 @@ export function AutonomousControlTab({
                 type="button"
                 data-testid="completed-tasks-kpi-button"
                 onClick={() => void handleOpenTasksSection('completed')}
-                className="tahoe-kpi flex h-full cursor-pointer flex-col justify-between rounded-2xl p-5 text-left transition hover:border-emerald-400/45 hover:bg-emerald-500/[0.08] sm:p-6"
+                className="tahoe-kpi flex h-full cursor-pointer flex-col justify-between rounded-xl p-5 text-left transition hover:border-emerald-400/45 hover:bg-emerald-500/[0.08] sm:p-6"
               >
                 <div className="text-[11px] uppercase tracking-wider text-slate-400">Completadas (verif.)</div>
                 <div className="mt-3 font-display text-3xl font-semibold tabular-nums text-emerald-300">
@@ -1872,7 +1872,7 @@ export function AutonomousControlTab({
                 type="button"
                 data-testid="failed-tasks-kpi-button"
                 onClick={() => void handleOpenTasksSection('failed')}
-                className={`tahoe-kpi flex h-full cursor-pointer flex-col justify-between rounded-2xl p-5 text-left transition sm:p-6 ${
+                className={`tahoe-kpi flex h-full cursor-pointer flex-col justify-between rounded-xl p-5 text-left transition sm:p-6 ${
                   snapshot.tasks.failed > 0
                     ? 'border border-rose-400/40 hover:border-rose-300/70 hover:bg-rose-500/10'
                     : 'hover:border-rose-400/40 hover:bg-rose-500/[0.06]'
@@ -1890,7 +1890,7 @@ export function AutonomousControlTab({
                 type="button"
                 data-testid="approvals-kpi-button"
                 onClick={() => void handleOpenApprovalsSection()}
-                className={`tahoe-kpi flex h-full flex-col justify-between rounded-2xl p-5 text-left transition sm:p-6 ${
+                className={`tahoe-kpi flex h-full flex-col justify-between rounded-xl p-5 text-left transition sm:p-6 ${
                   pendingApprovalsCount > 0
                     ? 'cursor-pointer border border-amber-400/45 hover:border-amber-300/70 hover:bg-amber-500/10'
                     : 'cursor-pointer hover:border-violet-400/40'
@@ -1900,7 +1900,7 @@ export function AutonomousControlTab({
                   <span>Aprobaciones pend.</span>
                   <ShieldAlert
                     size={14}
-                    className={pendingApprovalsCount > 0 ? 'text-amber-300' : 'text-slate-500'}
+                    className={pendingApprovalsCount > 0 ? 'text-amber-300' : 'text-slate-400'}
                   />
                 </div>
                 <div className="mt-3 font-display text-3xl font-semibold tabular-nums text-amber-300">
@@ -1916,7 +1916,7 @@ export function AutonomousControlTab({
 
             {/* Prominent Pending Approvals Banner right under KPIs */}
             {pendingApprovals.length > 0 && (
-              <div className="glass-card rounded-2xl border border-amber-400/40 p-5 sm:p-6 space-y-4">
+              <div className="glass-card rounded-xl border border-amber-400/40 p-5 sm:p-6 space-y-4">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="flex items-center gap-2 text-sm font-semibold text-amber-200">
                     <ShieldAlert size={16} /> Aprobaciones pendientes ({pendingApprovals.length})
@@ -2025,7 +2025,7 @@ export function AutonomousControlTab({
             />
 
             {/* Automated Task Execution Composer */}
-            <div className="glass-card rounded-2xl p-5 sm:p-6 space-y-4">
+            <div className="glass-card rounded-xl p-5 sm:p-6 space-y-4">
               <ComposerHeaderSection
                 snapshot={snapshot}
                 universalInstruction={universalInstruction}

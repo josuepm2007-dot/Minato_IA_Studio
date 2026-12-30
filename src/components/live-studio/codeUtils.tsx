@@ -106,7 +106,7 @@ export function highlightLineTokens(
     trimmed.startsWith('/*') ||
     trimmed.startsWith('<!--')
   ) {
-    return <span className="text-slate-500 italic">{line}</span>;
+    return <span className="text-slate-400 italic">{line}</span>;
   }
 
   const tokenRegex =
@@ -189,7 +189,7 @@ export function DiffBackupModal({
         <div className="flex items-center justify-between border-b border-[var(--border-hairline)] px-4 py-3">
           <div className="flex items-center gap-2">
             <History size={15} className="text-sky-400" />
-            <span className="text-[13.5px] font-semibold text-slate-100">
+            <span className="text-[14px] font-semibold text-slate-100">
               Comparar historial de respaldos: {filePath}
             </span>
           </div>
@@ -227,7 +227,7 @@ export function DiffBackupModal({
           </button>
         </div>
 
-        <div className="min-h-0 flex-1 overflow-auto bg-[#060911] p-4 font-mono text-[11.5px] leading-relaxed">
+        <div className="min-h-0 flex-1 overflow-auto bg-[#060911] p-4 font-mono text-[12px] leading-relaxed">
           {diffLoading ? (
             <div className="text-slate-400">Calculando diff...</div>
           ) : (

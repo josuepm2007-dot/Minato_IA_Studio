@@ -71,13 +71,13 @@ export function ConsensusSection({ inspectionTab, effectiveEngineering, busMessa
     <>
       {inspectionTab === 'consensus' && (
         <section className="surface-panel space-y-3 rounded-xl border p-4 text-[12px]">
-          <h3 className="text-[13.5px] font-semibold text-slate-100">
+          <h3 className="text-[14px] font-semibold text-slate-100">
             Consenso Multi-Modelo y Bus Estructurado
           </h3>
           {effectiveEngineering?.consensus ? (
             <div className="rounded-lg border border-sky-500/30 bg-sky-500/5 p-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <span className="font-mono text-[12.5px] font-semibold text-sky-200">
+                <span className="font-mono text-[12px] font-semibold text-sky-200">
                   {effectiveEngineering.consensus.status}
                 </span>
                 <div className="flex flex-wrap gap-3 font-mono text-[11px] text-slate-300">
@@ -126,7 +126,7 @@ export function ConsensusSection({ inspectionTab, effectiveEngineering, busMessa
 
           <div className="space-y-2">
             {busMessages.length === 0 ? (
-              <div className="text-slate-500">
+              <div className="text-slate-400">
                 No hay mensajes estructurados registrados para esta ejecución.
               </div>
             ) : (
@@ -140,13 +140,13 @@ export function ConsensusSection({ inspectionTab, effectiveEngineering, busMessa
                       {msg.fromAgentName}{' '}
                       <span className="font-mono text-sky-300">[{msg.type}]</span>
                     </span>
-                    <span className="font-mono text-slate-500">
+                    <span className="font-mono text-slate-400">
                       {msg.phase} · R{msg.round}
                     </span>
                   </div>
                   <div className="mt-1 text-slate-300">{msg.summary}</div>
                   {msg.evidence.length > 0 && (
-                    <div className="mt-1 font-mono text-[10.5px] text-emerald-300">
+                    <div className="mt-1 font-mono text-[11px] text-emerald-300">
                       Evidencia: {msg.evidence.join(' | ')}
                     </div>
                   )}
@@ -170,12 +170,12 @@ export function ContextSection({ inspectionTab, effectiveEngineering }: ContextS
     <>
       {inspectionTab === 'context' && (
         <section className="surface-panel space-y-3 rounded-xl border p-4 text-[12px]">
-          <h3 className="text-[13.5px] font-semibold text-slate-100">
+          <h3 className="text-[14px] font-semibold text-slate-100">
             Presupuesto de Contexto y Archivos Tocado/Analizados
           </h3>
           {effectiveEngineering?.contextBudget ? (
             <div className="space-y-2">
-              <div className="flex flex-wrap gap-4 font-mono text-[11.5px] text-slate-300">
+              <div className="flex flex-wrap gap-4 font-mono text-[12px] text-slate-300">
                 <span>
                   Tokens context:{' '}
                   {effectiveEngineering.contextBudget.totalEstimatedTokens} /{' '}
@@ -350,7 +350,7 @@ export function IntelligenceSection({ inspectionTab, effectiveEngineering, effec
     <>
       {inspectionTab === 'intelligence' && (
         <section className="surface-panel space-y-3 rounded-xl border p-4 text-[12px]">
-          <h3 className="text-[13.5px] font-semibold text-slate-100">
+          <h3 className="text-[14px] font-semibold text-slate-100">
             Skills Aplicadas, Aprendizaje Continuo y Capacidades Autónomas
           </h3>
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
@@ -434,7 +434,7 @@ export function IntelligenceSection({ inspectionTab, effectiveEngineering, effec
                 >
                   <div className="min-w-0">
                     <div className="truncate font-semibold text-slate-100">{cap.name}</div>
-                    <div className="truncate text-[10.5px] text-slate-400">
+                    <div className="truncate text-[11px] text-slate-400">
                       {cap.category} · {cap.origin} · usos: {cap.usageCount}
                     </div>
                   </div>
@@ -464,7 +464,7 @@ export function IntelligenceSection({ inspectionTab, effectiveEngineering, effec
                         setCapabilityTestNote(err instanceof Error ? err.message : String(err));
                       }
                     }}
-                    className="btn-base shrink-0 px-2 py-1 text-[10.5px] text-emerald-300"
+                    className="btn-base shrink-0 px-2 py-1 text-[11px] text-emerald-300"
                   >
                     Probar
                   </button>

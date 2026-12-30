@@ -67,7 +67,7 @@ export function AgentSelectorPanel({ effectiveSelectionScope, enabledAgents, age
           >
             Todos
           </button>
-          <span className="text-slate-600">·</span>
+          <span className="text-slate-400">·</span>
           <button
             type="button"
             disabled={running}
@@ -112,7 +112,7 @@ export function AgentSelectorPanel({ effectiveSelectionScope, enabledAgents, age
             value={agentSearchFilter}
             onChange={(e) => setAgentSearchFilter(e.target.value)}
             placeholder="Filtrar 32+ agentes..."
-            className="field-input w-full py-1 text-[11.5px] sm:w-48"
+            className="field-input w-full py-1 text-[12px] sm:w-48"
           />
         </div>
       )}
@@ -166,12 +166,12 @@ export function AgentSelectorPanel({ effectiveSelectionScope, enabledAgents, age
                     {ag.name}
                   </span>
                   {!ag.enabled && (
-                    <span className="shrink-0 text-[9.5px] text-slate-500">
+                    <span className="shrink-0 text-[11px] text-slate-400">
                       (inactivo)
                     </span>
                   )}
                 </div>
-                <div className="truncate font-mono text-[10.5px] text-slate-400">
+                <div className="truncate font-mono text-[11px] text-slate-400">
                   {provDisplay}
                   {modelDisplay ? ` · ${modelDisplay}` : ''}
                 </div>
@@ -224,7 +224,7 @@ export function AgentSelectorPanel({ effectiveSelectionScope, enabledAgents, age
           }));
         };
         return (
-          <div className="mt-2.5 space-y-2 rounded-lg border border-amber-500/35 bg-amber-500/5 p-2.5 text-[11.5px]">
+          <div className="mt-2.5 space-y-2 rounded-lg border border-amber-500/35 bg-amber-500/5 p-2.5 text-[12px]">
             <div className="flex items-center justify-between">
               <span className="font-semibold text-amber-200">
                 Configuración Manual: {ag.name}
@@ -241,7 +241,7 @@ export function AgentSelectorPanel({ effectiveSelectionScope, enabledAgents, age
               <select
                 value={chosenProv}
                 onChange={(e) => updateOv({ providerName: e.target.value })}
-                className="field-input py-1 text-[11.5px]"
+                className="field-input py-1 text-[12px]"
               >
                 {availableProviders.map((p) => (
                   <option key={p} value={p}>
@@ -255,7 +255,7 @@ export function AgentSelectorPanel({ effectiveSelectionScope, enabledAgents, age
                 value={ov.modelId ?? ag.modelId ?? ''}
                 onChange={(e) => updateOv({ modelId: e.target.value })}
                 placeholder="ID de modelo exacto..."
-                className="field-input py-1 font-mono text-[11.5px]"
+                className="field-input py-1 font-mono text-[12px]"
               />
               <datalist id={`manual-models-${ag.id}`}>
                 {provModels.map((m) => (
@@ -271,14 +271,14 @@ export function AgentSelectorPanel({ effectiveSelectionScope, enabledAgents, age
                 value={ov.specialty ?? ag.specialty}
                 onChange={(e) => updateOv({ specialty: e.target.value })}
                 placeholder="Especialidad personalizada..."
-                className="field-input py-1 text-[11.5px]"
+                className="field-input py-1 text-[12px]"
               />
               <input
                 type="text"
                 value={ov.assignedTask ?? ''}
                 onChange={(e) => updateOv({ assignedTask: e.target.value })}
                 placeholder="Tarea directa (opcional)..."
-                className="field-input py-1 text-[11.5px]"
+                className="field-input py-1 text-[12px]"
               />
             </div>
             <div className="flex flex-wrap items-center gap-3 text-[11px] text-slate-300">
@@ -305,7 +305,7 @@ export function AgentSelectorPanel({ effectiveSelectionScope, enabledAgents, age
         );
       })()}
 
-      <div className="mt-2 flex items-center justify-between text-[11px] text-slate-500">
+      <div className="mt-2 flex items-center justify-between text-[11px] text-slate-400">
         <span>
           {coordinationMode === 'auto'
             ? 'Smart Router activo (diversidad + cuotas)'

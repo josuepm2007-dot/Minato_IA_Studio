@@ -467,7 +467,7 @@ export function ChatTab({
       {/* Conversations Column */}
       <aside className="surface-panel flex w-72 shrink-0 flex-col border-r">
         <div className="flex min-h-12 items-center justify-between border-b border-[var(--border-hairline)] px-4 py-2.5">
-          <span className="text-[12.5px] font-semibold text-slate-300">
+          <span className="text-[12px] font-semibold text-slate-300">
             Conversaciones
           </span>
           <button
@@ -486,7 +486,7 @@ export function ChatTab({
           <div className="relative">
             <Search
               size={12}
-              className="pointer-events-none absolute top-2.5 left-2.5 text-slate-500"
+              className="pointer-events-none absolute top-2.5 left-2.5 text-slate-400"
             />
             <input
               type="text"
@@ -521,7 +521,7 @@ export function ChatTab({
               value={convProjectFilter}
               onChange={(e) => setConvProjectFilter(e.target.value)}
               aria-label="Filtrar conversaciones por proyecto"
-              className="field-input w-full py-1 text-[11.5px]"
+              className="field-input w-full py-1 text-[12px]"
             >
               <option value="all">Todos los proyectos</option>
               {projects
@@ -537,7 +537,7 @@ export function ChatTab({
 
         <div className="min-h-0 flex-1 space-y-0.5 overflow-y-auto p-2">
           {visibleConversations.length === 0 ? (
-            <p className="px-2 py-4 text-center text-[12px] text-slate-500">
+            <p className="px-2 py-4 text-center text-[12px] text-slate-400">
               Sin conversaciones en esta vista.
             </p>
           ) : (
@@ -565,18 +565,18 @@ export function ChatTab({
                         className={
                           active
                             ? 'shrink-0 text-indigo-400'
-                            : 'shrink-0 text-slate-500'
+                            : 'shrink-0 text-slate-400'
                         }
                       />
                       <span className="truncate">{conv.title}</span>
                     </span>
                     {linkedProj && (
-                      <span className="mt-0.5 block truncate pl-5 text-[10.5px] text-sky-400/80">
+                      <span className="mt-0.5 block truncate pl-5 text-[11px] text-sky-400/80">
                         {linkedProj.name}
                       </span>
                     )}
                   </span>
-                  <span className="tabular-nums shrink-0 text-[11px] text-slate-500">
+                  <span className="tabular-nums shrink-0 text-[11px] text-slate-400">
                     {conv.message_count}
                   </span>
                 </button>
@@ -593,7 +593,7 @@ export function ChatTab({
                 onLinkConversationProject(activeConv.id, e.target.value)
               }
               aria-label="Vincular conversación a proyecto"
-              className="field-input w-full py-1 text-[11.5px]"
+              className="field-input w-full py-1 text-[12px]"
             >
               <option value="">Sin proyecto vinculado</option>
               {projects
@@ -611,7 +611,7 @@ export function ChatTab({
               type="button"
               disabled={busy || !activeConversationId}
               onClick={onRenameConversation}
-              className="btn-base min-w-0 justify-center px-2 py-1.5 text-[11.5px]"
+              className="btn-base min-w-0 justify-center px-2 py-1.5 text-[12px]"
             >
               <Pencil size={12} className="shrink-0" />
               <span className="truncate">Renombrar</span>
@@ -621,7 +621,7 @@ export function ChatTab({
                 type="button"
                 disabled={busy}
                 onClick={() => onRestoreConversation(activeConv.id)}
-                className="btn-base min-w-0 justify-center px-2 py-1.5 text-[11.5px] text-emerald-300"
+                className="btn-base min-w-0 justify-center px-2 py-1.5 text-[12px] text-emerald-300"
               >
                 <RotateCcw size={12} className="shrink-0" />
                 <span className="truncate">Restaurar</span>
@@ -633,7 +633,7 @@ export function ChatTab({
                 onClick={() =>
                   onArchiveConversation(activeConv.id, !activeConv.archived)
                 }
-                className="btn-base min-w-0 justify-center px-2 py-1.5 text-[11.5px]"
+                className="btn-base min-w-0 justify-center px-2 py-1.5 text-[12px]"
               >
                 <Archive size={12} className="shrink-0" />
                 <span className="truncate">
@@ -646,7 +646,7 @@ export function ChatTab({
                 type="button"
                 disabled={busy}
                 onClick={() => onTrashConversation(activeConv.id)}
-                className="btn-base min-w-0 justify-center px-2 py-1.5 text-[11.5px] text-amber-300"
+                className="btn-base min-w-0 justify-center px-2 py-1.5 text-[12px] text-amber-300"
               >
                 <Trash2 size={12} className="shrink-0" />
                 <span className="truncate">Papelera</span>
@@ -656,7 +656,7 @@ export function ChatTab({
               type="button"
               disabled={busy || !activeConversationId}
               onClick={onDeleteConversation}
-              className="btn-base btn-danger min-w-0 justify-center px-2 py-1.5 text-[11.5px]"
+              className="btn-base btn-danger min-w-0 justify-center px-2 py-1.5 text-[12px]"
             >
               <Trash2 size={12} className="shrink-0" />
               <span className="truncate">Eliminar</span>
@@ -684,7 +684,7 @@ export function ChatTab({
             <p className="text-[14px] font-semibold text-slate-100">
               Suelta cualquier archivo aquí
             </p>
-            <p className="mt-1 text-[12.5px] text-slate-400">
+            <p className="mt-1 text-[12px] text-slate-400">
               MINATO Beta identificará su firma binaria, validará su integridad y extraerá su contenido
             </p>
           </div>
@@ -705,7 +705,7 @@ export function ChatTab({
 
         {/* Toolbar */}
         <div className="flex min-h-12 flex-wrap items-center justify-between gap-3 border-b border-[var(--border-hairline)] px-6 py-2.5">
-          <h2 className="truncate text-[13.5px] font-semibold text-slate-100">
+          <h2 className="truncate text-[14px] font-semibold text-slate-100">
             {activeConv?.title || 'Conversación'}
           </h2>
 
@@ -771,7 +771,7 @@ export function ChatTab({
                   type="button"
                   disabled={busy}
                   onClick={() => onChangeResearchMode('off')}
-                  className={`inline-flex items-center gap-1 rounded px-2 py-1 text-[11.5px] font-medium transition-colors ${
+                  className={`inline-flex items-center gap-1 rounded px-2 py-1 text-[12px] font-medium transition-colors ${
                     researchMode === 'off'
                       ? 'bg-indigo-500/25 text-indigo-200'
                       : 'text-slate-400 hover:text-slate-200'
@@ -789,7 +789,7 @@ export function ChatTab({
                       researchMode === 'off' ? 'auto' : researchMode
                     )
                   }
-                  className={`inline-flex items-center gap-1 rounded px-2 py-1 text-[11.5px] font-medium transition-colors ${
+                  className={`inline-flex items-center gap-1 rounded px-2 py-1 text-[12px] font-medium transition-colors ${
                     researchMode !== 'off'
                       ? 'bg-sky-500/25 text-sky-200'
                       : 'text-slate-400 hover:text-slate-200'
@@ -903,7 +903,7 @@ export function ChatTab({
                 disabled={busy}
                 onChange={(e) => onChangeModelOverride(e.target.value)}
                 aria-label="Modelo rápido"
-                className="field-input hidden max-w-[190px] py-1.5 font-mono text-[11.5px] lg:inline-block"
+                className="field-input hidden max-w-[190px] py-1.5 font-mono text-[12px] lg:inline-block"
               >
                 <option value="">
                   Por defecto ({activeProviderModel || 'auto'})
@@ -917,7 +917,7 @@ export function ChatTab({
             ) : (
               activeProviderModel && (
                 <span
-                  className="hidden max-w-[200px] truncate rounded-md border border-[var(--border-hairline)] bg-[var(--bg-input)] px-2.5 py-1 font-mono text-[11.5px] text-slate-300 lg:inline-block"
+                  className="hidden max-w-[200px] truncate rounded-md border border-[var(--border-hairline)] bg-[var(--bg-input)] px-2.5 py-1 font-mono text-[12px] text-slate-300 lg:inline-block"
                   title={`Modelo activo: ${activeProviderModel}`}
                 >
                   {activeProviderModel}
@@ -967,7 +967,7 @@ export function ChatTab({
                   onUpdateConversationInstructions(activeConv.id, e.target.value)
                 }
                 placeholder="Ej. Responde siempre con TypeScript estricto, explica primero los riesgos y evita dependencias innecesarias..."
-                className="field-input w-full resize-none text-[12.5px]"
+                className="field-input w-full resize-none text-[12px]"
               />
             </div>
           </div>
@@ -992,7 +992,7 @@ export function ChatTab({
                 <h3 className="brand-gradient text-[17px] font-bold tracking-tight">
                   Conversa con MINATO Beta
                 </h3>
-                <p className="mt-2 text-[13.5px] leading-relaxed text-slate-400">
+                <p className="mt-2 text-[14px] leading-relaxed text-slate-400">
                   Sube o arrastra prácticamente cualquier archivo (PDF, Word, Excel, ZIP, SQLite, imágenes, audio, vídeo, código, GGUF, STL o sin extensión), usa{' '}
                   <code className="rounded bg-slate-800/80 px-1.5 py-0.5 font-mono text-[12px] text-sky-300">
                     @ruta/archivo
@@ -1004,7 +1004,7 @@ export function ChatTab({
                     type="button"
                     disabled={uploading}
                     onClick={() => fileInputRef.current?.click()}
-                    className="btn-base text-[12.5px]"
+                    className="btn-base text-[12px]"
                   >
                     <Paperclip size={13} />
                     Subir archivo(s)
@@ -1012,7 +1012,7 @@ export function ChatTab({
                   <button
                     type="button"
                     onClick={() => setCatalogOpen(true)}
-                    className="btn-base text-[12.5px]"
+                    className="btn-base text-[12px]"
                   >
                     <Database size={13} />
                     Ver catálogo de formatos
@@ -1036,10 +1036,10 @@ export function ChatTab({
                       {msg.role === 'assistant' &&
                         (msg.provider || msg.model) && (
                           <>
-                            <span className="text-slate-600" aria-hidden="true">
+                            <span className="text-slate-400" aria-hidden="true">
                               ·
                             </span>
-                            <span className="font-mono text-[11.5px] text-slate-400">
+                            <span className="font-mono text-[12px] text-slate-400">
                               {msg.provider}
                               {msg.model ? ` / ${msg.model}` : ''}
                             </span>
@@ -1064,10 +1064,10 @@ export function ChatTab({
                                   className="shrink-0 text-sky-400"
                                 />
                                 <div className="min-w-0">
-                                  <div className="truncate font-mono text-[12.5px] font-medium text-slate-200">
+                                  <div className="truncate font-mono text-[12px] font-medium text-slate-200">
                                     {att.filename}
                                   </div>
-                                  <div className="tabular-nums truncate text-[11.5px] text-slate-400">
+                                  <div className="tabular-nums truncate text-[12px] text-slate-400">
                                     {att.formatName} · {att.categoryName} ·{' '}
                                     {formatBytes(att.size)} ·{' '}
                                     <span className={val.colorClass}>
@@ -1076,7 +1076,7 @@ export function ChatTab({
                                   </div>
                                 </div>
                               </div>
-                              <span className="shrink-0 text-[11.5px] text-sky-400">
+                              <span className="shrink-0 text-[12px] text-sky-400">
                                 Inspeccionar
                               </span>
                             </button>
@@ -1089,7 +1089,7 @@ export function ChatTab({
                       <>
                         <MarkdownView content={msg.content} />
                         {(msg.ragSources?.length || msg.usage || msg.interrupted || msg.providerFallback) && (
-                          <div className="mt-2 space-y-1 text-[11.5px] text-slate-400">
+                          <div className="mt-2 space-y-1 text-[12px] text-slate-400">
                             {msg.ragSources && msg.ragSources.length > 0 && (
                               <div>Base RAG usada: {msg.ragSources.map((r) => r.title).join(' · ')}</div>
                             )}
@@ -1150,7 +1150,7 @@ export function ChatTab({
                               <div className="mt-2.5 space-y-2 border-t border-[var(--border-hairline)] pt-2.5">
                                 {msg.contradictions &&
                                   msg.contradictions.length > 0 && (
-                                    <div className="rounded-md border border-amber-500/35 bg-amber-500/10 p-2 text-[11.5px] text-amber-200">
+                                    <div className="rounded-md border border-amber-500/35 bg-amber-500/10 p-2 text-[12px] text-amber-200">
                                       <div className="mb-1 flex items-center gap-1 font-semibold">
                                         <AlertTriangle size={12} />
                                         Contradicciones detectadas entre fuentes:
@@ -1165,7 +1165,7 @@ export function ChatTab({
 
                                 {msg.staleWarnings &&
                                   msg.staleWarnings.length > 0 && (
-                                    <div className="rounded-md border border-amber-500/30 bg-amber-500/5 p-2 text-[11.5px] text-amber-300">
+                                    <div className="rounded-md border border-amber-500/30 bg-amber-500/5 p-2 text-[12px] text-amber-300">
                                       {msg.staleWarnings.map((w, idx) => (
                                         <div key={idx}>· {w}</div>
                                       ))}
@@ -1205,7 +1205,7 @@ export function ChatTab({
                                                   {cit.title || cit.url}
                                                 </span>
                                               )}
-                                              <div className="mt-0.5 flex flex-wrap items-center gap-2 font-mono text-[10.5px] text-slate-400">
+                                              <div className="mt-0.5 flex flex-wrap items-center gap-2 font-mono text-[11px] text-slate-400">
                                                 <span>{cit.engine}</span>
                                                 {(cit.modifiedAt || cit.publishedAt) && (
                                                   <span>
@@ -1255,24 +1255,24 @@ export function ChatTab({
                       <span className="font-semibold text-indigo-400">
                         MINATO Beta
                       </span>
-                      <span className="text-slate-600" aria-hidden="true">
+                      <span className="text-slate-400" aria-hidden="true">
                         ·
                       </span>
-                      <span className="font-mono text-[11.5px] text-slate-400">
+                      <span className="font-mono text-[12px] text-slate-400">
                         {`${streamingInfo.provider}${
                           streamingInfo.model ? ` / ${streamingInfo.model}` : ''
                         } · escribiendo...`}
                       </span>
                     </div>
                     {streamingInfo.researchStatus && (
-                      <div className="mb-2 flex items-center gap-2 rounded-md border border-sky-500/30 bg-sky-500/10 px-2.5 py-1.5 text-[11.5px] text-sky-200">
+                      <div className="mb-2 flex items-center gap-2 rounded-md border border-sky-500/30 bg-sky-500/10 px-2.5 py-1.5 text-[12px] text-sky-200">
                         <Globe size={12} className="shrink-0 text-sky-400" />
                         <span className="truncate">
                           {streamingInfo.researchStatus}
                         </span>
                         {streamingInfo.citations &&
                           streamingInfo.citations.length > 0 && (
-                            <span className="ml-auto shrink-0 font-mono text-[10.5px] text-sky-300">
+                            <span className="ml-auto shrink-0 font-mono text-[11px] text-sky-300">
                               {streamingInfo.citations.length} fuente(s)
                             </span>
                           )}
@@ -1303,7 +1303,7 @@ export function ChatTab({
         {/* Unified Composer with Context Budget Notices & Pending File Attachments */}
         <div className="surface-panel border-t px-6 py-4">
           {effectiveProviderName && (
-            <div className="mx-auto mb-2.5 max-w-3xl rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-3 py-2 text-[11.5px] text-slate-300">
+            <div className="mx-auto mb-2.5 max-w-3xl rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-3 py-2 text-[12px] text-slate-300">
               <div>{providerDestinationNotice({
                 providerName: effectiveProviderName,
                 publicKeyless,
@@ -1334,7 +1334,7 @@ export function ChatTab({
             </div>
           )}
           {contextOverflow && (
-            <div className="mx-auto mb-3 flex max-w-3xl flex-wrap items-start justify-between gap-3 rounded-xl border border-amber-500/40 bg-amber-500/10 px-4 py-3 text-[12.5px] text-amber-100">
+            <div className="mx-auto mb-3 flex max-w-3xl flex-wrap items-start justify-between gap-3 rounded-xl border border-amber-500/40 bg-amber-500/10 px-4 py-3 text-[12px] text-amber-100">
               <div className="min-w-0 flex-1 space-y-1">
                 <div className="flex items-center gap-2 font-semibold text-amber-200">
                   <AlertTriangle size={14} className="shrink-0 text-amber-300" />
@@ -1344,7 +1344,7 @@ export function ChatTab({
                   {contextOverflow.message}
                 </p>
                 {contextOverflow.overflowComponent && (
-                  <p className="text-[11.5px] text-amber-300/90">
+                  <p className="text-[12px] text-amber-300/90">
                     Componente con mayor peso: {contextOverflow.overflowComponent}
                   </p>
                 )}
@@ -1386,7 +1386,7 @@ export function ChatTab({
           )}
 
           {!contextOverflow && contextNotice && (
-            <div className="mx-auto mb-2.5 flex max-w-3xl items-center justify-between gap-2 rounded-lg border border-sky-500/30 bg-sky-500/10 px-3 py-1.5 text-[11.5px] text-sky-200">
+            <div className="mx-auto mb-2.5 flex max-w-3xl items-center justify-between gap-2 rounded-lg border border-sky-500/30 bg-sky-500/10 px-3 py-1.5 text-[12px] text-sky-200">
               <span className="truncate">
                 Contexto optimizado automáticamente
                 {contextNotice.estimatedTokensBefore > 0
@@ -1433,10 +1433,10 @@ export function ChatTab({
                           />
                         )}
                         <div className="min-w-0">
-                          <div className="truncate font-mono text-[12.5px] font-medium text-slate-100">
+                          <div className="truncate font-mono text-[12px] font-medium text-slate-100">
                             {att.filename}
                           </div>
-                          <div className="tabular-nums truncate text-[11.5px] text-slate-400">
+                          <div className="tabular-nums truncate text-[12px] text-slate-400">
                             {att.formatName} · {att.categoryName} ·{' '}
                             {formatBytes(att.size)} ·{' '}
                             <span className={val.colorClass}>{val.label}</span>
@@ -1449,7 +1449,7 @@ export function ChatTab({
                         <button
                           type="button"
                           onClick={() => setInspectingFile(att)}
-                          className="btn-base btn-ghost px-2 py-1 text-[11.5px] text-sky-400"
+                          className="btn-base btn-ghost px-2 py-1 text-[12px] text-sky-400"
                         >
                           Detalles
                         </button>
@@ -1473,7 +1473,7 @@ export function ChatTab({
             )}
 
             {selectedDocIds.length > 0 && onToggleDocId && (
-              <div className="mb-2 flex flex-wrap gap-1.5 border-b border-[var(--border-hairline)] pb-2 text-[11.5px]">
+              <div className="mb-2 flex flex-wrap gap-1.5 border-b border-[var(--border-hairline)] pb-2 text-[12px]">
                 {selectedDocIds.map((docId) => {
                   const found = libraryDocuments.find((d) => d.id === docId);
                   return (
@@ -1497,7 +1497,7 @@ export function ChatTab({
             )}
 
             {showLibraryPicker && libraryDocuments.length > 0 && onToggleDocId && (
-              <div className="mb-2.5 max-h-28 space-y-1 overflow-y-auto rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-2 text-[11.5px]">
+              <div className="mb-2.5 max-h-28 space-y-1 overflow-y-auto rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-2 text-[12px]">
                 <div className="font-semibold text-slate-400">
                   Adjuntar desde Biblioteca de Documentos:
                 </div>
@@ -1537,7 +1537,7 @@ export function ChatTab({
                 }
               }}
               placeholder="Escribe tu mensaje, arrastra archivos aquí o usa @ruta/archivo (Ctrl+Enter para enviar)"
-              className="w-full resize-none bg-transparent text-[13.5px] leading-relaxed text-slate-100 placeholder:text-slate-500 focus:outline-none disabled:opacity-50"
+              className="w-full resize-none bg-transparent text-[14px] leading-relaxed text-slate-100 placeholder:text-slate-400 focus:outline-none disabled:opacity-50"
             />
             <div className="mt-2 flex flex-wrap items-center justify-between gap-3 border-t border-slate-800/70 pt-2.5">
               <div className="flex items-center gap-2">
@@ -1561,7 +1561,7 @@ export function ChatTab({
                     <span>Biblioteca</span>
                   </button>
                 )}
-                <span className="hidden text-[12px] text-slate-500 sm:inline">
+                <span className="hidden text-[12px] text-slate-400 sm:inline">
                   Ctrl+Enter para enviar
                 </span>
               </div>
@@ -1574,7 +1574,7 @@ export function ChatTab({
                       setStreamingInfo(null);
                       onStopGeneration();
                     }}
-                    className="btn-base btn-danger py-1.5 text-[12.5px]"
+                    className="btn-base btn-danger py-1.5 text-[12px]"
                   >
                     <Square size={12} />
                     <span>Detener</span>
@@ -1590,7 +1590,7 @@ export function ChatTab({
                       selectedDocIds.length === 0)
                   }
                   onClick={handleSend}
-                  className="btn-base btn-primary py-1.5 text-[12.5px]"
+                  className="btn-base btn-primary py-1.5 text-[12px]"
                 >
                   <Send size={13} />
                   Enviar mensaje

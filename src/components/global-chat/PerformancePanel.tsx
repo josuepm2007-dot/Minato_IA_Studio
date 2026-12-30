@@ -206,32 +206,32 @@ export function PerformancePanel({
                 {p.status}
               </span>
             </div>
-            <p className="mt-1 text-[11.5px] text-slate-400">
+            <p className="mt-1 text-[12px] text-slate-400">
               {telemetry.instructionSummary}
             </p>
           </div>
 
           <div className="flex flex-wrap items-center gap-4 font-mono tabular-nums">
             <div>
-              <div className="text-[10px] text-slate-500">Inicio</div>
-              <div className="text-[12.5px] text-slate-200">
+              <div className="text-[10px] text-slate-400">Inicio</div>
+              <div className="text-[12px] text-slate-200">
                 {formatExactClock(p.startedAt)}
               </div>
             </div>
             <div>
-              <div className="text-[10px] text-slate-500">Finalización</div>
-              <div className="text-[12.5px] text-slate-200">
+              <div className="text-[10px] text-slate-400">Finalización</div>
+              <div className="text-[12px] text-slate-200">
                 {p.finishedAt ? formatExactClock(p.finishedAt) : 'En ejecución...'}
               </div>
             </div>
             <div>
-              <div className="text-[10px] text-slate-500">Duración total real</div>
+              <div className="text-[10px] text-slate-400">Duración total real</div>
               <div className="text-[14px] font-bold text-sky-300">
                 {formatMsReadable(displayedDurationMs)}
               </div>
             </div>
             <div>
-              <div className="text-[10px] text-slate-500">Paralelismo</div>
+              <div className="text-[10px] text-slate-400">Paralelismo</div>
               <div className="text-[13px] font-semibold text-emerald-300">
                 {p.parallelismFactor}x
               </div>
@@ -263,7 +263,7 @@ export function PerformancePanel({
               key={tab.id}
               type="button"
               onClick={() => setSubTab(tab.id)}
-              className={`inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1 text-[11.5px] font-medium transition-colors ${
+              className={`inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1 text-[12px] font-medium transition-colors ${
                 subTab === tab.id
                   ? 'border-sky-500/45 bg-sky-500/15 text-sky-200'
                   : 'border-[var(--border-hairline)] bg-[var(--bg-input)] text-slate-400 hover:text-slate-200'
@@ -281,7 +281,7 @@ export function PerformancePanel({
         <div className="space-y-3">
           <div className="grid grid-cols-1 gap-2.5 md:grid-cols-2 xl:grid-cols-4">
             <div className="rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-input)] p-3">
-              <div className="text-[10.5px] text-slate-400">Agente más rápido</div>
+              <div className="text-[11px] text-slate-400">Agente más rápido</div>
               <div className="mt-1 font-semibold text-emerald-300">
                 {perf.fastestAgent
                   ? `${perf.fastestAgent.agentName} · ${formatMsReadable(perf.fastestAgent.durationMs)}`
@@ -289,7 +289,7 @@ export function PerformancePanel({
               </div>
             </div>
             <div className="rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-input)] p-3">
-              <div className="text-[10.5px] text-slate-400">Agente más lento</div>
+              <div className="text-[11px] text-slate-400">Agente más lento</div>
               <div className="mt-1 font-semibold text-amber-300">
                 {perf.slowestAgent
                   ? `${perf.slowestAgent.agentName} · ${formatMsReadable(perf.slowestAgent.durationMs)}`
@@ -297,7 +297,7 @@ export function PerformancePanel({
               </div>
             </div>
             <div className="rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-input)] p-3">
-              <div className="text-[10.5px] text-slate-400">Etapa más lenta</div>
+              <div className="text-[11px] text-slate-400">Etapa más lenta</div>
               <div className="mt-1 font-semibold text-sky-300">
                 {perf.slowestStage
                   ? `${perf.slowestStage.label} · ${formatMsReadable(perf.slowestStage.durationMs)}`
@@ -305,7 +305,7 @@ export function PerformancePanel({
               </div>
             </div>
             <div className="rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-input)] p-3">
-              <div className="text-[10.5px] text-slate-400">Aciertos caché compartida</div>
+              <div className="text-[11px] text-slate-400">Aciertos caché compartida</div>
               <div className="mt-1 flex items-center gap-1.5 font-mono font-semibold text-indigo-300">
                 <Zap size={13} />
                 {perf.sharedCacheHits} hit(s)
@@ -315,25 +315,25 @@ export function PerformancePanel({
 
           <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-5">
             <div className="rounded border border-[var(--border-hairline)] bg-[#070b14] p-2.5 font-mono">
-              <div className="text-[10px] text-slate-500">Trabajo total agentes</div>
+              <div className="text-[10px] text-slate-400">Trabajo total agentes</div>
               <div className="mt-0.5 text-slate-200">{formatMsReadable(p.summedAgentWorkMs)}</div>
             </div>
             <div className="rounded border border-[var(--border-hairline)] bg-[#070b14] p-2.5 font-mono">
-              <div className="text-[10px] text-slate-500">Llamadas a modelos</div>
+              <div className="text-[10px] text-slate-400">Llamadas a modelos</div>
               <div className="mt-0.5 text-sky-300">{formatMsReadable(perf.totalModelCallMs)}</div>
             </div>
             <div className="rounded border border-[var(--border-hairline)] bg-[#070b14] p-2.5 font-mono">
-              <div className="text-[10px] text-slate-500">Toolchain / Diagnóstico</div>
+              <div className="text-[10px] text-slate-400">Toolchain / Diagnóstico</div>
               <div className="mt-0.5 text-indigo-300">{formatMsReadable(perf.totalToolchainMs)}</div>
             </div>
             <div className="rounded border border-[var(--border-hairline)] bg-[#070b14] p-2.5 font-mono">
-              <div className="text-[10px] text-slate-500">Esperas (evitable)</div>
+              <div className="text-[10px] text-slate-400">Esperas (evitable)</div>
               <div className="mt-0.5 text-amber-300">
                 {formatMsReadable(perf.totalWaitMs)} ({formatMsReadable(perf.avoidableWaitMs)})
               </div>
             </div>
             <div className="rounded border border-[var(--border-hairline)] bg-[#070b14] p-2.5 font-mono">
-              <div className="text-[10px] text-slate-500">Reintentos / Recup.</div>
+              <div className="text-[10px] text-slate-400">Reintentos / Recup.</div>
               <div className="mt-0.5 text-rose-300">{formatMsReadable(perf.totalRetryMs)}</div>
             </div>
           </div>
@@ -361,7 +361,7 @@ export function PerformancePanel({
       {/* 2. 8 Orchestration Stages */}
       {subTab === 'stages' && (
         <div className="overflow-x-auto">
-          <table className="w-full border-collapse text-left font-mono text-[11.5px]">
+          <table className="w-full border-collapse text-left font-mono text-[12px]">
             <thead>
               <tr className="border-b border-[var(--border-hairline)] text-slate-400">
                 <th className="px-2.5 py-2">Etapa</th>
@@ -390,7 +390,7 @@ export function PerformancePanel({
                             ? 'text-sky-300'
                             : st.status === 'failed'
                               ? 'text-rose-300'
-                              : 'text-slate-500'
+                              : 'text-slate-400'
                       }
                     >
                       {st.status}
@@ -480,14 +480,14 @@ export function PerformancePanel({
       {subTab === 'tasks' && (
         <div className="space-y-2.5">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <span className="text-[11.5px] text-slate-400">
+            <span className="text-[12px] text-slate-400">
               Actividades medidas por agente ({filteredTasks.length})
             </span>
             <select
               value={agentFilter}
               onChange={(e) => setAgentFilter(e.target.value)}
               aria-label="Filtrar tareas por agente"
-              className="field-input py-1 text-[11.5px]"
+              className="field-input py-1 text-[12px]"
             >
               <option value="all">Todos los agentes</option>
               {uniqueTaskAgents.map(([id, name]) => (
@@ -523,7 +523,7 @@ export function PerformancePanel({
                     <td className="px-2 py-1.5 font-sans text-slate-100">
                       {t.name}
                       {t.cacheHit && (
-                        <span className="ml-1.5 rounded border border-emerald-500/35 bg-emerald-500/10 px-1 font-mono text-[9.5px] text-emerald-300">
+                        <span className="ml-1.5 rounded border border-emerald-500/35 bg-emerald-500/10 px-1 font-mono text-[11px] text-emerald-300">
                           CACHÉ
                         </span>
                       )}
@@ -632,12 +632,12 @@ export function PerformancePanel({
                     <span className="text-[11px] text-sky-300">{er.stageLabel}</span>
                   </div>
                   <span
-                    className={`rounded border px-2 py-0.5 font-mono text-[10.5px] font-semibold ${outcomeBadgeClass(er.outcome)}`}
+                    className={`rounded border px-2 py-0.5 font-mono text-[11px] font-semibold ${outcomeBadgeClass(er.outcome)}`}
                   >
                     {er.outcome}
                   </span>
                 </div>
-                <div className="mt-1.5 text-[11.5px] text-slate-300">
+                <div className="mt-1.5 text-[12px] text-slate-300">
                   <span className="text-slate-400">Tarea:</span> {er.relatedTask} ·{' '}
                   <span className="text-slate-400">Mensaje:</span> {er.originalMessage}
                 </div>
@@ -668,7 +668,7 @@ export function PerformancePanel({
                 value={baselineRunId}
                 onChange={(e) => setBaselineRunId(e.target.value)}
                 aria-label="Seleccionar ejecución base para comparar"
-                className="field-input max-w-[360px] py-1 text-[11.5px]"
+                className="field-input max-w-[360px] py-1 text-[12px]"
               >
                 <option value="">Selecciona ejecución base...</option>
                 {historyRuns
@@ -685,7 +685,7 @@ export function PerformancePanel({
               type="button"
               onClick={loadHistory}
               disabled={loadingHistory}
-              className="btn-base py-1 text-[11.5px]"
+              className="btn-base py-1 text-[12px]"
             >
               <RefreshCw size={12} className={loadingHistory ? 'animate-spin' : ''} />
               Actualizar historial

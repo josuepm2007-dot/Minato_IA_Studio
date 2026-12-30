@@ -2200,7 +2200,7 @@ export function LiveStudioTab({
                   : undefined
               }
             >
-              <div className="surface-panel flex flex-wrap items-center justify-between gap-2 border-b px-3 py-1.5 text-[11.5px]">
+              <div className="surface-panel flex flex-wrap items-center justify-between gap-2 border-b px-3 py-1.5 text-[12px]">
                 <div className="flex min-w-0 items-center gap-2">
                   <span
                     className={`inline-block h-2 w-2 shrink-0 rounded-full ${
@@ -2275,14 +2275,14 @@ export function LiveStudioTab({
                       ))}
                     </select>
                   ) : (
-                    <span className="truncate font-mono text-[11px] text-slate-500">
+                    <span className="truncate font-mono text-[11px] text-slate-400">
                       /live-preview/{activePreviewEntry} · {snapshot?.projectType || 'empty'}
                     </span>
                   )}
                 </div>
                 <div className="flex shrink-0 items-center gap-1.5">
                   {architecture?.hasBackendEntry && (
-                    <div className="flex items-center gap-1 rounded border border-slate-700/70 bg-slate-900/70 px-1.5 py-0.5 text-[10.5px]">
+                    <div className="flex items-center gap-1 rounded border border-slate-700/70 bg-slate-900/70 px-1.5 py-0.5 text-[11px]">
                       <Server
                         size={11}
                         className={
@@ -2330,7 +2330,7 @@ export function LiveStudioTab({
                             disabled={runningTerminal}
                             onClick={() => void handleRunTerminal('npm install')}
                             title="Instalar dependencias del proyecto (pide aprobación)"
-                            className="rounded border border-sky-500/40 bg-sky-500/15 px-1.5 py-0.5 text-[10.5px] text-sky-200 hover:bg-sky-500/25 disabled:opacity-50"
+                            className="rounded border border-sky-500/40 bg-sky-500/15 px-1.5 py-0.5 text-[11px] text-sky-200 hover:bg-sky-500/25 disabled:opacity-50"
                           >
                             {runningTerminal ? 'Instalando…' : 'Instalar dependencias'}
                           </button>
@@ -2380,7 +2380,7 @@ export function LiveStudioTab({
               </div>
 
               {previewErrors.length > 0 && (
-                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-amber-500/30 bg-amber-500/10 px-3 py-1.5 text-[11.5px] text-amber-200">
+                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-amber-500/30 bg-amber-500/10 px-3 py-1.5 text-[12px] text-amber-200">
                   <span className="min-w-0 flex-1 truncate font-mono">
                     [{previewErrors[0].kind.toUpperCase()}
                     {previewErrors[0].category ? ` · ${previewErrors[0].category}` : ''}]{' '}
@@ -2443,7 +2443,7 @@ export function LiveStudioTab({
                             setPreviewVersion((v) => v + 1);
                             refreshState();
                           }}
-                          className="btn-base py-1 text-[11.5px]"
+                          className="btn-base py-1 text-[12px]"
                         >
                           <RefreshCw size={12} />
                           Reintentar
@@ -2456,13 +2456,13 @@ export function LiveStudioTab({
                     )}
                   </div>
                 ) : (
-                  <div className="flex max-w-lg flex-col items-center justify-center self-center rounded-2xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-6 text-center shadow-xl">
+                  <div className="flex max-w-lg flex-col items-center justify-center self-center rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-6 text-center shadow-xl">
                     <Globe size={34} className="mb-3 text-sky-400" />
                     <h3 className="text-[15px] font-semibold text-slate-100">
                       Proyecto {snapshot?.projectType === 'python' ? 'Python / Backend' : 'Node / CLI'}:{' '}
                       {snapshot?.projectName || 'Sin proyecto'}
                     </h3>
-                    <p className="mt-1.5 text-[12.5px] leading-relaxed text-slate-400">
+                    <p className="mt-1.5 text-[12px] leading-relaxed text-slate-400">
                       Este proyecto no contiene un punto de entrada <code className="text-sky-300">index.html</code> para renderizar en navegador. Puedes ejecutar sus pruebas o crear una aplicación web interactiva.
                     </p>
                     <div className="mt-4 flex flex-wrap justify-center gap-2">
@@ -2514,7 +2514,7 @@ export function LiveStudioTab({
                                   key={p.path}
                                   type="button"
                                   onClick={() => handleSwitchProject(p.path)}
-                                  className="rounded border border-sky-500/35 bg-sky-500/10 px-2.5 py-1 font-mono text-[11.5px] text-sky-200 hover:bg-sky-500/20"
+                                  className="rounded border border-sky-500/35 bg-sky-500/10 px-2.5 py-1 font-mono text-[12px] text-sky-200 hover:bg-sky-500/20"
                                 >
                                   Abrir {p.name}
                                 </button>

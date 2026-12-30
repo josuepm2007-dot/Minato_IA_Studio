@@ -75,7 +75,7 @@ export function StudioConsole({
             style={{ height: consoleOpen ? `${consoleHeight}px` : '34px' }}
           >
             {/* Console Tabs Header */}
-            <div className="flex h-[34px] shrink-0 items-center justify-between border-b border-[var(--border-hairline)] px-3 text-[11.5px]">
+            <div className="flex h-[34px] shrink-0 items-center justify-between border-b border-[var(--border-hairline)] px-3 text-[12px]">
               <div className="flex items-center gap-1 overflow-x-auto">
                 <button
                   type="button"
@@ -171,11 +171,11 @@ export function StudioConsole({
 
             {/* Console Content */}
             {consoleOpen && (
-              <div className="min-h-0 flex-1 overflow-y-auto bg-[#060911] p-2.5 font-mono text-[11.5px]">
+              <div className="min-h-0 flex-1 overflow-y-auto bg-[#060911] p-2.5 font-mono text-[12px]">
                 {consoleTab === 'activity' && (
                   <div className="space-y-1">
                     {!snapshot || snapshot.activityLog.length === 0 ? (
-                      <div className="text-slate-500">
+                      <div className="text-slate-400">
                         Sin eventos recientes. Cuando los agentes o tú editen archivos o ejecuten builds/pruebas, aparecerán aquí en tiempo real.
                       </div>
                     ) : (
@@ -201,7 +201,7 @@ export function StudioConsole({
                             </span>
                             <span className="truncate text-slate-300">{ev.message}</span>
                           </div>
-                          <div className="flex shrink-0 items-center gap-2 text-[10.5px] text-slate-500">
+                          <div className="flex shrink-0 items-center gap-2 text-[11px] text-slate-400">
                             {ev.path && (
                               <button
                                 type="button"
@@ -360,7 +360,7 @@ export function StudioConsole({
                         {buildOutput}
                       </pre>
                     ) : (
-                      <div className="text-slate-500">
+                      <div className="text-slate-400">
                         Pulsa "Build" en la barra superior para compilar y verificar el proyecto activo.
                       </div>
                     )}
@@ -378,7 +378,7 @@ export function StudioConsole({
                         {testsOutput}
                       </pre>
                     ) : (
-                      <div className="text-slate-500">
+                      <div className="text-slate-400">
                         Pulsa "Tests" para ejecutar las pruebas reales del proyecto.
                       </div>
                     )}
@@ -417,12 +417,12 @@ export function StudioConsole({
                         value={terminalCmd}
                         onChange={(e) => setTerminalCmd(e.target.value)}
                         placeholder="Comando permitido (git status, ls, pytest, python3 -m unittest, node --check...)"
-                        className="field-input flex-1 py-1 font-mono text-[11.5px]"
+                        className="field-input flex-1 py-1 font-mono text-[12px]"
                       />
                       <button
                         type="submit"
                         disabled={runningTerminal}
-                        className="btn-base btn-primary py-1 text-[11.5px]"
+                        className="btn-base btn-primary py-1 text-[12px]"
                       >
                         <Play size={11} />
                         Ejecutar

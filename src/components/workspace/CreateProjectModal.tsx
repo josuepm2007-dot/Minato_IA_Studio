@@ -71,7 +71,7 @@ export function CreateProjectModal({
                 <select
                   value={newType}
                   onChange={(e) => setNewType(e.target.value as ProjectType)}
-                  className="field-input w-full text-[12.5px]"
+                  className="field-input w-full text-[12px]"
                 >
                   {PROJECT_TYPES.map((t) => (
                     <option key={t.value} value={t.value}>
@@ -91,7 +91,7 @@ export function CreateProjectModal({
                 value={newDesc}
                 onChange={(e) => setNewDesc(e.target.value)}
                 placeholder="Resumen breve de lo que construirá este proyecto"
-                className="field-input w-full text-[12.5px]"
+                className="field-input w-full text-[12px]"
               />
             </div>
 
@@ -105,7 +105,7 @@ export function CreateProjectModal({
                   value={newGoal}
                   onChange={(e) => setNewGoal(e.target.value)}
                   placeholder="MVP funcional listo para preview"
-                  className="field-input w-full text-[12.5px]"
+                  className="field-input w-full text-[12px]"
                 />
               </div>
               <div className="space-y-1">
@@ -117,7 +117,7 @@ export function CreateProjectModal({
                   value={newStack}
                   onChange={(e) => setNewStack(e.target.value)}
                   placeholder="TypeScript, React, Express"
-                  className="field-input w-full text-[12.5px]"
+                  className="field-input w-full text-[12px]"
                 />
               </div>
             </div>
@@ -131,7 +131,7 @@ export function CreateProjectModal({
                 value={newInstructions}
                 onChange={(e) => setNewInstructions(e.target.value)}
                 placeholder="Convenciones de código, arquitectura o restricciones para los agentes"
-                className="field-input w-full text-[12.5px]"
+                className="field-input w-full text-[12px]"
               />
             </div>
 
@@ -146,7 +146,7 @@ export function CreateProjectModal({
               <button
                 type="submit"
                 disabled={creating}
-                className="btn-base btn-primary py-1.5 text-[12.5px]"
+                className="btn-base btn-primary py-1.5 text-[12px]"
               >
                 <FolderPlus size={13} />
                 {creating ? 'Creando...' : 'Crear y activar'}

@@ -48,7 +48,7 @@ export function StudioHeader({
       <div className="surface-panel flex flex-wrap items-center justify-between gap-2 border-b px-3.5 py-2">
         <div className="flex flex-wrap items-center gap-2">
           {/* Segmented Mode Switcher: Preview | Split | Code */}
-          <div className="flex items-center rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-input)] p-0.5 text-[11.5px]">
+          <div className="flex items-center rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-input)] p-0.5 text-[12px]">
             <button
               type="button"
               onClick={() => setViewMode('preview')}
@@ -111,7 +111,7 @@ export function StudioHeader({
           <button
             type="button"
             onClick={handleCreateWebTemplate}
-            className="btn-base py-1 text-[11.5px] text-sky-300"
+            className="btn-base py-1 text-[12px] text-sky-300"
             title="Crear plantilla web HTML/CSS/JS lista para vista previa"
           >
             <Globe size={13} />
@@ -121,7 +121,7 @@ export function StudioHeader({
           <button
             type="button"
             onClick={() => setExplorerOpen((v) => !v)}
-            className="btn-base btn-ghost px-2 py-1 text-[11.5px]"
+            className="btn-base btn-ghost px-2 py-1 text-[12px]"
             title="Mostrar/ocultar explorador de archivos"
           >
             {explorerOpen ? <PanelLeftClose size={14} /> : <PanelLeftOpen size={14} />}
@@ -194,7 +194,7 @@ export function StudioHeader({
             type="button"
             disabled={Boolean(runningAction)}
             onClick={() => handleControlledAction('diagnostics')}
-            className="btn-base py-1 text-[11.5px]"
+            className="btn-base py-1 text-[12px]"
           >
             <AlertTriangle size={12} className="text-amber-300" />
             {runningAction === 'diagnostics' ? 'Analizando...' : 'Diagnóstico'}
@@ -204,7 +204,7 @@ export function StudioHeader({
             type="button"
             disabled={Boolean(runningAction)}
             onClick={() => handleControlledAction('build')}
-            className="btn-base py-1 text-[11.5px]"
+            className="btn-base py-1 text-[12px]"
           >
             <Hammer size={12} className="text-sky-300" />
             {runningAction === 'build' ? 'Compilando...' : 'Build'}
@@ -214,7 +214,7 @@ export function StudioHeader({
             type="button"
             disabled={Boolean(runningAction)}
             onClick={() => handleControlledAction('tests')}
-            className="btn-base py-1 text-[11.5px]"
+            className="btn-base py-1 text-[12px]"
           >
             <TestTube2 size={12} className="text-emerald-300" />
             {runningAction === 'tests' ? 'Probando...' : 'Tests'}
@@ -223,7 +223,7 @@ export function StudioHeader({
           <button
             type="button"
             onClick={onNavigateToGlobalChat}
-            className="btn-base btn-primary py-1 text-[11.5px]"
+            className="btn-base btn-primary py-1 text-[12px]"
             title="Abrir orquestación multiagente"
           >
             <Network size={12} />
@@ -378,7 +378,7 @@ export function StudioHeader({
                   setPreviewErrors([]);
                   setPreviewVersion((v) => v + 1);
                 }}
-                className="rounded border border-amber-500/40 bg-amber-500/15 px-2 py-0.5 text-[10.5px] font-medium text-amber-200 hover:bg-amber-500/25"
+                className="rounded border border-amber-500/40 bg-amber-500/15 px-2 py-0.5 text-[11px] font-medium text-amber-200 hover:bg-amber-500/25"
               >
                 Refrescar vista previa
               </button>
@@ -422,7 +422,7 @@ export function StudioHeader({
                 type="button"
                 disabled={recoveringWorkspace}
                 onClick={() => void handleRecoverRequestedProject()}
-                className="btn-base px-3 py-1.5 text-[11.5px] disabled:opacity-50"
+                className="btn-base px-3 py-1.5 text-[12px] disabled:opacity-50"
               >
                 <RefreshCw size={12} className={recoveringWorkspace ? 'animate-spin' : ''} />
                 {recoveringWorkspace ? 'Buscando...' : 'Buscar respaldos locales'}
@@ -431,7 +431,7 @@ export function StudioHeader({
                 type="button"
                 disabled={recoveringWorkspace}
                 onClick={() => recoverZipInputRef.current?.click()}
-                className="btn-base btn-primary px-3 py-1.5 text-[11.5px] disabled:opacity-50"
+                className="btn-base btn-primary px-3 py-1.5 text-[12px] disabled:opacity-50"
               >
                 <Upload size={12} />
                 Importar ZIP original

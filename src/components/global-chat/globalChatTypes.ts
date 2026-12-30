@@ -68,7 +68,7 @@ export const STATUS_BADGE: Record<
   AgentRunStatus,
   { label: string; colorClass: string }
 > = {
-  disconnected: { label: 'Desconectado', colorClass: 'text-slate-500' },
+  disconnected: { label: 'Desconectado', colorClass: 'text-slate-400' },
   connecting: { label: 'Conectando...', colorClass: 'text-sky-400' },
   available: { label: 'Disponible', colorClass: 'text-slate-300' },
   working: { label: 'Trabajando...', colorClass: 'text-indigo-300' },

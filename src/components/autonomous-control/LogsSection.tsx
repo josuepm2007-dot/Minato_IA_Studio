@@ -52,7 +52,7 @@ export function LogsSection({
 }: LogsSectionProps) {
   return (
     <div className="space-y-7">
-      <div className="glass-card rounded-2xl p-5 sm:p-6 space-y-4">
+      <div className="glass-card rounded-xl p-5 sm:p-6 space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <h3 className="text-sm font-semibold text-white">
             Eventos de actividad ({activityLogs.length})
@@ -113,7 +113,7 @@ export function LogsSection({
                 <div className="min-w-0 flex-1">
                   <div>
                     <span className="font-semibold text-violet-200">{a.engine}</span>
-                    <span className="mx-1.5 text-slate-500">·</span>
+                    <span className="mx-1.5 text-slate-400">·</span>
                     <span className="text-slate-200">{a.action}</span>
                   </div>
                   <div className="mt-1 truncate text-[11px] text-slate-400">
@@ -140,7 +140,7 @@ export function LogsSection({
         </div>
       )}
 
-      <div ref={taskHistorySectionRef} className="glass-card rounded-2xl p-5 sm:p-6 space-y-4">
+      <div ref={taskHistorySectionRef} className="glass-card rounded-xl p-5 sm:p-6 space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <h3 className="text-sm font-semibold text-white">
             Historial verificable de tareas ({filteredTasks.length}

@@ -71,7 +71,7 @@ export function ToolsSection({
   return (
     <div className="space-y-7">
       {/* Real Dispatcher 3.0 Tool Readiness */}
-      <div className="glass-card rounded-2xl p-5 sm:p-6 space-y-4">
+      <div className="glass-card rounded-xl p-5 sm:p-6 space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <h3 className="text-sm font-semibold text-white">
@@ -129,7 +129,7 @@ export function ToolsSection({
       </div>
 
       {/* Contextual Tool Selector */}
-      <div className="glass-card rounded-2xl p-5 sm:p-6 space-y-4">
+      <div className="glass-card rounded-xl p-5 sm:p-6 space-y-4">
         <div>
           <h3 className="text-sm font-semibold text-white">
             Probar selección contextual (Dispatcher 3.0)
@@ -189,7 +189,7 @@ export function ToolsSection({
 
       {toolsData && (
         <>
-          <div className="glass-card rounded-2xl p-5 sm:p-6 space-y-4">
+          <div className="glass-card rounded-xl p-5 sm:p-6 space-y-4">
             <h3 className="text-sm font-semibold text-white">
               Registrar herramienta personalizada
             </h3>
@@ -219,7 +219,7 @@ export function ToolsSection({
           </div>
 
           <div className="grid gap-5 lg:grid-cols-2">
-            <div className="glass-card flex h-full flex-col rounded-2xl p-5 sm:p-6">
+            <div className="glass-card flex h-full flex-col rounded-xl p-5 sm:p-6">
               <h3 className="flex items-center gap-2 text-sm font-semibold text-white">
                 <Terminal size={15} className="text-cyan-300" /> Servidores MCP (
                 {toolsData.mcpServers.length})
@@ -254,7 +254,7 @@ export function ToolsSection({
               </div>
             </div>
 
-            <div className="glass-card flex h-full flex-col rounded-2xl p-5 sm:p-6">
+            <div className="glass-card flex h-full flex-col rounded-xl p-5 sm:p-6">
               <h3 className="flex items-center gap-2 text-sm font-semibold text-white">
                 <Bot size={15} className="text-violet-300" /> Puente ACP ·{' '}
                 {toolsData.acpAgents.length} agentes
@@ -289,7 +289,7 @@ export function ToolsSection({
           </div>
 
           {toolsData.skills && toolsData.skills.length > 0 && (
-            <div className="glass-card rounded-2xl p-5 sm:p-6">
+            <div className="glass-card rounded-xl p-5 sm:p-6">
               <h3 className="text-sm font-semibold text-white">
                 Skills integradas — Estado Skill Engine 3.0 ({toolsData.skills.length})
               </h3>
@@ -327,7 +327,7 @@ export function ToolsSection({
             </div>
           )}
 
-          <div className="glass-card rounded-2xl p-5 sm:p-6">
+          <div className="glass-card rounded-xl p-5 sm:p-6">
             <h3 className="text-sm font-semibold text-white">
               Capacidades registradas ({toolsData.capabilities.length})
             </h3>
@@ -341,7 +341,7 @@ export function ToolsSection({
                     <span className="font-semibold text-white">{c.name}</span>
                     <ShieldCheck
                       size={15}
-                      className={c.verified ? 'shrink-0 text-emerald-400' : 'shrink-0 text-slate-500'}
+                      className={c.verified ? 'shrink-0 text-emerald-400' : 'shrink-0 text-slate-400'}
                     />
                   </div>
                   <p className="mt-2 flex-1 text-[11px] leading-relaxed text-slate-400">

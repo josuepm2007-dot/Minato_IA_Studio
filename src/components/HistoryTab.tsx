@@ -727,17 +727,17 @@ export function HistoryTab({
             </span>
 
             <span className="font-semibold text-slate-100">{entry.agentName}</span>
-            <span className="text-slate-500">·</span>
-            <span className="font-mono text-[11.5px] text-sky-300">
+            <span className="text-slate-400">·</span>
+            <span className="font-mono text-[12px] text-sky-300">
               {entry.providerName}/{entry.modelId}
             </span>
-            <span className="rounded border border-slate-700 bg-slate-900 px-1.5 py-0.5 font-mono text-[10.5px] text-slate-300">
+            <span className="rounded border border-slate-700 bg-slate-900 px-1.5 py-0.5 font-mono text-[11px] text-slate-300">
               {SOURCE_LABELS[entry.source] || entry.source} · {entry.operation}
               {entry.stage && entry.stage !== entry.operation ? ` (${entry.stage})` : ''}
             </span>
             {entry.projectPath && (
               <span
-                className="inline-flex max-w-[200px] items-center gap-1 truncate rounded border border-slate-800 bg-slate-900/70 px-1.5 py-0.5 font-mono text-[10.5px] text-slate-400"
+                className="inline-flex max-w-[200px] items-center gap-1 truncate rounded border border-slate-800 bg-slate-900/70 px-1.5 py-0.5 font-mono text-[11px] text-slate-400"
                 title={entry.projectPath}
               >
                 <FolderGit2 size={10} />
@@ -771,7 +771,7 @@ export function HistoryTab({
         </div>
 
         {diagView.providerSwitches.length > 0 && (
-          <div className="flex flex-wrap items-center gap-1.5 text-[11.5px]">
+          <div className="flex flex-wrap items-center gap-1.5 text-[12px]">
             {diagView.providerSwitches.map((sw, idx) => (
               <span
                 key={`${entry.id}-sw-${idx}`}
@@ -838,79 +838,79 @@ export function HistoryTab({
             </button>
 
             {isDiagOpen && (
-              <div className="mt-2.5 space-y-3 rounded-lg border border-slate-800 bg-[var(--bg-input)] p-3 text-[11.5px]">
+              <div className="mt-2.5 space-y-3 rounded-lg border border-slate-800 bg-[var(--bg-input)] p-3 text-[12px]">
                 {diagView.hasStructuredDiagnosis && (
                   <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
                     <div>
-                      <span className="text-slate-500">errorCode:</span>{' '}
+                      <span className="text-slate-400">errorCode:</span>{' '}
                       <span className="font-mono text-amber-300">
                         {formatDiagnosticValueForDisplay(diagFieldValue('errorCode'))}
                       </span>
                     </div>
                     <div>
-                      <span className="text-slate-500">errorCategory:</span>{' '}
+                      <span className="text-slate-400">errorCategory:</span>{' '}
                       <span className="font-mono text-slate-200">
                         {formatDiagnosticValueForDisplay(diagFieldValue('errorCategory'))}
                       </span>
                     </div>
                     <div>
-                      <span className="text-slate-500">originModule:</span>{' '}
+                      <span className="text-slate-400">originModule:</span>{' '}
                       <span className="font-mono text-slate-200">
                         {formatDiagnosticValueForDisplay(diagFieldValue('originModule'))}
                       </span>
                     </div>
                     <div>
-                      <span className="text-slate-500">affectedStage:</span>{' '}
+                      <span className="text-slate-400">affectedStage:</span>{' '}
                       <span className="font-mono text-slate-200">
                         {formatDiagnosticValueForDisplay(diagFieldValue('affectedStage'))}
                       </span>
                     </div>
                     <div>
-                      <span className="text-slate-500">originProvider / Model:</span>{' '}
+                      <span className="text-slate-400">originProvider / Model:</span>{' '}
                       <span className="font-mono text-sky-300">
                         {formatDiagnosticValueForDisplay(diagFieldValue('originProvider'))}/
                         {formatDiagnosticValueForDisplay(diagFieldValue('originModel'))}
                       </span>
                     </div>
                     <div>
-                      <span className="text-slate-500">canRetryAutomatically:</span>{' '}
+                      <span className="text-slate-400">canRetryAutomatically:</span>{' '}
                       <span className="font-mono text-slate-200">
                         {diagFieldValue('canRetryAutomatically') ? 'Sí' : 'No'} (intentado:{' '}
                         {diagFieldValue('recoveryAttempted') ? 'Sí' : 'No'})
                       </span>
                     </div>
                     <div className="sm:col-span-2 lg:col-span-3">
-                      <span className="text-slate-500">humanSummary:</span>{' '}
+                      <span className="text-slate-400">humanSummary:</span>{' '}
                       <span className="text-slate-100">
                         {formatDiagnosticValueForDisplay(diagFieldValue('humanSummary'))}
                       </span>
                     </div>
                     <div className="sm:col-span-2 lg:col-span-3">
-                      <span className="text-slate-500">technicalCause:</span>{' '}
+                      <span className="text-slate-400">technicalCause:</span>{' '}
                       <span className="text-slate-300">
                         {formatDiagnosticValueForDisplay(diagFieldValue('technicalCause'))}
                       </span>
                     </div>
                     <div className="sm:col-span-2 lg:col-span-3">
-                      <span className="text-slate-500">impact:</span>{' '}
+                      <span className="text-slate-400">impact:</span>{' '}
                       <span className="text-slate-300">
                         {formatDiagnosticValueForDisplay(diagFieldValue('impact'))}
                       </span>
                     </div>
                     <div className="sm:col-span-2 lg:col-span-3">
-                      <span className="text-slate-500">recoveryResult:</span>{' '}
+                      <span className="text-slate-400">recoveryResult:</span>{' '}
                       <span className="text-sky-200">
                         {formatDiagnosticValueForDisplay(diagFieldValue('recoveryResult'))}
                       </span>
                     </div>
                     <div className="sm:col-span-2 lg:col-span-3">
-                      <span className="text-slate-500">suggestedAction:</span>{' '}
+                      <span className="text-slate-400">suggestedAction:</span>{' '}
                       <span className="text-emerald-300">
                         {formatDiagnosticValueForDisplay(diagFieldValue('suggestedAction'))}
                       </span>
                     </div>
                     <div className="sm:col-span-2 lg:col-span-3">
-                      <span className="text-slate-500">rawOriginalError:</span>{' '}
+                      <span className="text-slate-400">rawOriginalError:</span>{' '}
                       <span className="font-mono break-words text-rose-200">
                         {formatDiagnosticValueForDisplay(diagFieldValue('rawOriginalError'))}
                       </span>
@@ -929,7 +929,7 @@ export function HistoryTab({
                           key={`${entry.id}-tl-${tIdx}`}
                           className="flex flex-wrap items-center gap-2 font-mono text-[11px] text-slate-300"
                         >
-                          <span className="text-slate-500">
+                          <span className="text-slate-400">
                             {new Date(ev.timestamp).toLocaleTimeString()}
                           </span>
                           <span className="rounded border border-slate-700 bg-slate-900 px-1.5 py-0.5 text-[10px] text-sky-300">
@@ -957,8 +957,8 @@ export function HistoryTab({
                     <div className="space-y-1.5 font-mono text-[11px]">
                       {additionalEntries.map(([ek, evVal]) => (
                         <div key={`${entry.id}-ev-${ek}`}>
-                          <span className="text-slate-500">{ek}:</span>{' '}
-                          <pre className="mt-0.5 whitespace-pre-wrap break-words rounded border border-slate-800 bg-slate-950/60 p-2 text-[10.5px] text-slate-300">
+                          <span className="text-slate-400">{ek}:</span>{' '}
+                          <pre className="mt-0.5 whitespace-pre-wrap break-words rounded border border-slate-800 bg-slate-950/60 p-2 text-[11px] text-slate-300">
                             {formatDiagnosticValueForDisplay(evVal)}
                           </pre>
                         </div>
@@ -1190,7 +1190,7 @@ export function HistoryTab({
             {/* Filter Bar */}
             <div className="surface-panel flex flex-wrap items-center gap-2 rounded-xl border p-3">
               {(execView === 'live' || execView === 'by_agent' || execView === 'by_run') && (
-                <div className="flex items-center gap-1 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-input)] p-0.5 text-[11.5px]">
+                <div className="flex items-center gap-1 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-input)] p-0.5 text-[12px]">
                   {(
                     [
                       { id: 'all', label: 'Todas' },
@@ -1386,7 +1386,7 @@ export function HistoryTab({
               <div className="relative min-w-[180px] flex-1">
                 <Search
                   size={13}
-                  className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-500"
+                  className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400"
                 />
                 <input
                   type="text"
@@ -1406,7 +1406,7 @@ export function HistoryTab({
                   onClick={() => void handleCopyMarkdown()}
                   disabled={exportingKey !== null}
                   title="Copiar todos los registros filtrados con diagnóstico estructural completo en Markdown redactado"
-                  className="btn-base py-1 text-[11.5px] text-rose-200 hover:border-rose-500/40"
+                  className="btn-base py-1 text-[12px] text-rose-200 hover:border-rose-500/40"
                 >
                   {exportingKey === 'copy-md' ? (
                     <Loader2 size={12} className="animate-spin" />
@@ -1420,7 +1420,7 @@ export function HistoryTab({
                   onClick={() => void handleDownloadExport('md', false)}
                   disabled={exportingKey !== null}
                   title="Descargar todos los registros filtrados con diagnóstico estructural completo (.md)"
-                  className="btn-base py-1 text-[11.5px] text-sky-200 hover:border-sky-500/40"
+                  className="btn-base py-1 text-[12px] text-sky-200 hover:border-sky-500/40"
                 >
                   {exportingKey === 'md-filtered' ? (
                     <Loader2 size={12} className="animate-spin" />
@@ -1434,7 +1434,7 @@ export function HistoryTab({
                   onClick={() => void handleDownloadExport('json', false)}
                   disabled={exportingKey !== null}
                   title="Descargar todos los registros filtrados con diagnóstico estructural jerárquico (.json)"
-                  className="btn-base py-1 text-[11.5px] text-emerald-200 hover:border-emerald-500/40"
+                  className="btn-base py-1 text-[12px] text-emerald-200 hover:border-emerald-500/40"
                 >
                   {exportingKey === 'json-filtered' ? (
                     <Loader2 size={12} className="animate-spin" />
@@ -1448,7 +1448,7 @@ export function HistoryTab({
                   onClick={() => void handleDownloadExport('json', true)}
                   disabled={exportingKey !== null}
                   title="Exportar historial completo del usuario con diagnósticos estructurales en JSON sin truncado"
-                  className="btn-base py-1 text-[11.5px] text-indigo-200 hover:border-indigo-500/40"
+                  className="btn-base py-1 text-[12px] text-indigo-200 hover:border-indigo-500/40"
                 >
                   {exportingKey === 'json-all' ? (
                     <Loader2 size={12} className="animate-spin" />
@@ -1482,20 +1482,20 @@ export function HistoryTab({
             )}
 
             {execError && (
-              <div className="rounded-xl border border-rose-500/35 bg-rose-500/10 p-3 text-[12.5px] text-rose-200">
+              <div className="rounded-xl border border-rose-500/35 bg-rose-500/10 p-3 text-[12px] text-rose-200">
                 {execError}
               </div>
             )}
 
             {executions.length === 0 ? (
-              <div className="rounded-xl border border-dashed border-slate-800 p-10 text-center text-[13px] text-slate-500">
+              <div className="rounded-xl border border-dashed border-slate-800 p-10 text-center text-[13px] text-slate-400">
                 {execLoading
                   ? 'Cargando historial de ejecuciones...'
                   : 'No hay ejecuciones registradas con los filtros seleccionados.'}
               </div>
             ) : execView === 'by_agent' ? (
               <div className="space-y-3">
-                <div className="text-[11.5px] text-slate-400">
+                <div className="text-[12px] text-slate-400">
                   Vista por agente: {groupLoadLabel(executions.length, totalCount)}
                 </div>
                 {agentGroups.map((grp) => {
@@ -1514,7 +1514,7 @@ export function HistoryTab({
                       >
                         <div className="flex flex-wrap items-center gap-2.5">
                           <Bot size={15} className="text-sky-400" />
-                          <span className="text-[13.5px] font-semibold text-slate-100">
+                          <span className="text-[14px] font-semibold text-slate-100">
                             {grp.agentName}
                           </span>
                           <span className="rounded border border-slate-700 bg-slate-900 px-2 py-0.5 font-mono text-[11px] text-slate-300">
@@ -1551,7 +1551,7 @@ export function HistoryTab({
               </div>
             ) : execView === 'by_run' ? (
               <div className="space-y-3">
-                <div className="text-[11.5px] text-slate-400">
+                <div className="text-[12px] text-slate-400">
                   Vista por corrida: {groupLoadLabel(executions.length, totalCount)}
                 </div>
                 {runGroups.map((grp) => {
@@ -1570,22 +1570,22 @@ export function HistoryTab({
                       >
                         <div className="flex flex-wrap items-center gap-2">
                           <Layers size={15} className="text-indigo-400" />
-                          <span className="font-mono text-[12.5px] font-semibold text-slate-100">
+                          <span className="font-mono text-[12px] font-semibold text-slate-100">
                             {grp.runId || grp.groupKey}
                           </span>
-                          <span className="rounded border border-slate-700 bg-slate-900 px-2 py-0.5 font-mono text-[10.5px] text-slate-300">
+                          <span className="rounded border border-slate-700 bg-slate-900 px-2 py-0.5 font-mono text-[11px] text-slate-300">
                             {SOURCE_LABELS[grp.source] || grp.source} · {grp.entries.length} registro(s)
                           </span>
-                          <span className="rounded border border-emerald-500/30 bg-emerald-500/10 px-1.5 py-0.5 font-mono text-[10.5px] text-emerald-300">
+                          <span className="rounded border border-emerald-500/30 bg-emerald-500/10 px-1.5 py-0.5 font-mono text-[11px] text-emerald-300">
                             {grp.goodCount} ok
                           </span>
                           {grp.badCount > 0 && (
-                            <span className="rounded border border-rose-500/30 bg-rose-500/10 px-1.5 py-0.5 font-mono text-[10.5px] text-rose-300">
+                            <span className="rounded border border-rose-500/30 bg-rose-500/10 px-1.5 py-0.5 font-mono text-[11px] text-rose-300">
                               {grp.badCount} error/bloq
                             </span>
                           )}
                           {grp.totalSwitches > 0 && (
-                            <span className="rounded border border-indigo-500/30 bg-indigo-500/10 px-1.5 py-0.5 font-mono text-[10.5px] text-indigo-200">
+                            <span className="rounded border border-indigo-500/30 bg-indigo-500/10 px-1.5 py-0.5 font-mono text-[11px] text-indigo-200">
                               {grp.totalSwitches} fallback(s)
                             </span>
                           )}
@@ -1619,7 +1619,7 @@ export function HistoryTab({
                     type="button"
                     disabled={page <= 1}
                     onClick={() => setPage((p) => Math.max(1, p - 1))}
-                    className="btn-base py-1 text-[11.5px] disabled:opacity-40"
+                    className="btn-base py-1 text-[12px] disabled:opacity-40"
                   >
                     <ChevronLeft size={13} />
                     Anterior
@@ -1628,7 +1628,7 @@ export function HistoryTab({
                     type="button"
                     disabled={page >= totalPages}
                     onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
-                    className="btn-base py-1 text-[11.5px] disabled:opacity-40"
+                    className="btn-base py-1 text-[12px] disabled:opacity-40"
                   >
                     Siguiente
                     <ChevronRight size={13} />
@@ -1661,7 +1661,7 @@ export function HistoryTab({
             <div className="relative">
               <Search
                 size={13}
-                className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-500"
+                className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400"
               />
               <input
                 type="text"
@@ -1669,14 +1669,14 @@ export function HistoryTab({
                 onChange={(e) => setConversationSearch(e.target.value)}
                 placeholder="Buscar conversación por título..."
                 aria-label="Buscar conversación por título"
-                className="field-input w-full py-1.5 pl-8 text-[12.5px]"
+                className="field-input w-full py-1.5 pl-8 text-[12px]"
               />
             </div>
-            <div className="text-[11.5px] text-slate-400">
+            <div className="text-[12px] text-slate-400">
               mostrando {filteredConversations.length} de {conversations.length} conversaciones
             </div>
             {filteredConversations.length === 0 ? (
-              <div className="rounded-xl border border-dashed border-slate-800 p-10 text-center text-[13px] text-slate-500">
+              <div className="rounded-xl border border-dashed border-slate-800 p-10 text-center text-[13px] text-slate-400">
                 {conversations.length === 0
                   ? 'Aún no hay conversaciones guardadas.'
                   : 'Ninguna conversación coincide con esa búsqueda.'}
@@ -1688,7 +1688,7 @@ export function HistoryTab({
                   className="surface-panel flex items-center justify-between gap-4 rounded-xl border p-4"
                 >
                   <div className="min-w-0">
-                    <h3 className="truncate text-[13.5px] font-semibold text-slate-100">
+                    <h3 className="truncate text-[14px] font-semibold text-slate-100">
                       {conv.title}
                     </h3>
                     <div className="tabular-nums mt-0.5 text-[12px] text-slate-400">
@@ -1717,7 +1717,7 @@ export function HistoryTab({
                 <div className="relative min-w-[200px] flex-1">
                   <Search
                     size={13}
-                    className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-500"
+                    className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400"
                   />
                   <input
                     type="text"
@@ -1779,11 +1779,11 @@ export function HistoryTab({
             </div>
 
             {allRuns.length === 0 ? (
-              <div className="mx-auto max-w-xl rounded-xl border border-dashed border-slate-800 p-10 text-center text-[13px] text-slate-500">
+              <div className="mx-auto max-w-xl rounded-xl border border-dashed border-slate-800 p-10 text-center text-[13px] text-slate-400">
                 Aún no hay ejecuciones guardadas en Chat Global.
               </div>
             ) : filteredRuns.length === 0 ? (
-              <div className="mx-auto max-w-xl rounded-xl border border-dashed border-slate-800 p-10 text-center text-[13px] text-slate-500">
+              <div className="mx-auto max-w-xl rounded-xl border border-dashed border-slate-800 p-10 text-center text-[13px] text-slate-400">
                 Ninguna corrida coincide con la búsqueda o los filtros.
               </div>
             ) : (
@@ -1798,7 +1798,7 @@ export function HistoryTab({
                   >
                     <div className="flex flex-wrap items-start justify-between gap-3">
                       <div>
-                        <div className="flex flex-wrap items-center gap-2 text-[11.5px] text-slate-400">
+                        <div className="flex flex-wrap items-center gap-2 text-[12px] text-slate-400">
                           <span className="font-semibold text-sky-400">
                             {run.sessionTitle}
                           </span>
@@ -1845,11 +1845,11 @@ export function HistoryTab({
                     {detailOpen && (
                       <div className="grid grid-cols-1 gap-2 rounded-lg border border-slate-800 bg-[var(--bg-input)] p-3 text-[12px] text-slate-300 sm:grid-cols-2">
                         <div>
-                          <span className="text-slate-500">Estado:</span>{' '}
+                          <span className="text-slate-400">Estado:</span>{' '}
                           {GLOBAL_RUN_STATUS_LABELS[run.status] ?? run.status} ({run.status})
                         </div>
                         <div>
-                          <span className="text-slate-500">Duración:</span>{' '}
+                          <span className="text-slate-400">Duración:</span>{' '}
                           <span className="font-mono tabular-nums">
                             {typeof run.durationMs === 'number'
                               ? `${run.durationMs} ms (${(run.durationMs / 1000).toFixed(1)} s)`
@@ -1857,27 +1857,27 @@ export function HistoryTab({
                           </span>
                         </div>
                         <div>
-                          <span className="text-slate-500">Rondas:</span>{' '}
+                          <span className="text-slate-400">Rondas:</span>{' '}
                           <span className="font-mono tabular-nums">
                             {run.rounds.length} de {run.maxRounds} máx.
                           </span>
                         </div>
                         <div>
-                          <span className="text-slate-500">Orquestador:</span>{' '}
+                          <span className="text-slate-400">Orquestador:</span>{' '}
                           <span className="font-mono">
                             {run.orchestratorProvider}/{run.orchestratorModel}
                           </span>
                         </div>
                         <div className="sm:col-span-2">
-                          <span className="text-slate-500">Agentes en las rondas:</span>{' '}
+                          <span className="text-slate-400">Agentes en las rondas:</span>{' '}
                           {agents.length > 0 ? agents.join(', ') : 'Sin agentes registrados'}
                         </div>
                         <div className="sm:col-span-2">
-                          <span className="text-slate-500">Proyecto:</span>{' '}
+                          <span className="text-slate-400">Proyecto:</span>{' '}
                           <span className="font-mono break-all">{project || 'Sin proyecto'}</span>
                         </div>
                         <div className="sm:col-span-2">
-                          <span className="text-slate-500">
+                          <span className="text-slate-400">
                             Archivos tocados ({run.touchedFiles?.length ?? 0}):
                           </span>{' '}
                           {run.touchedFiles && run.touchedFiles.length > 0 ? (
@@ -1890,7 +1890,7 @@ export function HistoryTab({
                         </div>
                         {run.finishedAt && (
                           <div>
-                            <span className="text-slate-500">Terminó:</span>{' '}
+                            <span className="text-slate-400">Terminó:</span>{' '}
                             {new Date(run.finishedAt).toLocaleString()}
                           </div>
                         )}
@@ -1915,7 +1915,7 @@ export function HistoryTab({
                     )}
 
                     {run.finalSynthesis && (
-                      <div className="rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-input)] p-3.5 text-[12.5px]">
+                      <div className="rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-input)] p-3.5 text-[12px]">
                         <MarkdownView content={run.finalSynthesis} />
                       </div>
                     )}

@@ -132,7 +132,7 @@ export const LocalLmBridgePanel: React.FC<LocalLmBridgePanelProps> = ({
           <Laptop size={15} className="text-cyan-400" />
           <span>Proveedor LOCAL — LM Studio</span>
           <span
-            className={`rounded px-1.5 py-0.5 font-mono text-[10.5px] font-semibold ${
+            className={`rounded px-1.5 py-0.5 font-mono text-[11px] font-semibold ${
               !isRemoteCloud
                 ? 'bg-emerald-500/20 text-emerald-300'
                 : connected
@@ -159,7 +159,7 @@ export const LocalLmBridgePanel: React.FC<LocalLmBridgePanelProps> = ({
       </div>
 
       {status?.runtime && (
-        <p className="text-[11.5px] leading-relaxed text-slate-300">
+        <p className="text-[12px] leading-relaxed text-slate-300">
           {status.runtime.reason}
         </p>
       )}
@@ -171,7 +171,7 @@ export const LocalLmBridgePanel: React.FC<LocalLmBridgePanelProps> = ({
               type="button"
               onClick={() => void handleCreateToken()}
               disabled={creating}
-              className="btn-base border-cyan-500/40 bg-cyan-500/15 px-2.5 py-1.5 text-[11.5px] text-cyan-100 hover:bg-cyan-500/25"
+              className="btn-base border-cyan-500/40 bg-cyan-500/15 px-2.5 py-1.5 text-[12px] text-cyan-100 hover:bg-cyan-500/25"
             >
               <Link2 size={13} />
               Generar token de puente local
@@ -181,7 +181,7 @@ export const LocalLmBridgePanel: React.FC<LocalLmBridgePanelProps> = ({
                 type="button"
                 onClick={() => void handleRevoke()}
                 disabled={creating}
-                className="btn-base border-rose-500/35 bg-rose-500/10 px-2.5 py-1.5 text-[11.5px] text-rose-200 hover:bg-rose-500/20"
+                className="btn-base border-rose-500/35 bg-rose-500/10 px-2.5 py-1.5 text-[12px] text-rose-200 hover:bg-rose-500/20"
               >
                 <Unlink size={13} />
                 Revocar puente ({status?.activeSessions})
@@ -205,11 +205,11 @@ export const LocalLmBridgePanel: React.FC<LocalLmBridgePanelProps> = ({
                   {copied ? 'Copiado' : 'Copiar'}
                 </button>
               </div>
-              <pre className="overflow-x-auto whitespace-pre-wrap break-all font-mono text-[10.5px] text-cyan-100">
+              <pre className="overflow-x-auto whitespace-pre-wrap break-all font-mono text-[11px] text-cyan-100">
                 {command}
               </pre>
               {generatedExpiresAt && (
-                <p className="text-[10.5px] text-slate-400">
+                <p className="text-[11px] text-slate-400">
                   Expira: {new Date(generatedExpiresAt).toLocaleString()} · Solo se muestra una vez.
                 </p>
               )}
@@ -224,7 +224,7 @@ export const LocalLmBridgePanel: React.FC<LocalLmBridgePanelProps> = ({
                   key={m}
                   type="button"
                   onClick={() => onSelectModel?.(m)}
-                  className="rounded border border-cyan-500/30 bg-slate-900 px-1.5 py-0.5 font-mono text-[10.5px] text-cyan-200 hover:bg-cyan-500/20"
+                  className="rounded border border-cyan-500/30 bg-slate-900 px-1.5 py-0.5 font-mono text-[11px] text-cyan-200 hover:bg-cyan-500/20"
                 >
                   {m}
                 </button>
@@ -235,7 +235,7 @@ export const LocalLmBridgePanel: React.FC<LocalLmBridgePanelProps> = ({
       )}
 
       {error && (
-        <p className="rounded border border-rose-500/35 bg-rose-500/10 px-2.5 py-1.5 text-[11.5px] text-rose-200">
+        <p className="rounded border border-rose-500/35 bg-rose-500/10 px-2.5 py-1.5 text-[12px] text-rose-200">
           {error}
         </p>
       )}

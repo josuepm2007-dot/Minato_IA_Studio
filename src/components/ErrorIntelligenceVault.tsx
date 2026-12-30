@@ -302,21 +302,21 @@ export function ErrorIntelligenceVault({ onAlert }: ErrorIntelligenceVaultProps)
           <button
             type="button"
             onClick={() => void handleCopyReport('Pendientes copiados', 'txt', { view: 'pending' })}
-            className="btn-base text-[11.5px]"
+            className="btn-base text-[12px]"
           >
             <ClipboardCopy size={13} /> Copiar pendientes
           </button>
           <button
             type="button"
             onClick={() => void handleCopyReport('Informe completo copiado', 'markdown', { view: 'archive' })}
-            className="btn-base text-[11.5px]"
+            className="btn-base text-[12px]"
           >
             <FileText size={13} /> Copiar informe MD
           </button>
           <button
             type="button"
             onClick={() => void handleDownloadReport('json')}
-            className="btn-base text-[11.5px]"
+            className="btn-base text-[12px]"
             title="Descargar JSON sanitizado"
           >
             <FileJson size={13} /> JSON
@@ -324,7 +324,7 @@ export function ErrorIntelligenceVault({ onAlert }: ErrorIntelligenceVaultProps)
           <button
             type="button"
             onClick={() => void handleDownloadReport('markdown')}
-            className="btn-base text-[11.5px]"
+            className="btn-base text-[12px]"
             title="Descargar Markdown sanitizado"
           >
             <Download size={13} /> MD
@@ -332,7 +332,7 @@ export function ErrorIntelligenceVault({ onAlert }: ErrorIntelligenceVaultProps)
           <button
             type="button"
             onClick={() => void handleDownloadReport('txt')}
-            className="btn-base text-[11.5px]"
+            className="btn-base text-[12px]"
             title="Descargar TXT sanitizado"
           >
             <Download size={13} /> TXT
@@ -340,7 +340,7 @@ export function ErrorIntelligenceVault({ onAlert }: ErrorIntelligenceVaultProps)
           <button
             type="button"
             onClick={() => void loadVault()}
-            className="btn-base px-2.5 text-[11.5px]"
+            className="btn-base px-2.5 text-[12px]"
             title="Actualizar vault"
           >
             <RefreshCw size={13} className={loading ? 'animate-spin' : ''} />
@@ -359,7 +359,7 @@ export function ErrorIntelligenceVault({ onAlert }: ErrorIntelligenceVaultProps)
             {retention ? `/${retention.cap}` : ''}
           </div>
           {retention && retention.evictedCount > 0 && (
-            <div className="text-[10.5px] text-amber-200/90">
+            <div className="text-[11px] text-amber-200/90">
               {retention.evictedCount} expulsados por tope
             </div>
           )}
@@ -428,7 +428,7 @@ export function ErrorIntelligenceVault({ onAlert }: ErrorIntelligenceVaultProps)
           <button
             type="button"
             onClick={() => void handleCopyReport(`Run ${runIdFilter} copiado`, 'txt', { runId: runIdFilter })}
-            className="btn-base text-[11.5px]"
+            className="btn-base text-[12px]"
           >
             <ClipboardCopy size={12} /> Copiar por Run ID ({runIdFilter})
           </button>
@@ -560,7 +560,7 @@ export function ErrorIntelligenceVault({ onAlert }: ErrorIntelligenceVaultProps)
               setDateFrom(e.target.value);
               setPage(1);
             }}
-            className="field-input w-full text-[11.5px]"
+            className="field-input w-full text-[12px]"
             aria-label="Fecha desde"
           />
           <input
@@ -570,7 +570,7 @@ export function ErrorIntelligenceVault({ onAlert }: ErrorIntelligenceVaultProps)
               setDateTo(e.target.value);
               setPage(1);
             }}
-            className="field-input w-full text-[11.5px]"
+            className="field-input w-full text-[12px]"
             aria-label="Fecha hasta"
           />
         </div>
@@ -591,7 +591,7 @@ export function ErrorIntelligenceVault({ onAlert }: ErrorIntelligenceVaultProps)
         ) : entries.length === 0 ? (
           <div className="flex flex-col items-center justify-center gap-2 p-10 text-center">
             <ShieldCheck size={28} className="text-emerald-400/75" />
-            <div className="text-[13.5px] font-medium text-[#EEF2FF]">
+            <div className="text-[14px] font-medium text-[#EEF2FF]">
               {view === 'pending'
                 ? 'No hay errores pendientes con estos filtros'
                 : 'Aún no hay errores técnicos registrados'}
@@ -625,20 +625,20 @@ export function ErrorIntelligenceVault({ onAlert }: ErrorIntelligenceVaultProps)
                       className="cursor-pointer transition-colors hover:bg-[#8B5CF6]/10"
                     >
                       <td className="px-3 py-2.5 align-top">
-                        <div className="font-mono text-[11.5px] font-medium text-[#EEF2FF]">
+                        <div className="font-mono text-[12px] font-medium text-[#EEF2FF]">
                           {item.id}
                         </div>
-                        <div className="font-mono text-[10.5px] tabular-nums text-[#8EA0C2]">
+                        <div className="font-mono text-[11px] tabular-nums text-[#8EA0C2]">
                           {item.timestamp.replace('T', ' ').slice(0, 19)}
                         </div>
                       </td>
                       <td className="px-3 py-2.5 align-top">
-                        <span className={`inline-block rounded border px-1.5 py-0.5 text-[10.5px] font-semibold ${sv.cls}`}>
+                        <span className={`inline-block rounded border px-1.5 py-0.5 text-[11px] font-semibold ${sv.cls}`}>
                           {sv.label}
                         </span>
                       </td>
                       <td className="px-3 py-2.5 align-top">
-                        <span className={`inline-block rounded border px-1.5 py-0.5 text-[10.5px] font-semibold ${st.cls}`}>
+                        <span className={`inline-block rounded border px-1.5 py-0.5 text-[11px] font-semibold ${st.cls}`}>
                           {st.label}
                         </span>
                         {(item.occurrenceCount ?? 1) > 1 && (
@@ -663,13 +663,13 @@ export function ErrorIntelligenceVault({ onAlert }: ErrorIntelligenceVaultProps)
                       </td>
                       <td className="max-w-[200px] px-3 py-2.5 align-top">
                         <div className="truncate text-[#EEF2FF]">{item.agent}</div>
-                        <div className="truncate font-mono text-[10.5px] text-[#8EA0C2]">
+                        <div className="truncate font-mono text-[11px] text-[#8EA0C2]">
                           {item.provider} / {item.model}
                         </div>
                       </td>
                       <td className="px-3 py-2.5 align-top">
                         <div className="text-[#EEF2FF]">{item.project}</div>
-                        <div className="font-mono text-[10.5px] text-[#8EA0C2]">
+                        <div className="font-mono text-[11px] text-[#8EA0C2]">
                           {item.runId}
                         </div>
                       </td>
@@ -696,7 +696,7 @@ export function ErrorIntelligenceVault({ onAlert }: ErrorIntelligenceVaultProps)
 
         {/* Pagination */}
         {totalPages > 1 && (
-          <div className="flex items-center justify-between border-t border-[var(--border-hairline)] px-3.5 py-2 text-[11.5px] text-[#8EA0C2]">
+          <div className="flex items-center justify-between border-t border-[var(--border-hairline)] px-3.5 py-2 text-[12px] text-[#8EA0C2]">
             <span className="font-mono tabular-nums">
               Página {page} de {totalPages} · {totalCount} registros
             </span>
@@ -729,7 +729,7 @@ export function ErrorIntelligenceVault({ onAlert }: ErrorIntelligenceVaultProps)
           onClick={() => setSelected(null)}
         >
           <div
-            className="glass-card max-h-[88vh] w-full max-w-3xl overflow-y-auto rounded-2xl p-5"
+            className="glass-card max-h-[88vh] w-full max-w-3xl overflow-y-auto rounded-xl p-5"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-start justify-between gap-3 border-b border-[var(--border-hairline)] pb-3">
@@ -738,10 +738,10 @@ export function ErrorIntelligenceVault({ onAlert }: ErrorIntelligenceVaultProps)
                   <span className="font-mono text-[12px] font-semibold text-[#A78BFA]">
                     {selected.id}
                   </span>
-                  <span className={`rounded border px-1.5 py-0.5 text-[10.5px] font-semibold ${(SEVERITY_LABEL[selected.severity] || SEVERITY_LABEL.error).cls}`}>
+                  <span className={`rounded border px-1.5 py-0.5 text-[11px] font-semibold ${(SEVERITY_LABEL[selected.severity] || SEVERITY_LABEL.error).cls}`}>
                     {(SEVERITY_LABEL[selected.severity] || SEVERITY_LABEL.error).label}
                   </span>
-                  <span className={`rounded border px-1.5 py-0.5 text-[10.5px] font-semibold ${(STATUS_LABEL[selected.status] || STATUS_LABEL.pending).cls}`}>
+                  <span className={`rounded border px-1.5 py-0.5 text-[11px] font-semibold ${(STATUS_LABEL[selected.status] || STATUS_LABEL.pending).cls}`}>
                     {(STATUS_LABEL[selected.status] || STATUS_LABEL.pending).label}
                   </span>
                 </div>
@@ -761,27 +761,27 @@ export function ErrorIntelligenceVault({ onAlert }: ErrorIntelligenceVaultProps)
 
             <div className="mt-4 grid grid-cols-2 gap-3 text-[12px] sm:grid-cols-3">
               <div>
-                <div className="text-[10.5px] uppercase text-[#8EA0C2]">Fecha y hora</div>
+                <div className="text-[11px] uppercase text-[#8EA0C2]">Fecha y hora</div>
                 <div className="font-mono tabular-nums text-[#EEF2FF]">{selected.timestamp}</div>
               </div>
               <div>
-                <div className="text-[10.5px] uppercase text-[#8EA0C2]">Proyecto / Run ID</div>
+                <div className="text-[11px] uppercase text-[#8EA0C2]">Proyecto / Run ID</div>
                 <div className="font-mono text-[#EEF2FF]">{selected.project} · {selected.runId}</div>
               </div>
               <div>
-                <div className="text-[10.5px] uppercase text-[#8EA0C2]">Agente</div>
+                <div className="text-[11px] uppercase text-[#8EA0C2]">Agente</div>
                 <div className="text-[#EEF2FF]">{selected.agent}</div>
               </div>
               <div>
-                <div className="text-[10.5px] uppercase text-[#8EA0C2]">Proveedor / Modelo</div>
+                <div className="text-[11px] uppercase text-[#8EA0C2]">Proveedor / Modelo</div>
                 <div className="font-mono text-[#EEF2FF]">{selected.provider} / {selected.model}</div>
               </div>
               <div>
-                <div className="text-[10.5px] uppercase text-[#8EA0C2]">Reintentos</div>
+                <div className="text-[11px] uppercase text-[#8EA0C2]">Reintentos</div>
                 <div className="font-mono tabular-nums text-[#EEF2FF]">{selected.retryCount}</div>
               </div>
               <div>
-                <div className="text-[10.5px] uppercase text-[#8EA0C2]">Estado operativo</div>
+                <div className="text-[11px] uppercase text-[#8EA0C2]">Estado operativo</div>
                 <select
                   disabled={updatingId === selected.id}
                   value={selected.status}
@@ -790,7 +790,7 @@ export function ErrorIntelligenceVault({ onAlert }: ErrorIntelligenceVaultProps)
                       status: e.target.value as ErrorVaultStatus,
                     })
                   }
-                  className="field-input mt-0.5 w-full py-1 text-[11.5px]"
+                  className="field-input mt-0.5 w-full py-1 text-[12px]"
                 >
                   <option value="pending">Pendiente</option>
                   <option value="diagnosing">En diagnóstico</option>
@@ -816,12 +816,12 @@ export function ErrorIntelligenceVault({ onAlert }: ErrorIntelligenceVaultProps)
               Marcar como no reproducible actualmente (sin eliminar del historial)
             </label>
 
-            <div className="mt-4 space-y-3 text-[12.5px]">
+            <div className="mt-4 space-y-3 text-[12px]">
               <div>
                 <div className="mb-1 text-[11px] font-semibold uppercase tracking-wider text-[#8EA0C2]">
                   Mensaje técnico sanitizado
                 </div>
-                <pre className="max-h-48 overflow-auto whitespace-pre-wrap rounded-lg border border-[var(--border-hairline)] bg-[#050814] p-3 font-mono text-[11.5px] text-rose-200">
+                <pre className="max-h-48 overflow-auto whitespace-pre-wrap rounded-lg border border-[var(--border-hairline)] bg-[#050814] p-3 font-mono text-[12px] text-rose-200">
                   {selected.technicalMessage}
                 </pre>
               </div>
@@ -871,7 +871,7 @@ export function ErrorIntelligenceVault({ onAlert }: ErrorIntelligenceVaultProps)
               </div>
 
               <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[var(--border-hairline)] pt-3">
-                <div className="flex items-center gap-1.5 text-[11.5px] text-emerald-300">
+                <div className="flex items-center gap-1.5 text-[12px] text-emerald-300">
                   <CheckCircle2 size={13} />
                   <span>Secretos redactados automáticamente</span>
                 </div>
@@ -879,21 +879,21 @@ export function ErrorIntelligenceVault({ onAlert }: ErrorIntelligenceVaultProps)
                   <button
                     type="button"
                     onClick={() => void handleCopyReport(`Copiado ${selected.id}`, 'txt', { errorId: selected.id })}
-                    className="btn-base btn-primary text-[11.5px]"
+                    className="btn-base btn-primary text-[12px]"
                   >
                     <ClipboardCopy size={13} /> Copiar informe técnico
                   </button>
                   <button
                     type="button"
                     onClick={() => void handleDownloadReport('markdown', { errorId: selected.id })}
-                    className="btn-base text-[11.5px]"
+                    className="btn-base text-[12px]"
                   >
                     <Download size={13} /> MD
                   </button>
                   <button
                     type="button"
                     onClick={() => void handleDownloadReport('json', { errorId: selected.id })}
-                    className="btn-base text-[11.5px]"
+                    className="btn-base text-[12px]"
                   >
                     <Download size={13} /> JSON
                   </button>

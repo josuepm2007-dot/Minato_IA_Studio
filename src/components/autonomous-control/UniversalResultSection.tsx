@@ -119,7 +119,7 @@ export function UniversalResultSection({
           >
             <div className="min-w-0 flex-1 break-words text-slate-200">
               <span className="font-semibold text-violet-200">{st.engine}</span>
-              <span className="mx-1.5 text-slate-500">·</span>
+              <span className="mx-1.5 text-slate-400">·</span>
               <span>{st.action}</span>
               {(st.output || st.error) && (
                 <div className="mt-1 text-[11px] text-slate-400">

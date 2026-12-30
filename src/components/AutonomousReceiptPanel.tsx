@@ -150,7 +150,7 @@ export function AutonomousReceiptPanel({
   };
 
   return (
-    <div className="glass-card rounded-2xl border border-cyan-400/30 p-5 sm:p-6 shadow-[0_0_32px_-12px_rgba(0,191,255,0.28)]">
+    <div className="glass-card rounded-xl border border-cyan-400/30 p-5 sm:p-6 shadow-[0_0_32px_-12px_rgba(0,191,255,0.28)]">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-2">
@@ -217,7 +217,7 @@ export function AutonomousReceiptPanel({
           <div className="text-[10px] uppercase tracking-wider text-slate-400">Checks OK / Fallidos</div>
           <div className="mt-1.5 font-display text-lg font-semibold tabular-nums text-white">
             <span className="text-emerald-300">{receipt.passedChecks}</span>
-            <span className="mx-1 text-slate-500">/</span>
+            <span className="mx-1 text-slate-400">/</span>
             <span className={receipt.failedChecks > 0 ? 'text-rose-300' : 'text-slate-300'}>
               {receipt.failedChecks}
             </span>

@@ -131,7 +131,7 @@ export function AutonomousApprovalPanel({
   return (
     <div
       data-testid="approval-detail-panel"
-      className="glass-card rounded-2xl border border-amber-400/35 p-5 sm:p-6 shadow-[0_0_32px_-12px_rgba(245,158,11,0.28)] space-y-5"
+      className="glass-card rounded-xl border border-amber-400/35 p-5 sm:p-6 shadow-[0_0_32px_-12px_rgba(245,158,11,0.28)] space-y-5"
     >
       {/* Header */}
       <div className="flex flex-wrap items-start justify-between gap-3">

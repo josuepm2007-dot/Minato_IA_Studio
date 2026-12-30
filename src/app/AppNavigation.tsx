@@ -31,21 +31,21 @@ function FirestoreAccountBox({
   return (
         <div className="mx-2.5 mb-2.5 rounded-xl border border-[var(--border-hairline)] bg-[rgba(19,26,48,0.62)] p-3 text-[12px]">
           {!authReady ? (
-            <div className="text-[#64759B]">Conectando nube...</div>
+            <div className="text-[#8EA0C2]">Conectando nube...</div>
           ) : cloudUser ? (
             <div className="space-y-2">
               <div className="flex items-center gap-1.5 text-[#22C55E]">
                 <Cloud size={13} className="shrink-0" />
                 <span className="truncate font-medium">Sesión privada activa</span>
               </div>
-              <div className="truncate text-[11.5px] text-[#E2E8F0]">
+              <div className="truncate text-[12px] text-[#E2E8F0]">
                 {cloudUser.email || cloudUser.displayName}
               </div>
               <button
                 type="button"
                 disabled={authBusy}
                 onClick={handleGoogleSignOut}
-                className="btn-base w-full justify-center py-1.5 text-[11.5px]"
+                className="btn-base w-full justify-center py-1.5 text-[12px]"
               >
                 <LogOut size={12} />
                 Desconectar
@@ -120,14 +120,14 @@ function SidebarContent({
           {!compact && (
             <div className="flex min-w-0 flex-col leading-none">
               <div className="flex items-baseline gap-1.5">
-                <span className="brand-gradient font-display text-[15.5px] font-bold tracking-tight whitespace-nowrap">
+                <span className="brand-gradient font-display text-[14px] font-bold tracking-tight whitespace-nowrap">
                   MINATO Beta
                 </span>
-                <span className="shrink-0 font-mono text-[10px] text-[#64759B]">
+                <span className="shrink-0 font-mono text-[10px] text-[#8EA0C2]">
                   {MINATO_VERSION_TAG}
                 </span>
               </div>
-              <span className="mt-0.5 text-[10px] font-medium tracking-wider text-[#64759B] uppercase whitespace-nowrap">
+              <span className="mt-0.5 text-[10px] font-medium tracking-wider text-[#8EA0C2] uppercase whitespace-nowrap">
                 AI Studio Tahoe
               </span>
             </div>
@@ -152,7 +152,7 @@ function SidebarContent({
           return (
             <div key={group} className="space-y-0.5">
               {!compact && (
-                <div className="px-3 pb-1 text-[10px] font-semibold tracking-[0.11em] text-[#64759B] uppercase">
+                <div className="px-3 pb-1 text-[10px] font-semibold tracking-[0.11em] text-[#8EA0C2] uppercase">
                   {group}
                 </div>
               )}
@@ -214,7 +214,7 @@ function SidebarContent({
       )}
 
       <div
-        className={`flex items-center border-t border-[var(--border-hairline)] text-[11.5px] ${
+        className={`flex items-center border-t border-[var(--border-hairline)] text-[12px] ${
           compact ? 'justify-center px-2 py-2.5' : 'justify-between gap-2 px-3.5 py-2.5'
         }`}
       >
@@ -223,7 +223,7 @@ function SidebarContent({
             <div className="truncate font-medium text-[#E2E8F0]">
               {projectName || 'Sin proyecto'}
             </div>
-            <div className="tabular-nums mt-0.5 truncate text-[11px] text-[#64759B]">
+            <div className="tabular-nums mt-0.5 truncate text-[11px] text-[#8EA0C2]">
               {availableProviders.length > 0
                 ? `${availableProviders.length} proveedor(es) listo(s)`
                 : 'Inicializando...'}

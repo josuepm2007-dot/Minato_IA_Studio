@@ -45,7 +45,7 @@ export function AgentExecutionCard({
                 {ex.agentName}
               </h4>
               {typeof ex.waveIndex === 'number' && (
-                <span className="shrink-0 rounded border border-[#8B5CF6]/35 bg-[#8B5CF6]/15 px-1.5 py-0.5 font-mono text-[9.5px] text-[#C4B5FD]">
+                <span className="shrink-0 rounded border border-[#8B5CF6]/35 bg-[#8B5CF6]/15 px-1.5 py-0.5 font-mono text-[11px] text-[#C4B5FD]">
                   Ola {ex.waveIndex + 1}
                 </span>
               )}
@@ -71,7 +71,7 @@ export function AgentExecutionCard({
             {ex.dynamicallyAdded && (
               <span
                 title="Reclutado dinámicamente durante la ejecución"
-                className="rounded border border-emerald-400/35 bg-emerald-500/15 px-1 text-[9.5px] text-emerald-200"
+                className="rounded border border-emerald-400/35 bg-emerald-500/15 px-1 text-[11px] text-emerald-200"
               >
                 Reclutado
               </span>
@@ -79,7 +79,7 @@ export function AgentExecutionCard({
             {ex.retired && (
               <span
                 title="Retirado dinámicamente al no ser necesario"
-                className="rounded border border-amber-400/35 bg-amber-500/15 px-1 text-[9.5px] text-amber-200"
+                className="rounded border border-amber-400/35 bg-amber-500/15 px-1 text-[11px] text-amber-200"
               >
                 Retirado
               </span>
@@ -87,7 +87,7 @@ export function AgentExecutionCard({
             {ex.diversityApplied && (
               <span
                 title="Modelo/proveedor diversificado respecto a otros agentes"
-                className="rounded border border-[#8B5CF6]/35 bg-[#8B5CF6]/15 px-1 text-[9.5px] text-[#C4B5FD]"
+                className="rounded border border-[#8B5CF6]/35 bg-[#8B5CF6]/15 px-1 text-[11px] text-[#C4B5FD]"
               >
                 Diverso
               </span>
@@ -100,7 +100,7 @@ export function AgentExecutionCard({
                 type="button"
                 onClick={() => onCancelAgent(ex.agentId)}
                 title="Cancelar solo este agente"
-                className="btn-base btn-danger px-1.5 py-0.5 text-[10.5px]"
+                className="btn-base btn-danger px-1.5 py-0.5 text-[11px]"
               >
                 ×
               </button>
@@ -128,11 +128,11 @@ export function AgentExecutionCard({
           />
         </div>
 
-        <p className="mt-2 line-clamp-2 text-[11.5px] text-[#CBD5E1]">
+        <p className="mt-2 line-clamp-2 text-[12px] text-[#CBD5E1]">
           {ex.task}
         </p>
         {ex.status === 'blocked' && (ex.blockedByNames?.length || ex.blockerReason) ? (
-          <div className="mt-1.5 rounded border border-rose-500/35 bg-rose-500/10 px-2 py-1 text-[10.5px] text-rose-200">
+          <div className="mt-1.5 rounded border border-rose-500/35 bg-rose-500/10 px-2 py-1 text-[11px] text-rose-200">
             <span className="font-semibold">Bloqueado por dependencia crítica:</span>{' '}
             {ex.blockedByNames?.length
               ? ex.blockedByNames.join(', ')
@@ -189,7 +189,7 @@ export function AgentExecutionCard({
       </div>
 
       {/* Card Body */}
-      <div className="min-h-[140px] flex-1 space-y-2 overflow-y-auto p-3 text-[12.5px]">
+      <div className="min-h-[140px] flex-1 space-y-2 overflow-y-auto p-3 text-[12px]">
         {ex.recoveryEvents && ex.recoveryEvents.length > 0 && (
           <div className="space-y-1 rounded border border-amber-500/30 bg-amber-500/10 p-2 text-[11px] text-amber-200">
             {ex.recoveryEvents.map((rec, idx) => (
@@ -254,7 +254,7 @@ export function AgentExecutionCard({
         )}
 
         {ex.touchedFiles && ex.touchedFiles.length > 0 && (
-          <div className="flex flex-wrap items-center gap-1 text-[10.5px]">
+          <div className="flex flex-wrap items-center gap-1 text-[11px]">
             <span className="text-slate-400">Archivos:</span>
             {Array.from(new Set(ex.touchedFiles)).map((f) => (
               <span
@@ -275,7 +275,7 @@ export function AgentExecutionCard({
         ) : ex.output ? (
           <MarkdownView content={ex.output} />
         ) : (
-          <div className="flex items-center gap-2 text-[12px] text-slate-500">
+          <div className="flex items-center gap-2 text-[12px] text-slate-400">
             {isWorking && (
               <Loader2 size={13} className="animate-spin text-sky-400" />
             )}
@@ -289,7 +289,7 @@ export function AgentExecutionCard({
       </div>
 
       {/* Card Footer */}
-      <div className="flex items-center justify-between gap-2 border-t border-[var(--border-hairline)] px-3 py-1.5 text-[11px] text-slate-500">
+      <div className="flex items-center justify-between gap-2 border-t border-[var(--border-hairline)] px-3 py-1.5 text-[11px] text-slate-400">
         <span className="truncate" title={ex.executionId || ex.specialty}>
           {ex.specialty}
         </span>

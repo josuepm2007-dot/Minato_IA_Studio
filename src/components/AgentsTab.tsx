@@ -338,7 +338,7 @@ export function AgentsTab({
                   setDomainFilter(e.target.value as EngineeringDomain | 'all')
                 }
                 aria-label="Filtrar por dominio de ingeniería"
-                className="field-input w-full py-1 text-[11.5px]"
+                className="field-input w-full py-1 text-[12px]"
               >
                 <option value="all">Todos los dominios ({agents.length})</option>
                 <option value="architecture">Arquitectura & Diseño</option>
@@ -375,7 +375,7 @@ export function AgentsTab({
                       </div>
                       <span
                         className={`text-[11px] ${
-                          ag.enabled ? 'text-emerald-400' : 'text-slate-500'
+                          ag.enabled ? 'text-emerald-400' : 'text-slate-400'
                         }`}
                       >
                         {ag.enabled ? 'Activo' : 'Pausa'}
@@ -383,13 +383,13 @@ export function AgentsTab({
                     </div>
                     <div className="mt-0.5 flex items-center gap-1.5 truncate text-[11px] text-slate-400">
                       {ag.domain && (
-                        <span className="rounded bg-slate-800 px-1 py-0.2 font-mono text-[9.5px] uppercase text-sky-300">
+                        <span className="rounded bg-slate-800 px-1 py-0.2 font-mono text-[11px] uppercase text-sky-300">
                           {ag.domain}
                         </span>
                       )}
                       <span className="truncate">{ag.specialty || ag.role}</span>
                     </div>
-                    <div className="mt-0.5 truncate font-mono text-[11px] text-slate-500">
+                    <div className="mt-0.5 truncate font-mono text-[11px] text-slate-400">
                       {ag.providerName || 'Auto'}
                       {ag.modelId ? ` · ${ag.modelId}` : ''}
                     </div>
@@ -435,7 +435,7 @@ export function AgentsTab({
                   <div className="glass-surface grid gap-2.5 rounded-xl p-3.5 text-[12px] sm:grid-cols-2">
                     {currentAg.deliverable && (
                       <div>
-                        <div className="text-[10.5px] font-semibold uppercase tracking-wider text-[#A78BFA]">
+                        <div className="text-[11px] font-semibold uppercase tracking-wider text-[#A78BFA]">
                           Entregable principal
                         </div>
                         <div className="mt-0.5 text-[#EEF2FF]">{currentAg.deliverable}</div>
@@ -443,7 +443,7 @@ export function AgentsTab({
                     )}
                     {currentAg.whenToIntervene && (
                       <div>
-                        <div className="text-[10.5px] font-semibold uppercase tracking-wider text-[#00BFFF]">
+                        <div className="text-[11px] font-semibold uppercase tracking-wider text-[#00BFFF]">
                           Cuándo interviene
                         </div>
                         <div className="mt-0.5 text-[#CBD5E1]">{currentAg.whenToIntervene}</div>
@@ -451,7 +451,7 @@ export function AgentsTab({
                     )}
                     {currentAg.doNotDo && currentAg.doNotDo.length > 0 && (
                       <div className="sm:col-span-2">
-                        <div className="text-[10.5px] font-semibold uppercase tracking-wider text-amber-300/90">
+                        <div className="text-[11px] font-semibold uppercase tracking-wider text-amber-300/90">
                           Límites explícitos (no debe hacer)
                         </div>
                         <div className="mt-0.5 text-[#8EA0C2]">
@@ -590,7 +590,7 @@ export function AgentsTab({
                 </div>
               </div>
 
-              <div className="flex flex-wrap items-center justify-between gap-4 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-input)] px-4 py-3 text-[12.5px]">
+              <div className="flex flex-wrap items-center justify-between gap-4 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-input)] px-4 py-3 text-[12px]">
                 <div className="flex flex-wrap items-center gap-4">
                   <label className="flex cursor-pointer items-center gap-2 text-slate-200">
                     <input
@@ -604,7 +604,7 @@ export function AgentsTab({
                   <label
                     className={`flex items-center gap-2 ${
                       isWriteLockedByRole
-                        ? 'cursor-not-allowed text-slate-500'
+                        ? 'cursor-not-allowed text-slate-400'
                         : 'cursor-pointer text-slate-200'
                     }`}
                     title={
@@ -643,7 +643,7 @@ export function AgentsTab({
               </div>
 
               {currentEditingAgent && (
-                <div className="grid grid-cols-1 gap-3 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-input)] p-4 text-[11.5px] sm:grid-cols-2">
+                <div className="grid grid-cols-1 gap-3 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-input)] p-4 text-[12px] sm:grid-cols-2">
                   <div>
                     <div className="font-semibold text-slate-200">
                       Gobernanza y Presupuesto
@@ -684,7 +684,7 @@ export function AgentsTab({
                         ))}
                       </ul>
                     ) : (
-                      <div className="mt-1 text-slate-500">
+                      <div className="mt-1 text-slate-400">
                         Sin restricciones adicionales registradas.
                       </div>
                     )}
@@ -697,7 +697,7 @@ export function AgentsTab({
                   <button
                     type="button"
                     onClick={handleDelete}
-                    className="btn-base btn-danger text-[12.5px]"
+                    className="btn-base btn-danger text-[12px]"
                   >
                     <Trash2 size={13} />
                     Eliminar perfil
@@ -709,7 +709,7 @@ export function AgentsTab({
                 <button
                   type="submit"
                   disabled={saving}
-                  className="btn-base btn-primary text-[12.5px]"
+                  className="btn-base btn-primary text-[12px]"
                 >
                   {saving ? (
                     'Guardando...'

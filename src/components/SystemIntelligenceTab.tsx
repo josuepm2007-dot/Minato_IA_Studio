@@ -564,10 +564,10 @@ export function SystemIntelligenceTab({
         <div className="flex items-center gap-2.5">
           <ShieldAlert size={18} className="text-sky-400" />
           <div>
-            <h2 className="text-[14.5px] font-semibold text-slate-100">
+            <h2 className="text-[14px] font-semibold text-slate-100">
               MINATO SYSTEM INTELLIGENCE
             </h2>
-            <p className="text-[11.5px] text-slate-400">
+            <p className="text-[12px] text-slate-400">
               Supervisor Autónomo · Centro de Registros · Autorreparación · Diagnóstico Multilenguaje & DB
             </p>
           </div>
@@ -623,7 +623,7 @@ export function SystemIntelligenceTab({
                     {stats.total}
                     {stats.retention ? `/${stats.retention.cap}` : ''}
                   </div>
-                  <div className="text-[10.5px] text-slate-500">
+                  <div className="text-[11px] text-slate-400">
                     {stats.totalOccurrences ?? stats.total} repeticiones en total
                     {stats.retention && stats.retention.evictedCount > 0
                       ? ` · ${stats.retention.evictedCount} expulsados por tope`
@@ -651,12 +651,12 @@ export function SystemIntelligenceTab({
               </section>
 
               {/* Filters */}
-              <section className="glass-card rounded-2xl p-3.5 sm:p-4">
+              <section className="glass-card rounded-xl p-3.5 sm:p-4">
                 <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-4">
                   <div className="relative min-w-0 sm:col-span-2">
                     <Search
                       size={14}
-                      className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[#64759B]"
+                      className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[#8EA0C2]"
                     />
                     <input
                       type="text"
@@ -739,7 +739,7 @@ export function SystemIntelligenceTab({
                   </select>
                 </div>
 
-                <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-[11.5px]">
+                <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-[12px]">
                   <label className="flex cursor-pointer items-center gap-2 text-[#CBD5E1]">
                     <input
                       type="checkbox"
@@ -761,7 +761,7 @@ export function SystemIntelligenceTab({
                         setSeverityFilter('');
                         setStatusFilter('');
                       }}
-                      className="btn-base py-1.5 text-[11.5px]"
+                      className="btn-base py-1.5 text-[12px]"
                     >
                       Limpiar filtros
                     </button>
@@ -769,7 +769,7 @@ export function SystemIntelligenceTab({
                       type="button"
                       disabled={loadingLogs}
                       onClick={() => fetchLogs()}
-                      className="btn-base py-1.5 text-[11.5px] text-[#7DD3FC]"
+                      className="btn-base py-1.5 text-[12px] text-[#7DD3FC]"
                     >
                       <RefreshCw size={12} className={loadingLogs ? 'animate-spin' : ''} />
                       Actualizar
@@ -780,18 +780,18 @@ export function SystemIntelligenceTab({
 
               {/* Master-Detail Incidents — minmax(0, ...) prevents grid blowout */}
               <div className="grid grid-cols-1 gap-4 xl:grid-cols-[minmax(0,0.92fr)_minmax(0,1.28fr)]">
-                <section className="glass-card flex max-h-[620px] min-w-0 flex-col overflow-hidden rounded-2xl">
-                  <div className="flex items-center justify-between border-b border-[var(--border-hairline)] px-4 py-3 text-[12.5px] font-semibold text-[#F1F5FF]">
+                <section className="glass-card flex max-h-[620px] min-w-0 flex-col overflow-hidden rounded-xl">
+                  <div className="flex items-center justify-between border-b border-[var(--border-hairline)] px-4 py-3 text-[12px] font-semibold text-[#F1F5FF]">
                     <span>
                       Incidentes (mostrando {shownCount} de {matchingCount})
                     </span>
-                    <span className="font-mono text-[10.5px] font-normal text-[#64759B]">
+                    <span className="font-mono text-[11px] font-normal text-[#8EA0C2]">
                       Orden: impacto real
                     </span>
                   </div>
                   <div className="min-w-0 flex-1 divide-y divide-[var(--border-hairline)] overflow-y-auto">
                     {incidents.length === 0 ? (
-                      <div className="p-6 text-center text-[12.5px] text-[#64759B]">
+                      <div className="p-6 text-center text-[12px] text-[#8EA0C2]">
                         Sin incidentes registrados bajo los filtros actuales.
                       </div>
                     ) : (
@@ -807,7 +807,7 @@ export function SystemIntelligenceTab({
                           }`}
                         >
                           <div className="flex min-w-0 items-center justify-between gap-2">
-                            <span className="min-w-0 truncate font-mono text-[11.5px] font-semibold text-[#F1F5FF]">
+                            <span className="min-w-0 truncate font-mono text-[12px] font-semibold text-[#F1F5FF]">
                               {inc.agentName} · {inc.errorType}
                             </span>
                             <span
@@ -818,10 +818,10 @@ export function SystemIntelligenceTab({
                               {inc.severity}
                             </span>
                           </div>
-                          <div className="truncate text-[11.5px] text-[#98A8CA]">
+                          <div className="truncate text-[12px] text-[#98A8CA]">
                             {inc.originalTechnicalMessage}
                           </div>
-                          <div className="flex min-w-0 items-center justify-between gap-2 font-mono text-[10.5px] text-[#64759B]">
+                          <div className="flex min-w-0 items-center justify-between gap-2 font-mono text-[11px] text-[#8EA0C2]">
                             <span className="min-w-0 truncate">
                               {inc.providerName}/{inc.modelId}
                               {(inc.occurrenceCount ?? 1) > 1
@@ -838,19 +838,19 @@ export function SystemIntelligenceTab({
                   </div>
                 </section>
 
-                <section className="glass-card max-h-[620px] min-w-0 overflow-y-auto overflow-x-hidden rounded-2xl p-4 sm:p-5">
+                <section className="glass-card max-h-[620px] min-w-0 overflow-y-auto overflow-x-hidden rounded-xl p-4 sm:p-5">
                   {!selectedIncident ? (
-                    <div className="py-12 text-center text-[13px] text-[#64759B]">
+                    <div className="py-12 text-center text-[13px] text-[#8EA0C2]">
                       Selecciona un incidente para ver los 17 campos de diagnóstico y ejecutar autorreparación.
                     </div>
                   ) : (
                     <div className="min-w-0 space-y-3.5 text-[12px]">
                       <div className="flex min-w-0 flex-col gap-3 border-b border-[var(--border-hairline)] pb-3.5">
                         <div className="min-w-0">
-                          <div className="break-all font-mono text-[13.5px] font-semibold text-[#F1F5FF]">
+                          <div className="break-all font-mono text-[14px] font-semibold text-[#F1F5FF]">
                             {selectedIncident.id}
                           </div>
-                          <div className="mt-1 text-[11.5px] text-[#98A8CA]">
+                          <div className="mt-1 text-[12px] text-[#98A8CA]">
                             Primera vez {new Date(selectedIncident.timestamp).toLocaleString()}
                             {' · '}Última vez{' '}
                             {new Date(
@@ -870,7 +870,7 @@ export function SystemIntelligenceTab({
                             disabled={repairBusy}
                             onClick={() => handleRunRepair(false)}
                             title="Puede consultar hasta 3 modelos y consume cuota; diagnosticar no marca resuelto"
-                            className="btn-base py-1.5 text-[11.5px] text-[#7DD3FC]"
+                            className="btn-base py-1.5 text-[12px] text-[#7DD3FC]"
                           >
                             {repairBusy ? (
                               <Loader2 size={12} className="animate-spin" />
@@ -883,7 +883,7 @@ export function SystemIntelligenceTab({
                             type="button"
                             disabled={repairBusy}
                             onClick={handleStageRepairPreview}
-                            className="btn-base py-1.5 text-[11.5px] text-[#DDD6FE]"
+                            className="btn-base py-1.5 text-[12px] text-[#DDD6FE]"
                           >
                             <FileCode2 size={12} />
                             Vista previa parche
@@ -892,7 +892,7 @@ export function SystemIntelligenceTab({
                             type="button"
                             disabled={repairBusy}
                             onClick={() => handleRunRepair(true)}
-                            className="btn-base btn-primary py-1.5 text-[11.5px]"
+                            className="btn-base btn-primary py-1.5 text-[12px]"
                           >
                             <Wrench size={12} />
                             {stagedPatch
@@ -903,7 +903,7 @@ export function SystemIntelligenceTab({
                       </div>
 
                       {stagedPatch && (
-                        <div className="rounded-xl border border-[#8B5CF6]/35 bg-[#8B5CF6]/10 p-3 text-[11.5px]">
+                        <div className="rounded-xl border border-[#8B5CF6]/35 bg-[#8B5CF6]/10 p-3 text-[12px]">
                           <div className="flex flex-wrap items-center justify-between gap-2">
                             <span className="break-all font-mono font-semibold text-[#DDD6FE]">
                               Staging SHA-256: {stagedPatch.patchHash.slice(0, 14)} ·{' '}
@@ -923,7 +923,7 @@ export function SystemIntelligenceTab({
                               key={pf.path}
                               className="mt-1.5 rounded-lg border border-[var(--border-hairline)] bg-[rgba(8,12,26,0.82)] px-2.5 py-1.5"
                             >
-                              <summary className="cursor-pointer break-all font-mono text-[10.5px] text-[#7DD3FC]">
+                              <summary className="cursor-pointer break-all font-mono text-[11px] text-[#7DD3FC]">
                                 [{pf.action}] {pf.path} (nuevo: {pf.newHash.slice(0, 10)})
                               </summary>
                               <pre className="mt-1 max-h-40 overflow-auto font-mono text-[10px] text-[#CBD5E1]">
@@ -936,26 +936,26 @@ export function SystemIntelligenceTab({
 
                       <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
                         <div className="min-w-0 rounded-xl border border-[var(--border-hairline)] bg-[rgba(8,12,26,0.68)] p-3">
-                          <div className="text-[10.5px] text-[#64759B]">Agente / Operación</div>
-                          <div className="mt-0.5 break-words font-mono text-[11.5px] text-[#F1F5FF]">
+                          <div className="text-[11px] text-[#8EA0C2]">Agente / Operación</div>
+                          <div className="mt-0.5 break-words font-mono text-[12px] text-[#F1F5FF]">
                             {selectedIncident.agentName} · {selectedIncident.operation}
                           </div>
                         </div>
                         <div className="min-w-0 rounded-xl border border-[var(--border-hairline)] bg-[rgba(8,12,26,0.68)] p-3">
-                          <div className="text-[10.5px] text-[#64759B]">Proveedor / Modelo</div>
-                          <div className="mt-0.5 break-words font-mono text-[11.5px] text-[#F1F5FF]">
+                          <div className="text-[11px] text-[#8EA0C2]">Proveedor / Modelo</div>
+                          <div className="mt-0.5 break-words font-mono text-[12px] text-[#F1F5FF]">
                             {selectedIncident.providerName} / {selectedIncident.modelId}
                           </div>
                         </div>
                         <div className="min-w-0 rounded-xl border border-[var(--border-hairline)] bg-[rgba(8,12,26,0.68)] p-3">
-                          <div className="text-[10.5px] text-[#64759B]">Archivo o Componente</div>
-                          <div className="mt-0.5 break-all font-mono text-[11.5px] text-[#F1F5FF]">
+                          <div className="text-[11px] text-[#8EA0C2]">Archivo o Componente</div>
+                          <div className="mt-0.5 break-all font-mono text-[12px] text-[#F1F5FF]">
                             {selectedIncident.componentOrFile}
                           </div>
                         </div>
                         <div className="min-w-0 rounded-xl border border-[var(--border-hairline)] bg-[rgba(8,12,26,0.68)] p-3">
-                          <div className="text-[10.5px] text-[#64759B]">Estado Final / Reintentos</div>
-                          <div className={`mt-0.5 font-mono text-[11.5px] font-semibold ${STATUS_STYLE[selectedIncident.finalStatus]}`}>
+                          <div className="text-[11px] text-[#8EA0C2]">Estado Final / Reintentos</div>
+                          <div className={`mt-0.5 font-mono text-[12px] font-semibold ${STATUS_STYLE[selectedIncident.finalStatus]}`}>
                             {selectedIncident.finalStatus} ({selectedIncident.retryCount}/
                             {selectedIncident.maxRetries})
                             {selectedIncident.repairOutcome
@@ -986,7 +986,7 @@ export function SystemIntelligenceTab({
                       )}
 
                       <div className="rounded border border-rose-500/25 bg-rose-500/5 p-2.5">
-                        <div className="mb-1 text-[10.5px] font-semibold text-rose-300">
+                        <div className="mb-1 text-[11px] font-semibold text-rose-300">
                           Mensaje técnico original (secretos redactados)
                         </div>
                         <pre className="whitespace-pre-wrap break-words font-mono text-[11px] text-slate-200">
@@ -996,13 +996,13 @@ export function SystemIntelligenceTab({
 
                       <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                         <div className="rounded border border-[var(--border-hairline)] bg-[var(--bg-input)] p-2.5">
-                          <div className="mb-1 text-[10.5px] font-semibold text-amber-300">
+                          <div className="mb-1 text-[11px] font-semibold text-amber-300">
                             Causa probable
                           </div>
                           <p className="text-slate-300">{selectedIncident.probableCause}</p>
                         </div>
                         <div className="rounded border border-[var(--border-hairline)] bg-[var(--bg-input)] p-2.5">
-                          <div className="mb-1 text-[10.5px] font-semibold text-sky-300">
+                          <div className="mb-1 text-[11px] font-semibold text-sky-300">
                             Solución propuesta
                           </div>
                           <p className="text-slate-300">{selectedIncident.proposedSolution}</p>
@@ -1011,7 +1011,7 @@ export function SystemIntelligenceTab({
 
                       {selectedIncident.diagnosis && (
                         <div className="rounded border border-[var(--border-hairline)] bg-[var(--bg-input)] p-2.5">
-                          <div className="mb-1 text-[10.5px] font-semibold text-slate-300">
+                          <div className="mb-1 text-[11px] font-semibold text-slate-300">
                             Diagnóstico técnico
                           </div>
                           <p className="whitespace-pre-wrap text-slate-300">
@@ -1022,7 +1022,7 @@ export function SystemIntelligenceTab({
 
                       {selectedIncident.diagnosisEvidence && (
                         <div className="rounded border border-amber-500/25 bg-amber-500/5 p-2.5">
-                          <div className="mb-1 text-[10.5px] font-semibold text-amber-200">
+                          <div className="mb-1 text-[11px] font-semibold text-amber-200">
                             Qué se revisó y qué no se sabe (base:{' '}
                             {selectedIncident.diagnosisEvidence.basis})
                           </div>
@@ -1041,7 +1041,7 @@ export function SystemIntelligenceTab({
 
                       {selectedIncident.consultedModels.length > 0 && (
                         <div className="rounded border border-indigo-500/25 bg-indigo-500/5 p-2.5">
-                          <div className="mb-1.5 text-[10.5px] font-semibold text-indigo-200">
+                          <div className="mb-1.5 text-[11px] font-semibold text-indigo-200">
                             Modelos consultados ({selectedIncident.consultedModels.length})
                           </div>
                           <div className="space-y-1.5">
@@ -1069,7 +1069,7 @@ export function SystemIntelligenceTab({
 
                       {selectedIncident.executedChanges.length > 0 && (
                         <div className="rounded border border-emerald-500/25 bg-emerald-500/5 p-2.5">
-                          <div className="mb-1 text-[10.5px] font-semibold text-emerald-300">
+                          <div className="mb-1 text-[11px] font-semibold text-emerald-300">
                             Cambios ejecutados
                           </div>
                           <ul className="space-y-1 font-mono text-[11px]">
@@ -1084,7 +1084,7 @@ export function SystemIntelligenceTab({
 
                       {selectedIncident.testResults && (
                         <div className="rounded border border-cyan-500/25 bg-cyan-500/5 p-2.5">
-                          <div className="mb-1 text-[10.5px] font-semibold text-cyan-300">
+                          <div className="mb-1 text-[11px] font-semibold text-cyan-300">
                             Resultado de verificación y pruebas
                           </div>
                           <div className="text-slate-200">
@@ -1106,7 +1106,7 @@ export function SystemIntelligenceTab({
               {/* Export & Gemini Package */}
               <section className="surface-panel space-y-3 rounded-xl border p-4">
                 <div className="flex items-center justify-between">
-                  <h3 className="text-[13.5px] font-semibold text-slate-100">
+                  <h3 className="text-[14px] font-semibold text-slate-100">
                     Exportar informes sanitizados
                   </h3>
                   <span className="text-[11px] text-emerald-400">
@@ -1147,7 +1147,7 @@ export function SystemIntelligenceTab({
                   <div className="mb-1.5 text-[13px] font-semibold text-indigo-200">
                     Paquete diagnóstico para Gemini AI Studio
                   </div>
-                  <p className="mb-2 text-[11.5px] text-slate-400">
+                  <p className="mb-2 text-[12px] text-slate-400">
                     Incluye entorno, proveedores activos (sin claves), registros de errores, causa probable, archivos involucrados, checkpoints y estado real de compiladores.
                   </p>
                   <div className="flex flex-wrap gap-2">
@@ -1202,13 +1202,13 @@ export function SystemIntelligenceTab({
               {/* Checkpoints */}
               <section className="surface-panel space-y-3 rounded-xl border p-4">
                 <div className="flex items-center justify-between">
-                  <h3 className="text-[13.5px] font-semibold text-slate-100">
+                  <h3 className="text-[14px] font-semibold text-slate-100">
                     Checkpoints de continuidad de tareas ({checkpoints.length})
                   </h3>
                   <button
                     type="button"
                     onClick={() => fetchCheckpoints()}
-                    className="btn-base py-1 text-[11.5px]"
+                    className="btn-base py-1 text-[12px]"
                   >
                     <RefreshCw size={12} />
                     Actualizar
@@ -1216,7 +1216,7 @@ export function SystemIntelligenceTab({
                 </div>
                 <div className="max-h-[480px] space-y-2 overflow-y-auto">
                   {checkpoints.length === 0 ? (
-                    <div className="py-8 text-center text-[12.5px] text-slate-500">
+                    <div className="py-8 text-center text-[12px] text-slate-400">
                       No hay checkpoints persistidos todavía.
                     </div>
                   ) : (
@@ -1226,7 +1226,7 @@ export function SystemIntelligenceTab({
                         className="rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-input)] p-3 text-[12px]"
                       >
                         <div className="flex items-center justify-between gap-2">
-                          <span className="font-mono text-[11.5px] font-semibold text-sky-300">
+                          <span className="font-mono text-[12px] font-semibold text-sky-300">
                             {cp.id} · Ronda {cp.currentRound}/{cp.maxRounds}
                           </span>
                           <span
@@ -1244,7 +1244,7 @@ export function SystemIntelligenceTab({
                           </span>
                         </div>
                         <p className="mt-1 line-clamp-2 text-slate-300">{cp.instruction}</p>
-                        <div className="mt-1.5 flex flex-wrap items-center justify-between font-mono text-[10.5px] text-slate-500">
+                        <div className="mt-1.5 flex flex-wrap items-center justify-between font-mono text-[11px] text-slate-400">
                           <span>
                             Completados: {cp.completedAgentIds.length} · Fallidos:{' '}
                             {cp.failedAgentIds.length}
@@ -1268,11 +1268,11 @@ export function SystemIntelligenceTab({
               <section className="surface-panel space-y-3 rounded-xl border p-4">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div>
-                    <h3 className="flex items-center gap-2 text-[13.5px] font-semibold text-slate-100">
+                    <h3 className="flex items-center gap-2 text-[14px] font-semibold text-slate-100">
                       <Terminal size={15} className="text-sky-400" />
                       Diagnóstico Multilenguaje Universal (22 lenguajes)
                     </h3>
-                    <p className="text-[11.5px] text-slate-400">
+                    <p className="text-[12px] text-slate-400">
                       Detecta compiladores reales disponibles; nunca simula compilaciones inexistentes.
                     </p>
                   </div>
@@ -1364,11 +1364,11 @@ export function SystemIntelligenceTab({
               <section className="surface-panel space-y-3 rounded-xl border p-4">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div>
-                    <h3 className="flex items-center gap-2 text-[13.5px] font-semibold text-slate-100">
+                    <h3 className="flex items-center gap-2 text-[14px] font-semibold text-slate-100">
                       <Database size={15} className="text-indigo-400" />
                       Arquitecto de Bases de Datos
                     </h3>
-                    <p className="text-[11.5px] text-slate-400">
+                    <p className="text-[12px] text-slate-400">
                       Genera ER Mermaid, DDL multi-motor, migraciones transaccionales, índices y ORM.
                     </p>
                   </div>
@@ -1398,7 +1398,7 @@ export function SystemIntelligenceTab({
                     <option value="prisma">ORM: Prisma</option>
                     <option value="none">Sin ORM</option>
                   </select>
-                  <label className="flex cursor-pointer items-center gap-1.5 text-[11.5px] text-amber-200">
+                  <label className="flex cursor-pointer items-center gap-1.5 text-[12px] text-amber-200">
                     <input
                       type="checkbox"
                       checked={dbIsProd}
@@ -1437,7 +1437,7 @@ export function SystemIntelligenceTab({
                 </div>
 
                 {dbResult && (
-                  <div className="max-h-72 space-y-2 overflow-y-auto border-t border-[var(--border-hairline)] pt-2 text-[11.5px]">
+                  <div className="max-h-72 space-y-2 overflow-y-auto border-t border-[var(--border-hairline)] pt-2 text-[12px]">
                     {dbResult.integrityWarnings.length > 0 && (
                       <div className="rounded border border-amber-500/35 bg-amber-500/10 p-2 text-amber-200">
                         {dbResult.integrityWarnings.map((w, i) => (

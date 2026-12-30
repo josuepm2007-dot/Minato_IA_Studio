@@ -30,7 +30,7 @@ export function NewProjectModal({ newProjectModalOpen, setNewProjectModalOpen, c
       {/* Modal 1: Nuevo proyecto */}
       {newProjectModalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 backdrop-blur-sm">
-          <div className="surface-panel w-full max-w-lg rounded-2xl border border-cyan-500/35 p-5 shadow-2xl">
+          <div className="surface-panel w-full max-w-lg rounded-xl border border-cyan-500/35 p-5 shadow-2xl">
             <div className="mb-4 flex items-center justify-between">
               <div className="flex items-center gap-2">
                 <FolderPlus size={18} className="text-cyan-400" />
@@ -49,7 +49,7 @@ export function NewProjectModal({ newProjectModalOpen, setNewProjectModalOpen, c
             <p className="mb-4 text-[12px] text-slate-400">
               Crea una sesión independiente, un workspace propio, un identificador único y respaldo automático en GitHub privado sin tocar proyectos existentes.
             </p>
-            <div className="space-y-3.5 text-[12.5px]">
+            <div className="space-y-3.5 text-[12px]">
               <div>
                 <div className="mb-1.5 flex items-center justify-between gap-2">
                   <label className="block font-medium text-slate-300">
@@ -201,7 +201,7 @@ export function SelectProjectModal({ selectProjectModalOpen, setSelectProjectMod
       {/* Modal 2: Actualizar proyecto */}
       {selectProjectModalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 backdrop-blur-sm">
-          <div className="surface-panel w-full max-w-xl rounded-2xl border border-violet-500/35 p-5 shadow-2xl">
+          <div className="surface-panel w-full max-w-xl rounded-xl border border-violet-500/35 p-5 shadow-2xl">
             <div className="mb-3 flex items-center justify-between">
               <div className="flex items-center gap-2">
                 <FolderOpen size={18} className="text-violet-400" />
@@ -223,14 +223,14 @@ export function SelectProjectModal({ selectProjectModalOpen, setSelectProjectMod
             <div className="relative mb-3">
               <Search
                 size={14}
-                className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-slate-500"
+                className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-slate-400"
               />
               <input
                 type="text"
                 value={selectProjectSearch}
                 onChange={(e) => setSelectProjectSearch(e.target.value)}
                 placeholder="Buscar por nombre o projectId..."
-                className="field-input w-full py-2 pl-9 text-[12.5px]"
+                className="field-input w-full py-2 pl-9 text-[12px]"
               />
             </div>
             <div className="max-h-72 space-y-2 overflow-y-auto pr-1">
@@ -272,7 +272,7 @@ export function SelectProjectModal({ selectProjectModalOpen, setSelectProjectMod
                           {proj.projectId} · {proj.fileCount ?? 0} arch. · {proj.versionCount ?? 1} ver. · {proj.status}
                         </div>
                       </div>
-                      <span className="shrink-0 text-[11.5px] font-medium text-violet-300">
+                      <span className="shrink-0 text-[12px] font-medium text-violet-300">
                         Seleccionar →
                       </span>
                     </button>
@@ -318,7 +318,7 @@ export function ClarificationModal({ clarificationPendingInstruction, newProject
           );
           return (
             <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm">
-              <div className="surface-panel w-full max-w-xl rounded-2xl border border-amber-500/35 p-6 shadow-2xl">
+              <div className="surface-panel w-full max-w-xl rounded-xl border border-amber-500/35 p-6 shadow-2xl">
                 <div className="mb-3 flex items-start justify-between gap-3">
                   <div className="flex items-center gap-2.5">
                     <AlertTriangle size={20} className="shrink-0 text-amber-400" />
@@ -349,7 +349,7 @@ export function ClarificationModal({ clarificationPendingInstruction, newProject
                 </p>
 
                 <div className="mb-4 rounded-xl border border-cyan-500/30 bg-cyan-950/25 px-4 py-3">
-                  <div className="text-[10.5px] font-semibold uppercase tracking-wider text-cyan-400/90">
+                  <div className="text-[11px] font-semibold uppercase tracking-wider text-cyan-400/90">
                     Nombre detectado desde tu petición en Chat Global
                   </div>
                   <div className="mt-1 break-words font-display text-xl font-extrabold uppercase tracking-wider text-cyan-100 sm:text-2xl">
@@ -368,7 +368,7 @@ export function ClarificationModal({ clarificationPendingInstruction, newProject
                   >
                     <Sparkles size={18} className="mt-0.5 shrink-0 text-emerald-300" />
                     <div className="min-w-0 flex-1">
-                      <div className="text-[13.5px] font-semibold leading-snug text-emerald-100">
+                      <div className="text-[14px] font-semibold leading-snug text-emerald-100">
                         {universalQuickCreating
                           ? 'Iniciando creación universal…'
                           : 'Creación universal automática (1 clic):'}{' '}
@@ -376,7 +376,7 @@ export function ClarificationModal({ clarificationPendingInstruction, newProject
                           {suggestedFromPrompt.name}
                         </span>
                       </div>
-                      <div className="mt-0.5 text-[11.5px] font-normal leading-snug text-emerald-200/80">
+                      <div className="mt-0.5 text-[12px] font-normal leading-snug text-emerald-200/80">
                         MINATO crea el proyecto aislado, selecciona agentes/rutas/Skills, construye, valida, repara y sincroniza Live Studio automáticamente.
                       </div>
                     </div>
@@ -391,13 +391,13 @@ export function ClarificationModal({ clarificationPendingInstruction, newProject
                   >
                     <FolderPlus size={18} className="mt-0.5 shrink-0 text-cyan-300" />
                     <div className="min-w-0 flex-1">
-                      <div className="text-[13.5px] font-semibold leading-snug text-cyan-100">
+                      <div className="text-[14px] font-semibold leading-snug text-cyan-100">
                         Personalizar y crear «Nuevo proyecto» independiente:{' '}
                         <span className="font-display font-extrabold uppercase tracking-wide text-white">
                           {suggestedFromPrompt.name}
                         </span>
                       </div>
-                      <div className="mt-0.5 text-[11.5px] font-normal leading-snug text-cyan-200/75">
+                      <div className="mt-0.5 text-[12px] font-normal leading-snug text-cyan-200/75">
                         Ajusta nombre, stack o descripción antes de aislar el workspace.
                       </div>
                     </div>
@@ -412,10 +412,10 @@ export function ClarificationModal({ clarificationPendingInstruction, newProject
                   >
                     <FolderOpen size={18} className="mt-0.5 shrink-0 text-violet-300" />
                     <div className="min-w-0 flex-1">
-                      <div className="text-[13.5px] font-semibold leading-snug text-violet-100">
+                      <div className="text-[14px] font-semibold leading-snug text-violet-100">
                         Seleccionar proyecto existente («Actualizar proyecto»)
                       </div>
-                      <div className="mt-0.5 text-[11.5px] font-normal leading-snug text-violet-200/75">
+                      <div className="mt-0.5 text-[12px] font-normal leading-snug text-violet-200/75">
                         Elige explícitamente qué proyecto modificar conservando sus versiones previas.
                       </div>
                     </div>
@@ -435,7 +435,7 @@ export function ClarificationModal({ clarificationPendingInstruction, newProject
                   >
                     <Sparkles size={16} className="mt-0.5 shrink-0 text-slate-400" />
                     <div className="min-w-0 flex-1">
-                      <div className="text-[12.5px] font-medium leading-snug">
+                      <div className="text-[12px] font-medium leading-snug">
                         Ejecutar solo como consulta independiente
                       </div>
                       <div className="mt-0.5 text-[11px] font-normal leading-snug text-slate-400">
@@ -447,7 +447,7 @@ export function ClarificationModal({ clarificationPendingInstruction, newProject
                   <button
                     type="button"
                     onClick={() => setClarificationPendingInstruction(null)}
-                    className="btn-base w-full rounded-xl py-2.5 text-[12.5px] text-slate-400 hover:text-slate-200"
+                    className="btn-base w-full rounded-xl py-2.5 text-[12px] text-slate-400 hover:text-slate-200"
                   >
                     Cancelar
                   </button>

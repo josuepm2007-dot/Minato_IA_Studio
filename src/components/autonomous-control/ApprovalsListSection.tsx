@@ -39,7 +39,7 @@ export function ApprovalsListSection({
   handleResolveApproval,
 }: ApprovalsListSectionProps) {
   return (
-    <div className="glass-card rounded-2xl p-5 sm:p-6 space-y-4">
+    <div className="glass-card rounded-xl p-5 sm:p-6 space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h2 className="flex items-center gap-2 text-sm font-semibold text-white">

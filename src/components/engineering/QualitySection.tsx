@@ -47,7 +47,7 @@ export function QualitySection({
             <h3 className="text-[14px] font-semibold text-slate-100">
               Quality Gates (10 verificaciones reales del proyecto)
             </h3>
-            <p className="text-[11.5px] text-slate-400">
+            <p className="text-[12px] text-slate-400">
               Nunca se marcan checks como aprobados sin herramienta real: lo no configurado aparece como NOT_AVAILABLE o SKIPPED.
             </p>
           </div>
@@ -99,7 +99,7 @@ export function QualitySection({
             {(() => {
               const counts = summarizeQualityChecks(qualityReport.checks);
               return (
-                <div className="rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-input)] p-3 text-[11.5px] text-slate-300">
+                <div className="rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-input)] p-3 text-[12px] text-slate-300">
                   Ejecutados {counts.executedCount}/{counts.totalChecks} ·
                   PASS {counts.passCount} · FAIL {counts.failCount} · WARN{' '}
                   {counts.warningCount} · Omitidos {counts.skippedCount} · No
@@ -123,7 +123,7 @@ export function QualitySection({
                       Siguen fallando: {qualityReport.stillFailingChecks!.join(', ')}
                     </div>
                   )}
-                  <div className="mt-1 text-slate-500">
+                  <div className="mt-1 text-slate-400">
                     Análisis guardados: {qualityReport.storedReports ?? '—'}/
                     {QUALITY_REPORTS_MAX}
                     {(qualityReport.evictedReports || 0) > 0 &&
@@ -148,10 +148,10 @@ export function QualitySection({
                       {chk.status}
                     </span>
                   </div>
-                  <div className="mt-1 text-[11.5px] text-slate-300">
+                  <div className="mt-1 text-[12px] text-slate-300">
                     {chk.summary}
                   </div>
-                  <div className="mt-1 font-mono text-[10.5px] text-slate-500">
+                  <div className="mt-1 font-mono text-[11px] text-slate-400">
                     {chk.toolUsed}
                     {chk.command ? ` (${chk.command})` : ''} · {chk.durationMs}ms
                   </div>
@@ -169,7 +169,7 @@ export function QualitySection({
             <h3 className="text-[14px] font-semibold text-slate-100">
               Evaluation & Benchmark Harness
             </h3>
-            <p className="text-[11.5px] text-slate-400">
+            <p className="text-[12px] text-slate-400">
               Benchmarks deterministas con detección de regresiones contra baseline histórico y reporte honesto de tokens/costo.
             </p>
           </div>
@@ -206,7 +206,7 @@ export function QualitySection({
                 {evalComparison.map((row) => (
                   <tr
                     key={`${row.subjectType}-${row.subjectId}`}
-                    className="border-b border-slate-800/70 font-mono text-[11.5px]"
+                    className="border-b border-slate-800/70 font-mono text-[12px]"
                   >
                     <td className="py-2 pr-3 font-sans font-semibold text-slate-200">
                       {row.subjectId}
@@ -229,7 +229,7 @@ export function QualitySection({
                         className={
                           row.regressionCount > 0
                             ? 'text-rose-400'
-                            : 'text-slate-500'
+                            : 'text-slate-400'
                         }
                       >
                         {row.regressionCount}
@@ -267,7 +267,7 @@ export function QualitySection({
                         Regresión vs baseline
                       </span>
                     )}
-                    <span className="text-slate-500">
+                    <span className="text-slate-400">
                       Costo: {er.costBasis}
                     </span>
                   </div>

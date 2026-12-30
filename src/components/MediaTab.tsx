@@ -94,7 +94,7 @@ function AuthMediaImage({
   if (!blobUrl) {
     return (
       <div
-        className={`flex items-center justify-center bg-slate-900 text-[12px] text-slate-500 ${className}`}
+        className={`flex items-center justify-center bg-slate-900 text-[12px] text-slate-400 ${className}`}
       >
         <Loader2 size={16} className="animate-spin text-sky-400" />
       </div>
@@ -352,7 +352,7 @@ export function MediaTab({
             <select
               value={activeChoice ? availableChoices.indexOf(activeChoice) : -1}
               onChange={(e) => setSelectedChoiceIdx(Number(e.target.value))}
-              className="field-input w-full text-[12.5px]"
+              className="field-input w-full text-[12px]"
             >
               {availableChoices.map((c, idx) => (
                 <option key={`${c.provider}-${c.modelId}`} value={idx}>
@@ -361,14 +361,14 @@ export function MediaTab({
               ))}
             </select>
             {!activeChoice && (
-              <p className="text-[11.5px] text-amber-300">
+              <p className="text-[12px] text-amber-300">
                 Sin modelos de imagen en el catálogo
                 {allowPaid ? '' : ' gratuitos'}: revisa Proveedores/Modelos
                 {allowPaid ? '.' : ' o permite los de pago.'}
               </p>
             )}
             {activeChoice?.provider === 'Gemini' && !hasGeminiKey && (
-              <p className="text-[11.5px] text-amber-300">
+              <p className="text-[12px] text-amber-300">
                 Requiere API Key de Gemini configurada en Proveedores. Pollinations funciona sin clave.
               </p>
             )}
@@ -399,7 +399,7 @@ export function MediaTab({
                     e.target.value as '1:1' | '16:9' | '9:16' | '4:3' | '3:2'
                   )
                 }
-                className="field-input w-full text-[12.5px]"
+                className="field-input w-full text-[12px]"
               >
                 <option value="1:1">1:1 (Cuadrado)</option>
                 <option value="16:9">16:9 (Panorámico)</option>
@@ -418,7 +418,7 @@ export function MediaTab({
                 value={seedInput}
                 onChange={(e) => setSeedInput(e.target.value)}
                 placeholder="Aleatoria"
-                className="field-input tabular-nums w-full text-[12.5px]"
+                className="field-input tabular-nums w-full text-[12px]"
               />
             </div>
           </div>
@@ -444,19 +444,19 @@ export function MediaTab({
           )}
 
           {activeChoice && seedInput.trim() && !seedSupported(activeChoice.provider) && (
-            <p className="text-[11.5px] text-amber-300">
+            <p className="text-[12px] text-amber-300">
               La semilla solo la usa Pollinations: con {activeChoice.provider} se
               ignorará.
             </p>
           )}
           {activeChoice && referenceAssetId && !referenceSupported(activeChoice.provider) && (
-            <p className="text-[11.5px] text-amber-300">
+            <p className="text-[12px] text-amber-300">
               La imagen de referencia solo la usa Gemini: con {activeChoice.provider}{' '}
               se ignorará y se generará desde cero.
             </p>
           )}
           {activeChoice && !activeChoice.free && (
-            <p className="rounded-md border border-rose-500/30 bg-rose-500/10 px-3 py-1.5 text-[11.5px] text-rose-300">
+            <p className="rounded-md border border-rose-500/30 bg-rose-500/10 px-3 py-1.5 text-[12px] text-rose-300">
               Modelo de pago: se cobrará a tu clave/cuenta. El coste exacto no se
               conoce antes de generar.
             </p>
@@ -526,7 +526,7 @@ export function MediaTab({
                       </span>
                     </div>
                     <div>
-                      <div className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">
+                      <div className="text-[11px] font-semibold uppercase tracking-wide text-slate-400">
                         Prompt
                       </div>
                       <p className="mt-1 text-[13px] leading-relaxed text-slate-200">
@@ -535,7 +535,7 @@ export function MediaTab({
                     </div>
                     {selectedAsset.revisedPrompt && (
                       <div>
-                        <div className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">
+                        <div className="text-[11px] font-semibold uppercase tracking-wide text-slate-400">
                           Nota del modelo
                         </div>
                         <p className="mt-1 text-[12px] text-slate-400">
@@ -543,7 +543,7 @@ export function MediaTab({
                         </p>
                       </div>
                     )}
-                    <div className="tabular-nums font-mono text-[11.5px] text-slate-400">
+                    <div className="tabular-nums font-mono text-[12px] text-slate-400">
                       {selectedAsset.aspectRatio} · {selectedAsset.width}×
                       {selectedAsset.height} px
                       {selectedAsset.dimensionsReal === false
@@ -557,12 +557,12 @@ export function MediaTab({
                         ? ` · semilla ${selectedAsset.seedUsed}`
                         : ''}
                     </div>
-                    <div className="text-[11.5px] text-slate-400">
+                    <div className="text-[12px] text-slate-400">
                       Origen: {originLabel(selectedAsset.origin)} ·{' '}
                       {selectedAsset.costLabel || 'Coste sin dato (generación anterior)'}
                     </div>
                     {selectedAsset.savedToWorkspacePath && (
-                      <div className="rounded-md border border-emerald-500/30 bg-emerald-500/10 px-3 py-1.5 font-mono text-[11.5px] text-emerald-300">
+                      <div className="rounded-md border border-emerald-500/30 bg-emerald-500/10 px-3 py-1.5 font-mono text-[12px] text-emerald-300">
                         Guardada en: {selectedAsset.savedToWorkspacePath}
                       </div>
                     )}
@@ -609,7 +609,7 @@ export function MediaTab({
             </section>
           ) : (
             <section className="surface-panel flex flex-col items-center justify-center rounded-xl border border-dashed p-12 text-center">
-              <ImageIcon size={28} className="mb-3 text-slate-600" />
+              <ImageIcon size={28} className="mb-3 text-slate-400" />
               <h3 className="text-[15px] font-semibold text-slate-200">
                 Galería de imágenes lista
               </h3>
@@ -625,7 +625,7 @@ export function MediaTab({
                 Historial generado ({assets.length}/{MEDIA_GALLERY_MAX})
               </h3>
               {assets.length >= MEDIA_GALLERY_MAX - 10 && (
-                <p className="text-[11.5px] text-amber-300">
+                <p className="text-[12px] text-amber-300">
                   Galería casi llena: al llegar a {MEDIA_GALLERY_MAX}, cada imagen
                   nueva expulsa la más vieja y borra su archivo del disco. Descarga
                   o guarda en proyecto las que quieras conservar.
@@ -652,10 +652,10 @@ export function MediaTab({
                         />
                       </div>
                       <div className="p-2">
-                        <div className="truncate text-[11.5px] font-medium text-slate-200">
+                        <div className="truncate text-[12px] font-medium text-slate-200">
                           {asset.prompt}
                         </div>
-                        <div className="mt-0.5 truncate font-mono text-[10.5px] text-slate-500">
+                        <div className="mt-0.5 truncate font-mono text-[11px] text-slate-400">
                           {asset.providerName} · {asset.modelId} ·{' '}
                           {originLabel(asset.origin)}
                         </div>

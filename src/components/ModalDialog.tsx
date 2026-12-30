@@ -77,7 +77,7 @@ export function ModalDialog({
     >
       <form
         onSubmit={handleConfirm}
-        className="glass-card max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-2xl border-[var(--border-strong)] p-6 shadow-2xl"
+        className="glass-card max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-xl border-[var(--border-strong)] p-6 shadow-2xl"
       >
         <div className="mb-3.5 flex items-start justify-between gap-4">
           <div className="flex min-w-0 items-center gap-3">

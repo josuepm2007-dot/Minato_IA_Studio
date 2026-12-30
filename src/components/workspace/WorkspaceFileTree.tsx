@@ -28,12 +28,12 @@ export function WorkspaceFileTree({
                 type="button"
                 onClick={() => toggleDir(node.path)}
                 style={{ paddingLeft: `${10 + depth * 14}px` }}
-                className="group flex w-full items-center gap-1.5 rounded-md border border-transparent py-1.5 pr-2 text-left text-[12.5px] text-slate-300 transition-colors hover:border-sky-400/20 hover:bg-slate-800/50 hover:text-slate-100"
+                className="group flex w-full items-center gap-1.5 rounded-md border border-transparent py-1.5 pr-2 text-left text-[12px] text-slate-300 transition-colors hover:border-sky-400/20 hover:bg-slate-800/50 hover:text-slate-100"
               >
                 {isCollapsed ? (
-                  <ChevronRight size={13} className="shrink-0 text-slate-500 transition-colors group-hover:text-sky-300" />
+                  <ChevronRight size={13} className="shrink-0 text-slate-400 transition-colors group-hover:text-sky-300" />
                 ) : (
-                  <ChevronDown size={13} className="shrink-0 text-slate-500 transition-colors group-hover:text-sky-300" />
+                  <ChevronDown size={13} className="shrink-0 text-slate-400 transition-colors group-hover:text-sky-300" />
                 )}
                 <FolderTypeIcon name={node.name} path={node.path} expanded={!isCollapsed} size={14} />
                 <span className="truncate font-medium">{node.name}</span>
@@ -51,7 +51,7 @@ export function WorkspaceFileTree({
             type="button"
             onClick={() => handleOpenFile(node.path)}
             style={{ paddingLeft: `${26 + depth * 14}px` }}
-            className={`flex w-full items-center gap-1.5 rounded-md border py-1.5 pr-2 text-left text-[12.5px] transition-all ${
+            className={`flex w-full items-center gap-1.5 rounded-md border py-1.5 pr-2 text-left text-[12px] transition-all ${
               selected
                 ? 'border-sky-400/35 bg-sky-500/12 font-medium text-slate-100 shadow-[inset_2px_0_0_rgba(56,189,248,0.85),0_0_12px_rgba(56,189,248,0.08)]'
                 : 'border-transparent text-slate-300 hover:border-sky-400/18 hover:bg-slate-800/50 hover:text-slate-100'

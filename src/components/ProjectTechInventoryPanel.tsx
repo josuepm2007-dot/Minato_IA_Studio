@@ -382,9 +382,9 @@ export function ProjectTechInventoryPanel({
             <Layers size={14} className="text-[#A78BFA]" />
             <span>Estado tecnológico</span>
           </div>
-          <span className="font-mono text-[10.5px] text-[#98A8CA]">Solo en Firestore</span>
+          <span className="font-mono text-[11px] text-[#98A8CA]">Solo en Firestore</span>
         </div>
-        <p className="mt-1.5 text-[11.5px] leading-relaxed text-[#98A8CA]">
+        <p className="mt-1.5 text-[12px] leading-relaxed text-[#98A8CA]">
           Recupera los archivos locales del proyecto para ejecutar el análisis real de lenguajes, dependencias, configuraciones y recursos en disco.
         </p>
         {fallbackTechStack.length > 0 && (
@@ -392,7 +392,7 @@ export function ProjectTechInventoryPanel({
             {fallbackTechStack.slice(0, 6).map((tag) => (
               <span
                 key={tag}
-                className="rounded border border-[var(--border-hairline)] bg-[rgba(19,26,48,0.65)] px-2 py-0.5 font-mono text-[10.5px] text-[#98A8CA]"
+                className="rounded border border-[var(--border-hairline)] bg-[rgba(19,26,48,0.65)] px-2 py-0.5 font-mono text-[11px] text-[#98A8CA]"
               >
                 {tag}
               </span>
@@ -414,7 +414,7 @@ export function ProjectTechInventoryPanel({
             <RefreshCw size={13} className="animate-spin text-[#A78BFA]" />
             <span>Analizando estado tecnológico real...</span>
           </div>
-          <span className="font-mono text-[10.5px] text-[#64759B]">Escaneando archivos</span>
+          <span className="font-mono text-[11px] text-[#8EA0C2]">Escaneando archivos</span>
         </div>
         <div className="mt-2.5 grid grid-cols-3 gap-2">
           <div className="h-7 rounded-md bg-[rgba(167,139,250,0.08)]" />
@@ -444,7 +444,7 @@ export function ProjectTechInventoryPanel({
             </button>
           )}
         </div>
-        <p className="mt-1 text-[11.5px] text-amber-200/85">{error}</p>
+        <p className="mt-1 text-[12px] text-amber-200/85">{error}</p>
       </div>
     );
   }
@@ -490,7 +490,7 @@ export function ProjectTechInventoryPanel({
               <Icon size={14} />
             </span>
             <div className="min-w-0">
-              <h4 className="truncate text-[12.5px] font-semibold text-[#F1F5FF]">
+              <h4 className="truncate text-[12px] font-semibold text-[#F1F5FF]">
                 {title}
               </h4>
             </div>
@@ -551,7 +551,7 @@ export function ProjectTechInventoryPanel({
                       <GroupIcon size={12} className="shrink-0" />
                       <span>{group.title}</span>
                     </div>
-                    <span className="font-mono text-[10.5px] tabular-nums text-[#64759B]">
+                    <span className="font-mono text-[11px] tabular-nums text-[#8EA0C2]">
                       {group.items.length}
                     </span>
                   </div>
@@ -596,16 +596,16 @@ export function ProjectTechInventoryPanel({
                             </div>
 
                             <div className="shrink-0 text-right font-mono tabular-nums">
-                              <div className="text-[11.5px] font-semibold text-[#DDD6FE]">
+                              <div className="text-[12px] font-semibold text-[#DDD6FE]">
                                 {item.fileCount} {item.fileCount === 1 ? 'arch.' : 'archs.'}
                               </div>
-                              <div className="text-[10.5px] text-[#98A8CA]">
+                              <div className="text-[11px] text-[#98A8CA]">
                                 {formatBytes(item.totalBytes)}
                               </div>
                             </div>
                           </div>
 
-                          <div className="mt-3 flex items-center justify-between gap-2 border-t border-[rgba(148,163,214,0.1)] pt-2 font-mono text-[10.5px]">
+                          <div className="mt-3 flex items-center justify-between gap-2 border-t border-[rgba(148,163,214,0.1)] pt-2 font-mono text-[11px]">
                             <span
                               className="max-w-[42%] shrink-0 truncate text-[#C4B5FD]"
                               title={item.extensions.join(', ')}
@@ -614,13 +614,13 @@ export function ProjectTechInventoryPanel({
                             </span>
                             {sampleFile ? (
                               <span
-                                className="min-w-0 truncate text-right text-[#64759B]"
+                                className="min-w-0 truncate text-right text-[#8EA0C2]"
                                 title={item.sampleFiles.join(', ')}
                               >
                                 {sampleFile}
                               </span>
                             ) : (
-                              <span className="text-[#64759B]">—</span>
+                              <span className="text-[#8EA0C2]">—</span>
                             )}
                           </div>
                         </div>
@@ -683,14 +683,14 @@ export function ProjectTechInventoryPanel({
                   </div>
 
                   <div className="space-y-1 border-t border-[rgba(148,163,214,0.1)] pt-2">
-                    <div className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-[10.5px]">
+                    <div className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-[11px]">
                       {evidenceTags.map((tag) => (
                         <span
                           key={tag.label}
                           className={
                             tag.active
                               ? 'font-medium text-[#DDD6FE]'
-                              : 'text-[#64759B] line-through decoration-[#64759B]/50'
+                              : 'text-[#8EA0C2] line-through decoration-[#8EA0C2]/50'
                           }
                         >
                           {tag.active ? '✓ ' : ''}
@@ -700,7 +700,7 @@ export function ProjectTechInventoryPanel({
                     </div>
                     {fw.evidence.length > 0 && (
                       <div
-                        className="truncate font-mono text-[10.5px] text-[#64759B]"
+                        className="truncate font-mono text-[11px] text-[#8EA0C2]"
                         title={fw.evidence.join(' · ')}
                       >
                         {fw.evidence.join(' · ')}
@@ -721,7 +721,7 @@ export function ProjectTechInventoryPanel({
         depHeaderSummary,
         Package,
         <div className="space-y-3">
-          <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[var(--border-hairline)] bg-[rgba(8,12,26,0.68)] px-3 py-2 text-[11.5px]">
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[var(--border-hairline)] bg-[rgba(8,12,26,0.68)] px-3 py-2 text-[12px]">
             <div className="flex flex-wrap items-center gap-x-4 gap-y-1 tabular-nums text-[#CBD5E1]">
               <span>
                 Declaradas: <strong className="font-mono text-[#F1F5FF]">{depsSummary.totalCount}</strong>
@@ -767,7 +767,7 @@ export function ProjectTechInventoryPanel({
                   key={tab.id}
                   type="button"
                   onClick={() => setDepFilter(tab.id)}
-                  className={`rounded border px-2 py-0.5 text-[10.5px] font-medium tabular-nums transition-colors ${
+                  className={`rounded border px-2 py-0.5 text-[11px] font-medium tabular-nums transition-colors ${
                     depFilter === tab.id
                       ? 'border-[#A78BFA]/45 bg-[#8B5CF6]/20 text-[#DDD6FE]'
                       : 'border-transparent text-[#98A8CA] hover:bg-slate-800/60 hover:text-[#F1F5FF]'
@@ -780,7 +780,7 @@ export function ProjectTechInventoryPanel({
           </div>
 
           {envNote && (
-            <div className="flex items-start gap-2 rounded-lg border border-slate-500/28 bg-slate-800/35 px-3 py-2 text-[11.5px] text-slate-200">
+            <div className="flex items-start gap-2 rounded-lg border border-slate-500/28 bg-slate-800/35 px-3 py-2 text-[12px] text-slate-200">
               <Info size={14} className="mt-0.5 shrink-0 text-[#BAE6FD]" />
               <div className="min-w-0">
                 <span className="font-medium text-[#F1F5FF]">Verificación de instalación: </span>
@@ -803,8 +803,8 @@ export function ProjectTechInventoryPanel({
             </p>
           ) : (
             <div className="tahoe-table-wrap max-h-80 overflow-x-auto overflow-y-auto rounded-lg border border-[var(--border-hairline)]">
-              <table className="w-full min-w-[680px] border-collapse text-left text-[11.5px]">
-                <thead className="sticky top-0 z-10 bg-[#0d1224] text-[10.5px] tracking-wider text-[#98A8CA] uppercase">
+              <table className="w-full min-w-[680px] border-collapse text-left text-[12px]">
+                <thead className="sticky top-0 z-10 bg-[#0d1224] text-[11px] tracking-wider text-[#98A8CA] uppercase">
                   <tr className="border-b border-[var(--border-hairline)]">
                     <th className="w-[27%] px-3 py-2 font-semibold">Librería</th>
                     <th className="w-[15%] px-3 py-2 font-semibold">Versión</th>
@@ -829,7 +829,7 @@ export function ProjectTechInventoryPanel({
                             {dep.name}
                           </div>
                           {dep.description && (
-                            <div className="mt-0.5 text-[10.5px] leading-snug text-[#98A8CA]">
+                            <div className="mt-0.5 text-[11px] leading-snug text-[#98A8CA]">
                               {dep.description}
                             </div>
                           )}
@@ -837,14 +837,14 @@ export function ProjectTechInventoryPanel({
                         <td className="px-3 py-2 align-top font-mono tabular-nums text-[#C4B5FD]">
                           <div className="break-words">{dep.version || 'sin especificar'}</div>
                           {dep.lockfileVersion && dep.lockfileVersion !== dep.version && (
-                            <div className="mt-0.5 break-words text-[10px] text-[#64759B]">
+                            <div className="mt-0.5 break-words text-[10px] text-[#8EA0C2]">
                               lock: {dep.lockfileVersion}
                             </div>
                           )}
                         </td>
                         <td className="px-3 py-2 align-top text-[#CBD5E1]">
                           <div>{getDepTypeLabel(dep.dependencyType)}</div>
-                          <div className="font-mono text-[10px] text-[#64759B]">{dep.ecosystem}</div>
+                          <div className="font-mono text-[10px] text-[#8EA0C2]">{dep.ecosystem}</div>
                         </td>
                         <td className={`px-3 py-2 align-top font-medium ${statusInfo.className}`}>
                           <div className="inline-flex items-center gap-1.5">
@@ -863,7 +863,7 @@ export function ProjectTechInventoryPanel({
                             {usageText}
                           </div>
                           <div
-                            className="mt-0.5 break-all font-mono text-[10px] text-[#64759B]"
+                            className="mt-0.5 break-all font-mono text-[10px] text-[#8EA0C2]"
                             title={dep.sourceFile}
                           >
                             {dep.sourceFile}
@@ -905,11 +905,11 @@ export function ProjectTechInventoryPanel({
                       · {tool.name}
                     </span>
                   </div>
-                  <span className="font-mono text-[10.5px] text-[#98A8CA]">
+                  <span className="font-mono text-[11px] text-[#98A8CA]">
                     {tool.categoryLabel} · {tool.detectedType}
                   </span>
                 </div>
-                <p className="text-[11.5px] leading-relaxed text-[#CBD5E1]">{tool.role}</p>
+                <p className="text-[12px] leading-relaxed text-[#CBD5E1]">{tool.role}</p>
               </div>
             ))}
           </div>
@@ -935,20 +935,20 @@ export function ProjectTechInventoryPanel({
               >
                 <div className="flex items-center justify-between gap-2">
                   <div className="min-w-0">
-                    <div className="truncate text-[12.5px] font-semibold text-[#F1F5FF]">
+                    <div className="truncate text-[12px] font-semibold text-[#F1F5FF]">
                       {res.name}
                     </div>
-                    <div className="text-[10.5px] text-[#A78BFA]">{res.kindLabel}</div>
+                    <div className="text-[11px] text-[#A78BFA]">{res.kindLabel}</div>
                   </div>
                   <span className="shrink-0 font-mono text-[11px] tabular-nums text-[#C4B5FD]">
                     {res.fileCount} arch. · {formatBytes(res.totalBytes)}
                   </span>
                 </div>
-                <div className="font-mono text-[10.5px] text-[#98A8CA]">
+                <div className="font-mono text-[11px] text-[#98A8CA]">
                   {res.extensions.join(', ')}
                 </div>
                 {res.sampleFiles.length > 0 && (
-                  <div className="truncate font-mono text-[10.5px] text-[#64759B]" title={res.sampleFiles.join(', ')}>
+                  <div className="truncate font-mono text-[11px] text-[#8EA0C2]" title={res.sampleFiles.join(', ')}>
                     {res.sampleFiles.join(', ')}
                   </div>
                 )}
@@ -978,7 +978,7 @@ export function ProjectTechInventoryPanel({
                 key={cell.label}
                 className="rounded-lg border border-[var(--border-hairline)] bg-[rgba(8,12,26,0.72)] px-2.5 py-2"
               >
-                <div className="text-[10.5px] text-[#98A8CA]">{cell.label}</div>
+                <div className="text-[11px] text-[#98A8CA]">{cell.label}</div>
                 <div className="mt-0.5 font-mono text-[14px] font-semibold tabular-nums text-[#F1F5FF]">
                   {cell.value}
                 </div>
@@ -992,7 +992,7 @@ export function ProjectTechInventoryPanel({
                 Directorios principales
               </div>
               {inventory.structure.mainDirectories.length === 0 ? (
-                <p className="text-[11.5px] text-[#64759B]">Sin archivos detectados.</p>
+                <p className="text-[12px] text-[#8EA0C2]">Sin archivos detectados.</p>
               ) : (
                 <ul className="space-y-1 font-mono text-[11px]">
                   {inventory.structure.mainDirectories.slice(0, 10).map((dir) => (
@@ -1010,7 +1010,7 @@ export function ProjectTechInventoryPanel({
                 Extensiones detectadas
               </div>
               {inventory.structure.detectedExtensions.length === 0 ? (
-                <p className="text-[11.5px] text-[#64759B]">Sin extensiones detectadas.</p>
+                <p className="text-[12px] text-[#8EA0C2]">Sin extensiones detectadas.</p>
               ) : (
                 <div className="flex flex-wrap gap-1.5 font-mono text-[11px]">
                   {inventory.structure.detectedExtensions.slice(0, 18).map((ext) => (
@@ -1026,7 +1026,7 @@ export function ProjectTechInventoryPanel({
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[rgba(167,139,250,0.2)] bg-[rgba(139,92,246,0.08)] px-3 py-2 text-[11.5px] text-[#DDD6FE]">
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[rgba(167,139,250,0.2)] bg-[rgba(139,92,246,0.08)] px-3 py-2 text-[12px] text-[#DDD6FE]">
             <div className="flex items-center gap-2">
               <Lock size={13} className="shrink-0 text-[#A78BFA]" />
               <span>
@@ -1045,7 +1045,7 @@ export function ProjectTechInventoryPanel({
                 archivo(s) sensible(s) protegido(s) sin lectura
               </span>
             </div>
-            <span className="font-mono text-[10.5px] text-[#98A8CA]">
+            <span className="font-mono text-[11px] text-[#98A8CA]">
               {formatBytes(inventory.structure.totalAnalyzedBytes)} analizados
             </span>
           </div>
@@ -1071,10 +1071,10 @@ export function ProjectTechInventoryPanel({
             </span>
             <div className="min-w-0">
               <div className="flex items-center gap-2">
-                <span className="text-[11.5px] font-semibold tracking-wide text-[#E9D5FF] uppercase">
+                <span className="text-[12px] font-semibold tracking-wide text-[#E9D5FF] uppercase">
                   Estado tecnológico
                 </span>
-                <span className="font-mono text-[10.5px] tabular-nums text-[#98A8CA]">
+                <span className="font-mono text-[11px] tabular-nums text-[#98A8CA]">
                   {inventory.structure.totalAnalyzedFiles} arch. reales
                 </span>
               </div>
@@ -1122,7 +1122,7 @@ export function ProjectTechInventoryPanel({
             <span
               key={fw.id}
               title={`${fw.categoryLabel} (${fw.status === 'verified' ? 'Uso comprobado' : 'Solo declarada'})`}
-              className="inline-flex items-center gap-1 rounded-md border border-[#A78BFA]/35 bg-[#8B5CF6]/16 px-2 py-0.5 font-mono text-[10.5px] font-medium text-[#E9D5FF]"
+              className="inline-flex items-center gap-1 rounded-md border border-[#A78BFA]/35 bg-[#8B5CF6]/16 px-2 py-0.5 font-mono text-[11px] font-medium text-[#E9D5FF]"
             >
               <CheckCircle2 size={10} className={fw.status === 'verified' ? 'text-emerald-300' : 'text-amber-300'} />
               {fw.name}
@@ -1132,7 +1132,7 @@ export function ProjectTechInventoryPanel({
             <span
               key={lang.id}
               title={`${lang.kindLabel}: ${lang.fileCount} archivo(s)`}
-              className={`inline-flex items-center gap-1 rounded-md border px-2 py-0.5 font-mono text-[10.5px] tabular-nums ${getLanguageKindTone(lang.kind)}`}
+              className={`inline-flex items-center gap-1 rounded-md border px-2 py-0.5 font-mono text-[11px] tabular-nums ${getLanguageKindTone(lang.kind)}`}
             >
               <span>{lang.name}</span>
               <span className="opacity-75">{lang.fileCount}</span>
@@ -1146,21 +1146,21 @@ export function ProjectTechInventoryPanel({
         </div>
 
         {/* 5-category real metric counters */}
-        <div className="mt-2.5 grid grid-cols-5 gap-1.5 border-t border-[rgba(148,163,214,0.12)] pt-2 text-[10.5px] tabular-nums">
+        <div className="mt-2.5 grid grid-cols-5 gap-1.5 border-t border-[rgba(148,163,214,0.12)] pt-2 text-[11px] tabular-nums">
           <div className="min-w-0">
-            <div className="truncate text-[#64759B]">Leng./Fmt.</div>
+            <div className="truncate text-[#8EA0C2]">Leng./Fmt.</div>
             <div className="font-mono font-semibold text-[#F1F5FF]">
               {inventory.languagesAndFormats.length}
             </div>
           </div>
           <div className="min-w-0">
-            <div className="truncate text-[#64759B]">Tecnologías</div>
+            <div className="truncate text-[#8EA0C2]">Tecnologías</div>
             <div className="font-mono font-semibold text-[#DDD6FE]">
               {inventory.frameworksAndTechnologies.length}
             </div>
           </div>
           <div className="min-w-0">
-            <div className="truncate text-[#64759B]">Deps.</div>
+            <div className="truncate text-[#8EA0C2]">Deps.</div>
             <div
               className="font-mono font-semibold text-[#BAE6FD]"
               title={envNote || undefined}
@@ -1170,13 +1170,13 @@ export function ProjectTechInventoryPanel({
             </div>
           </div>
           <div className="min-w-0">
-            <div className="truncate text-[#64759B]">Configs</div>
+            <div className="truncate text-[#8EA0C2]">Configs</div>
             <div className="font-mono font-semibold text-[#F1F5FF]">
               {inventory.toolsAndConfig.length}
             </div>
           </div>
           <div className="min-w-0">
-            <div className="truncate text-[#64759B]">Recursos</div>
+            <div className="truncate text-[#8EA0C2]">Recursos</div>
             <div className="font-mono font-semibold text-[#F1F5FF]">
               {inventory.documentationAndResources.totalFiles}
             </div>
@@ -1207,7 +1207,7 @@ export function ProjectTechInventoryPanel({
                   >
                     Expandir todo
                   </button>
-                  <span aria-hidden="true" className="text-[#64759B]">·</span>
+                  <span aria-hidden="true" className="text-[#8EA0C2]">·</span>
                   <button
                     type="button"
                     onClick={collapseAllCategories}
@@ -1241,10 +1241,10 @@ export function ProjectTechInventoryPanel({
               <FileCode2 size={16} />
             </span>
             <div>
-              <h3 className="font-display text-[15.5px] font-semibold text-[#F1F5FF]">
+              <h3 className="font-display text-[14px] font-semibold text-[#F1F5FF]">
                 Estado tecnológico del proyecto
               </h3>
-              <p className="text-[11.5px] text-[#98A8CA]">
+              <p className="text-[12px] text-[#98A8CA]">
                 Inventario real calculado directamente desde los archivos en disco (no depende de metadatos declarativos).
               </p>
             </div>
@@ -1254,7 +1254,7 @@ export function ProjectTechInventoryPanel({
         <div className="flex flex-wrap items-center gap-2">
           <div className="text-right font-mono text-[11px] tabular-nums text-[#98A8CA]">
             <div>Última actualización: {formatAnalyzedAt(inventory.analyzedAt)}</div>
-            <div className="flex items-center justify-end gap-1 text-[10.5px] text-[#A78BFA]">
+            <div className="flex items-center justify-end gap-1 text-[11px] text-[#A78BFA]">
               <ShieldCheck size={11} />
               <span>Huella {inventory.fingerprint.slice(0, 10)}</span>
             </div>
@@ -1280,7 +1280,7 @@ export function ProjectTechInventoryPanel({
           <div className="mt-0.5 font-mono text-[17px] font-bold tabular-nums text-[#F1F5FF]">
             {inventory.structure.totalAnalyzedFiles}
           </div>
-          <div className="font-mono text-[10.5px] tabular-nums text-[#64759B]">
+          <div className="font-mono text-[11px] tabular-nums text-[#8EA0C2]">
             {inventory.structure.totalDirectories} carpeta(s)
           </div>
         </div>
@@ -1290,7 +1290,7 @@ export function ProjectTechInventoryPanel({
           <div className="mt-0.5 font-mono text-[17px] font-bold tabular-nums text-[#DDD6FE]">
             {inventory.languagesAndFormats.length}
           </div>
-          <div className="font-mono text-[10.5px] tabular-nums text-[#64759B]">
+          <div className="font-mono text-[11px] tabular-nums text-[#8EA0C2]">
             {programmingLangs.length} código/UI · {dataAndDocFormats.length} datos/docs
           </div>
         </div>
@@ -1300,7 +1300,7 @@ export function ProjectTechInventoryPanel({
           <div className="mt-0.5 font-mono text-[17px] font-bold tabular-nums text-[#C4B5FD]">
             {inventory.frameworksAndTechnologies.length}
           </div>
-          <div className="font-mono text-[10.5px] tabular-nums text-[#64759B]">
+          <div className="font-mono text-[11px] tabular-nums text-[#8EA0C2]">
             {inventory.frameworksAndTechnologies.filter((f) => f.status === 'verified').length} comprobada(s)
           </div>
         </div>
@@ -1310,7 +1310,7 @@ export function ProjectTechInventoryPanel({
           <div className="mt-0.5 font-mono text-[17px] font-bold tabular-nums text-[#BAE6FD]">
             {depsSummary.totalCount}
           </div>
-          <div className="truncate font-mono text-[10.5px] tabular-nums text-[#64759B]" title={overviewDepBreakdown}>
+          <div className="truncate font-mono text-[11px] tabular-nums text-[#8EA0C2]" title={overviewDepBreakdown}>
             {overviewDepBreakdown}
           </div>
         </div>
@@ -1320,7 +1320,7 @@ export function ProjectTechInventoryPanel({
           <div className="mt-0.5 font-mono text-[17px] font-bold tabular-nums text-[#F1F5FF]">
             {inventory.toolsAndConfig.length + inventory.documentationAndResources.totalFiles}
           </div>
-          <div className="font-mono text-[10.5px] tabular-nums text-[#64759B]">
+          <div className="font-mono text-[11px] tabular-nums text-[#8EA0C2]">
             {inventory.toolsAndConfig.length} configs · {inventory.documentationAndResources.totalFiles} recursos
           </div>
         </div>
@@ -1331,7 +1331,7 @@ export function ProjectTechInventoryPanel({
         <div className="relative min-w-0 flex-1 sm:max-w-sm">
           <Search
             size={13}
-            className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-[#64759B]"
+            className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-[#8EA0C2]"
           />
           <input
             type="text"
@@ -1345,14 +1345,14 @@ export function ProjectTechInventoryPanel({
           <button
             type="button"
             onClick={expandAllCategories}
-            className="btn-base px-2.5 py-1 text-[11.5px] text-[#C4B5FD]"
+            className="btn-base px-2.5 py-1 text-[12px] text-[#C4B5FD]"
           >
             Expandir todas
           </button>
           <button
             type="button"
             onClick={collapseAllCategories}
-            className="btn-base px-2.5 py-1 text-[11.5px] text-[#98A8CA]"
+            className="btn-base px-2.5 py-1 text-[12px] text-[#98A8CA]"
           >
             Contraer todas
           </button>

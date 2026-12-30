@@ -41,7 +41,7 @@ export function SmartRouterStrip({ liveRoutingAssignments, coordinationMode, liv
                     score {r.score}
                   </span>
                 </div>
-                <div className="mt-0.5 truncate font-mono text-[10.5px] text-indigo-300">
+                <div className="mt-0.5 truncate font-mono text-[11px] text-indigo-300">
                   {r.providerName} · {r.modelId}
                 </div>
                 <div className="mt-1 text-slate-400">{r.reason}</div>
@@ -83,13 +83,13 @@ export function OrchestratorPlanSection({ displayedPlan, effectiveStructuredPlan
                   <span>Plan del Orquestador</span>
                   {effectiveStructuredPlan && (
                     <>
-                      <span className="rounded border border-sky-500/35 bg-sky-500/10 px-2 py-0.5 font-mono text-[10.5px] text-sky-200">
+                      <span className="rounded border border-sky-500/35 bg-sky-500/10 px-2 py-0.5 font-mono text-[11px] text-sky-200">
                         {effectiveStructuredPlan.participatingAgents.length}/
                         {effectiveTotalCatalog} agentes · {effectiveStructuredPlan.waves.length} ola(s)
                       </span>
                       {effectiveStructuredPlan.coordinatorAgentName && (
                         <span
-                          className="rounded border border-indigo-500/35 bg-indigo-500/10 px-2 py-0.5 text-[10.5px] text-indigo-200"
+                          className="rounded border border-indigo-500/35 bg-indigo-500/10 px-2 py-0.5 text-[11px] text-indigo-200"
                           title="Agente coordinador responsable de planificación y supervisión"
                         >
                           Coord.: {effectiveStructuredPlan.coordinatorAgentName}
@@ -110,7 +110,7 @@ export function OrchestratorPlanSection({ displayedPlan, effectiveStructuredPlan
                   </button>
                 )}
               </div>
-              <p className="whitespace-pre-wrap text-[12.5px] leading-relaxed text-slate-300">
+              <p className="whitespace-pre-wrap text-[12px] leading-relaxed text-slate-300">
                 {displayedPlan ||
                   'Analizando capacidades de todo el catálogo y organizando equipo y olas...'}
               </p>
@@ -135,7 +135,7 @@ export function OrchestratorPlanSection({ displayedPlan, effectiveStructuredPlan
                 Intervención en tiempo real
               </div>
               {liveNotes.length > 0 && (
-                <div className="mb-2 max-h-20 space-y-1 overflow-y-auto text-[11.5px]">
+                <div className="mb-2 max-h-20 space-y-1 overflow-y-auto text-[12px]">
                   {liveNotes.map((n) => (
                     <div key={n.id} className="text-slate-300">
                       <span className="font-semibold text-sky-400">Tú:</span>{' '}
@@ -170,7 +170,7 @@ export function OrchestratorPlanSection({ displayedPlan, effectiveStructuredPlan
           </div>
 
           {showStructuredPlanDetails && effectiveStructuredPlan && (
-            <div className="grid grid-cols-1 gap-3 border-t border-[var(--border-hairline)] pt-3 text-[11.5px] md:grid-cols-2 xl:grid-cols-3">
+            <div className="grid grid-cols-1 gap-3 border-t border-[var(--border-hairline)] pt-3 text-[12px] md:grid-cols-2 xl:grid-cols-3">
               <div className="rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-input)] p-2.5">
                 <div className="font-semibold text-sky-300">1–3. Objetivo, Requisitos y Dominios</div>
                 <p className="mt-1 text-slate-300">{effectiveStructuredPlan.objective}</p>
@@ -218,7 +218,7 @@ export function OrchestratorPlanSection({ displayedPlan, effectiveStructuredPlan
           )}
 
           {effectiveStructuredPlan?.sharedPlan && (
-            <div className="border-t border-[var(--border-hairline)] pt-2.5 text-[11.5px]">
+            <div className="border-t border-[var(--border-hairline)] pt-2.5 text-[12px]">
               <div className="font-semibold text-sky-300">
                 Plan compartido del equipo (dueños y contratos)
               </div>
@@ -254,7 +254,7 @@ export function OrchestratorPlanSection({ displayedPlan, effectiveStructuredPlan
           )}
 
           {effectiveTeamAdaptations.length > 0 && (
-            <div className="flex flex-wrap items-center gap-2 border-t border-[var(--border-hairline)] pt-2.5 text-[11.5px]">
+            <div className="flex flex-wrap items-center gap-2 border-t border-[var(--border-hairline)] pt-2.5 text-[12px]">
               <span className="font-semibold text-emerald-300">Adaptación dinámica en vivo:</span>
               {effectiveTeamAdaptations.map((ev, idx) => (
                 <span
@@ -312,7 +312,7 @@ export function TouchedFilesSection({ effectiveTouchedFiles, onOpenLiveStudio, r
             <button
               type="button"
               onClick={() => onOpenLiveStudio(resolvedRunProjectPath)}
-              className="btn-base btn-primary py-1 text-[11.5px]"
+              className="btn-base btn-primary py-1 text-[12px]"
             >
               <Code2 size={13} />
               Abrir código y vista previa en Live Studio
@@ -332,7 +332,7 @@ export function TouchedFilesSection({ effectiveTouchedFiles, onOpenLiveStudio, r
               type="button"
               disabled={applyingToLiveStudio}
               onClick={() => handleApplyRunToLiveStudio(true)}
-              className="btn-base btn-primary py-1 text-[11.5px]"
+              className="btn-base btn-primary py-1 text-[12px]"
             >
               {applyingToLiveStudio ? (
                 <Loader2 size={13} className="animate-spin" />
@@ -405,7 +405,7 @@ export function SupervisorCheckpointStrip({ liveSupervisorEvents, lastCheckpoint
                           Boolean(displayedHistoryRun.interruption?.interrupted)
                       )
                     }
-                    className="btn-base py-1 text-[11.5px] text-emerald-300"
+                    className="btn-base py-1 text-[12px] text-emerald-300"
                   >
                     <RotateCcw size={12} />
                     Reanudar desde checkpoint
@@ -417,7 +417,7 @@ export function SupervisorCheckpointStrip({ liveSupervisorEvents, lastCheckpoint
                 onClick={() =>
                   handleRunSupervisorDiagnosis(liveSupervisorEvents[0]?.incident.id)
                 }
-                className="btn-base py-1 text-[11.5px] text-amber-200"
+                className="btn-base py-1 text-[12px] text-amber-200"
               >
                 {repairingIncident ? (
                   <Loader2 size={12} className="animate-spin" />
@@ -430,7 +430,7 @@ export function SupervisorCheckpointStrip({ liveSupervisorEvents, lastCheckpoint
                 <button
                   type="button"
                   onClick={onOpenIntelligence}
-                  className="btn-base py-1 text-[11.5px] text-sky-300"
+                  className="btn-base py-1 text-[12px] text-sky-300"
                 >
                   Ver System Intelligence
                 </button>
@@ -438,7 +438,7 @@ export function SupervisorCheckpointStrip({ liveSupervisorEvents, lastCheckpoint
             </div>
           </div>
           {(liveInterruptionInfo || displayedHistoryRun?.interruption?.interrupted) && (
-            <div className="mt-2 rounded-lg border border-amber-500/35 bg-amber-500/10 px-3 py-2 text-[11.5px] text-amber-100 space-y-1">
+            <div className="mt-2 rounded-lg border border-amber-500/35 bg-amber-500/10 px-3 py-2 text-[12px] text-amber-100 space-y-1">
               <div className="font-semibold text-amber-200">
                 Ejecución interrumpida con continuidad preservada:{' '}
                 {liveInterruptionInfo?.reason || displayedHistoryRun?.interruption?.reason}
@@ -473,7 +473,7 @@ export function SupervisorCheckpointStrip({ liveSupervisorEvents, lastCheckpoint
             </div>
           )}
           {liveSupervisorEvents.length > 0 && (
-            <div className="mt-2 max-h-28 space-y-1 overflow-y-auto border-t border-[var(--border-hairline)] pt-2 text-[11.5px]">
+            <div className="mt-2 max-h-28 space-y-1 overflow-y-auto border-t border-[var(--border-hairline)] pt-2 text-[12px]">
               {liveSupervisorEvents.slice(0, 4).map((evItem, idx) => (
                 <div
                   key={`${evItem.incident.id}-${idx}`}
@@ -485,7 +485,7 @@ export function SupervisorCheckpointStrip({ liveSupervisorEvents, lastCheckpoint
                     </span>{' '}
                     <span>{evItem.message || evItem.incident.probableCause}</span>
                   </span>
-                  <span className="font-mono text-[10.5px] text-slate-500">
+                  <span className="font-mono text-[11px] text-slate-400">
                     {`${evItem.incident.origin} · ${evItem.incident.finalStatus}`}
                   </span>
                 </div>
@@ -531,7 +531,7 @@ export function EngineeringOverviewSection({ running, displayedRunId, paused, di
               <span className="font-semibold text-slate-100">
                 Ciclo de Ingeniería (10 fases)
               </span>
-              <span className="rounded border border-slate-700 bg-slate-900 px-2 py-0.5 font-mono text-[10.5px] text-sky-300">
+              <span className="rounded border border-slate-700 bg-slate-900 px-2 py-0.5 font-mono text-[11px] text-sky-300">
                 {`Estado: ${
                   running
                     ? paused
@@ -564,19 +564,19 @@ export function EngineeringOverviewSection({ running, displayedRunId, paused, di
                 </span>
               </span>
               {running && (
-                <span className="rounded border border-indigo-500/35 bg-indigo-500/10 px-2 py-0.5 text-[10.5px] text-indigo-200">
+                <span className="rounded border border-indigo-500/35 bg-indigo-500/10 px-2 py-0.5 text-[11px] text-indigo-200">
                   {`Etapa: ${liveStageLabel}`}
                 </span>
               )}
               {effectiveEngineering?.qualityGateReportId && (
-                <span className="rounded border border-teal-500/35 bg-teal-500/10 px-2 py-0.5 font-mono text-[10.5px] text-teal-300">
+                <span className="rounded border border-teal-500/35 bg-teal-500/10 px-2 py-0.5 font-mono text-[11px] text-teal-300">
                   Gate: {effectiveEngineering.qualityGateReportId}
                 </span>
               )}
               {effectiveEngineering?.approvalState &&
                 effectiveEngineering.approvalState !== 'not_required' && (
                   <span
-                    className={`rounded border px-2 py-0.5 font-mono text-[10.5px] ${
+                    className={`rounded border px-2 py-0.5 font-mono text-[11px] ${
                       effectiveEngineering.approvalState === 'approved'
                         ? 'border-emerald-500/35 bg-emerald-500/10 text-emerald-300'
                         : effectiveEngineering.approvalState === 'rejected'
@@ -637,14 +637,14 @@ export function EngineeringOverviewSection({ running, displayedRunId, paused, di
                   <span
                     key={st.id}
                     title={st.note || st.label}
-                    className={`rounded border px-2 py-0.5 font-mono text-[10.5px] ${
+                    className={`rounded border px-2 py-0.5 font-mono text-[11px] ${
                       isCurrent
                         ? 'border-indigo-400 bg-indigo-500/20 font-semibold text-indigo-100'
                         : st.status === 'completed'
                           ? 'border-emerald-500/35 bg-emerald-500/10 text-emerald-300'
                           : st.status === 'failed'
                             ? 'border-rose-500/35 bg-rose-500/10 text-rose-300'
-                            : 'border-slate-800 bg-slate-900/60 text-slate-500'
+                            : 'border-slate-800 bg-slate-900/60 text-slate-400'
                     }`}
                   >
                     {`${st.label}${st.durationMs > 0 ? ` (${formatMsReadable(st.durationMs)})` : ''}`}
@@ -664,12 +664,12 @@ export function EngineeringOverviewSection({ running, displayedRunId, paused, di
               return (
                 <span
                   key={ph}
-                  className={`rounded border px-2 py-0.5 font-mono text-[10.5px] ${
+                  className={`rounded border px-2 py-0.5 font-mono text-[11px] ${
                     isCurrent
                       ? 'border-sky-400 bg-sky-500/20 font-semibold text-sky-200'
                       : isDone
                         ? 'border-emerald-500/35 bg-emerald-500/10 text-emerald-300'
-                        : 'border-slate-800 bg-slate-900/60 text-slate-500'
+                        : 'border-slate-800 bg-slate-900/60 text-slate-400'
                   }`}
                 >
                   {ph}
@@ -705,7 +705,7 @@ export function EngineeringOverviewSection({ running, displayedRunId, paused, di
                 key={t.id}
                 type="button"
                 onClick={() => setInspectionTab(t.id)}
-                className={`inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1 text-[11.5px] font-medium ${
+                className={`inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1 text-[12px] font-medium ${
                   inspectionTab === t.id
                     ? 'border-sky-500/45 bg-sky-500/15 text-sky-200'
                     : 'border-[var(--border-hairline)] bg-[var(--bg-input)] text-slate-400 hover:text-slate-200'

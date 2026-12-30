@@ -71,18 +71,18 @@ function CodeBlock({ lang, code }: { lang: string; code: string }) {
 
   return (
     <div className="my-3 overflow-hidden rounded-lg border border-slate-800 bg-[#070a11]">
-      <div className="flex items-center justify-between border-b border-slate-800/80 bg-[#0d121d] px-3.5 py-1.5 text-[11.5px] text-slate-400">
+      <div className="flex items-center justify-between border-b border-slate-800/80 bg-[#0d121d] px-3.5 py-1.5 text-[12px] text-slate-400">
         <span className="font-mono">{lang || 'code'}</span>
         <button
           type="button"
           onClick={handleCopy}
-          className="inline-flex items-center gap-1.5 rounded px-2 py-0.5 text-[11.5px] text-slate-300 transition-colors hover:bg-slate-800 hover:text-white"
+          className="inline-flex items-center gap-1.5 rounded px-2 py-0.5 text-[12px] text-slate-300 transition-colors hover:bg-slate-800 hover:text-white"
         >
           {copied ? <Check size={12} className="text-emerald-400" /> : <Copy size={12} />}
           <span>{copied ? 'Copiado' : 'Copiar'}</span>
         </button>
       </div>
-      <pre className="overflow-x-auto p-3.5 font-mono text-[12.5px] leading-relaxed text-slate-200">
+      <pre className="overflow-x-auto p-3.5 font-mono text-[12px] leading-relaxed text-slate-200">
         <code>{code}</code>
       </pre>
     </div>
@@ -155,7 +155,7 @@ export function MarkdownView({ content }: { content: string }) {
               if (/^[-*]\s+/.test(trimmed)) {
                 return (
                   <div key={lIdx} className="flex gap-2.5 pl-2">
-                    <span className="text-slate-500">•</span>
+                    <span className="text-slate-400">•</span>
                     <span>{renderInline(trimmed.replace(/^[-*]\s+/, ''))}</span>
                   </div>
                 );

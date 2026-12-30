@@ -48,7 +48,7 @@ export function DashboardTelemetrySection({
     <>
       {/* MINATO 4.6.0 Real Execution Telemetry */}
       {v46Stats && (
-        <div className="glass-card rounded-2xl p-5 sm:p-6">
+        <div className="glass-card rounded-xl p-5 sm:p-6">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <span className="text-sm font-semibold text-white">
               Ejecución Real & Telemetría (MINATO 4.6.0)
@@ -129,7 +129,7 @@ export function DashboardTelemetrySection({
 
       {/* Two-column layout: Live Activity / SSE + Execution History with Receipt 3.0 */}
       <div className="grid grid-cols-1 gap-5 xl:grid-cols-2">
-        <div className="glass-card flex h-full flex-col rounded-2xl p-5 sm:p-6">
+        <div className="glass-card flex h-full flex-col rounded-xl p-5 sm:p-6">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <span className="flex items-center gap-2 text-sm font-semibold text-white">
               <Activity size={16} className="text-cyan-300" /> Actividad reciente & Stream
@@ -172,7 +172,7 @@ export function DashboardTelemetrySection({
                   <div className="min-w-0 flex-1">
                     <div>
                       <span className="font-semibold text-violet-200">{a.engine}</span>
-                      <span className="mx-1.5 text-slate-500">·</span>
+                      <span className="mx-1.5 text-slate-400">·</span>
                       <span className="text-slate-200">{a.action}</span>
                     </div>
                     <div className="mt-1 truncate text-[11px] text-slate-400">{a.detail}</div>
@@ -188,7 +188,7 @@ export function DashboardTelemetrySection({
           </div>
         </div>
 
-        <div className="glass-card flex h-full flex-col rounded-2xl p-5 sm:p-6">
+        <div className="glass-card flex h-full flex-col rounded-xl p-5 sm:p-6">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <span className="flex items-center gap-2 text-sm font-semibold text-white">
               <FileCheck2 size={16} className="text-violet-300" /> Historial & Evidencias ({tasks.length})
@@ -258,7 +258,7 @@ export function DashboardTelemetrySection({
 
       {/* External Repository Audit Matrix */}
       {repoAudit.length > 0 && (
-        <div className="glass-card rounded-2xl p-5 sm:p-6">
+        <div className="glass-card rounded-xl p-5 sm:p-6">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <span className="text-sm font-semibold text-white">
               Auditoría de repositorios externos ({repoAudit.length})

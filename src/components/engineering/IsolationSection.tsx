@@ -65,7 +65,7 @@ export function IsolationSection({
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2">
             <FolderGit2 size={15} className="text-sky-400" />
-            <h3 className="text-[13.5px] font-semibold text-slate-100">
+            <h3 className="text-[14px] font-semibold text-slate-100">
               Aislamiento de Workspace (Git Worktree)
             </h3>
           </div>
@@ -90,7 +90,7 @@ export function IsolationSection({
             <div className="font-mono text-[11px] font-semibold">
               Modo: {worktreeAvailability.mode}
             </div>
-            <div className="mt-1 text-[11.5px]">
+            <div className="mt-1 text-[12px]">
               {worktreeAvailability.reason}
             </div>
           </div>
@@ -122,15 +122,15 @@ export function IsolationSection({
                 className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-input)] p-2.5"
               >
                 <div className="min-w-0 flex-1">
-                  <div className="flex flex-wrap items-center gap-1.5 font-mono text-[11.5px] text-sky-300">
+                  <div className="flex flex-wrap items-center gap-1.5 font-mono text-[12px] text-sky-300">
                     <span className="truncate">{wt.branchName || wt.worktreePath}</span>
                     {wt.isMain && (
-                      <span className="rounded border border-slate-700 bg-slate-900 px-1.5 py-0.5 text-[9.5px] text-slate-300">
+                      <span className="rounded border border-slate-700 bg-slate-900 px-1.5 py-0.5 text-[11px] text-slate-300">
                         main
                       </span>
                     )}
                     {wt.dirty && (
-                      <span className="rounded border border-amber-500/35 bg-amber-500/15 px-1.5 py-0.5 text-[9.5px] text-amber-300">
+                      <span className="rounded border border-amber-500/35 bg-amber-500/15 px-1.5 py-0.5 text-[11px] text-amber-300">
                         dirty
                       </span>
                     )}
@@ -178,7 +178,7 @@ export function IsolationSection({
         {worktreeDiff && (
           <div className="rounded-lg border border-sky-500/30 bg-slate-950/70 p-3">
             <div className="mb-1.5 flex items-center justify-between gap-2">
-              <span className="font-mono text-[11.5px] font-semibold text-sky-300">
+              <span className="font-mono text-[12px] font-semibold text-sky-300">
                 Diff Worktree: {worktreeDiff.branchName} · Commits ahead:{' '}
                 {worktreeDiff.aheadCommits} · Archivos:{' '}
                 {worktreeDiff.changedFiles.length}
@@ -191,7 +191,7 @@ export function IsolationSection({
                 Cerrar
               </button>
             </div>
-            <pre className="max-h-52 overflow-auto font-mono text-[10.5px] text-slate-300">
+            <pre className="max-h-52 overflow-auto font-mono text-[11px] text-slate-300">
               {worktreeDiff.diff || 'Sin cambios respecto a la rama base.'}
             </pre>
           </div>
@@ -203,13 +203,13 @@ export function IsolationSection({
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2">
             <Archive size={15} className="text-indigo-400" />
-            <h3 className="text-[13.5px] font-semibold text-slate-100">
+            <h3 className="text-[14px] font-semibold text-slate-100">
               Persistencia Versionada, Checksums y Rollback
             </h3>
           </div>
           {persistenceHealth && (
             <span
-              className={`rounded border px-2 py-0.5 font-mono text-[10.5px] ${
+              className={`rounded border px-2 py-0.5 font-mono text-[11px] ${
                 persistenceHealth.healthy
                   ? 'border-emerald-500/35 bg-emerald-500/10 text-emerald-300'
                   : 'border-rose-500/35 bg-rose-500/10 text-rose-300'
@@ -238,7 +238,7 @@ export function IsolationSection({
                   </div>
                   <div className="flex items-center gap-2">
                     <span
-                      className={`font-mono text-[10.5px] ${
+                      className={`font-mono text-[11px] ${
                         s.checksumValid ? 'text-emerald-400' : 'text-rose-400'
                       }`}
                     >
@@ -262,7 +262,7 @@ export function IsolationSection({
                 Backups automáticos y manuales ({persistenceHealth.backups.length})
               </h4>
               {persistenceHealth.backups.length === 0 ? (
-                <div className="text-[11.5px] text-slate-500">
+                <div className="text-[12px] text-slate-400">
                   Aún no hay backups creados. Usa "Checkpoint" arriba para crear uno verificable.
                 </div>
               ) : (
@@ -276,7 +276,7 @@ export function IsolationSection({
                         <div className="truncate font-mono text-[11px] text-slate-200">
                           {b.id}
                         </div>
-                        <div className="font-mono text-[10px] text-slate-500">
+                        <div className="font-mono text-[10px] text-slate-400">
                           {b.storeName} · v{b.schemaVersion} · {b.sizeBytes}B ·{' '}
                           {new Date(b.createdAt).toLocaleString()}
                         </div>

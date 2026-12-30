@@ -1055,3 +1055,7 @@ Blocked aplicable con diff, limpiar ERROR en Live Studio, deduplicación, contad
 ## Fase 31 · Reintento automático con otro modelo gratis (local, sin publicar, 2026-12-30)
 
 Cuota 429/saturación 503/timeout/proveedor caído saltan ya a otro modelo gratis confirmado y rápido de otro proveedor (`server/freeRetryPolicy.ts`, máx. 3 candidatos alternativos por llamada, anti-bucle declarado; UNLIMITED sin tope de tokens). Nunca paga/desconocido/inválido/aislado; locales solo verificados; probatorios solo sin rápido confirmado y lentos nunca. Clasificación manual Gratis/Paga/Inválido persistida en servidor por la ruta existente (sin rutas nuevas, 401). Solo bloquea si todos fallan, con reporte de probados y causas en tarjeta/síntesis. Pruebas `tests/fase31ReintentoGratis.test.ts` (9).
+
+## Fase 33 · Visual (local, sin publicar, 2026-12-30)
+
+Tokens únicos (acento violeta, semánticos, foco violeta), grises AA 4.5:1, tipografía entera 11/12/14/18/26 sin decimales, tres radios md/lg/xl y progreso en violeta con rojo solo para error. Sin tocar lógica. Pruebas `tests/fase33Visual.test.ts`.

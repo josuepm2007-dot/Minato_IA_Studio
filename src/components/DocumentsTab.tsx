@@ -557,14 +557,14 @@ export function DocumentsTab({
         <div className="relative max-w-md">
           <Search
             size={13}
-            className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-slate-500"
+            className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-slate-400"
           />
           <input
             type="text"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             placeholder="Buscar por nombre, tipo o contenido extraído..."
-            className="field-input w-full py-1.5 pl-8 text-[12.5px]"
+            className="field-input w-full py-1.5 pl-8 text-[12px]"
           />
         </div>
       </div>
@@ -615,13 +615,13 @@ export function DocumentsTab({
               {ragHits.map((hit) => (
                 <div
                   key={hit.chunkId}
-                  className="rounded-lg border border-slate-800 bg-slate-950/60 p-2.5 text-[11.5px]"
+                  className="rounded-lg border border-slate-800 bg-slate-950/60 p-2.5 text-[12px]"
                 >
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <span className="font-mono font-semibold text-teal-300">
                       [{hit.sourceType}] {hit.title}
                     </span>
-                    <div className="flex items-center gap-2 font-mono text-[10.5px] text-slate-400">
+                    <div className="flex items-center gap-2 font-mono text-[11px] text-slate-400">
                       <span>score: {hit.score.toFixed(2)}</span>
                       {hit.isStale && (
                         <span className="inline-flex items-center gap-1 text-amber-300">
@@ -640,11 +640,11 @@ export function DocumentsTab({
 
         {filtered.length === 0 ? (
           <div className="mx-auto flex max-w-xl flex-col items-center rounded-xl border border-dashed border-slate-800 p-10 text-center">
-            <FileCheck2 size={28} className="mb-3 text-slate-600" />
+            <FileCheck2 size={28} className="mb-3 text-slate-400" />
             <h3 className="text-[14px] font-semibold text-slate-200">
               Sin documentos en la biblioteca
             </h3>
-            <p className="mt-1.5 text-[12.5px] text-slate-400">
+            <p className="mt-1.5 text-[12px] text-slate-400">
               Crea un nuevo documento MD, TXT o JSON directamente aquí, o sube PDFs, hojas de cálculo, ZIP, SQLite, imágenes o código fuente.
             </p>
           </div>
@@ -670,7 +670,7 @@ export function DocumentsTab({
                             v{versionCount}
                           </span>
                         </div>
-                        <div className="tabular-nums mt-0.5 text-[11.5px] text-slate-400">
+                        <div className="tabular-nums mt-0.5 text-[12px] text-slate-400">
                           {doc.formatName} · {doc.categoryName} ·{' '}
                           {formatBytes(doc.size)} ·{' '}
                           <span className={val.colorClass}>{val.label}</span>
@@ -687,12 +687,12 @@ export function DocumentsTab({
                       </button>
                     </div>
 
-                    <p className="line-clamp-3 rounded-md border border-[var(--border-hairline)] bg-[var(--bg-input)] p-2.5 font-mono text-[11.5px] leading-relaxed text-slate-300">
+                    <p className="line-clamp-3 rounded-md border border-[var(--border-hairline)] bg-[var(--bg-input)] p-2.5 font-mono text-[12px] leading-relaxed text-slate-300">
                       {doc.extractedPreview ||
                         doc.extractedText ||
                         'Sin texto extraíble (¿PDF escaneado?): no se puede buscar en RAG.'}
                     </p>
-                    <div className="flex flex-wrap gap-1.5 text-[10.5px]">
+                    <div className="flex flex-wrap gap-1.5 text-[11px]">
                       {documentTextStatus(doc) !== 'ok' && (
                         <span className="rounded border border-amber-500/40 bg-amber-500/10 px-1.5 py-0.5 text-amber-200">
                           {documentTextStatusLabel(documentTextStatus(doc))}
@@ -815,7 +815,7 @@ export function DocumentsTab({
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm">
           <form
             onSubmit={handleSaveEditor}
-            className="flex max-h-[90vh] w-full max-w-3xl flex-col overflow-hidden rounded-2xl border border-teal-500/35 bg-[#0B1220] shadow-2xl"
+            className="flex max-h-[90vh] w-full max-w-3xl flex-col overflow-hidden rounded-xl border border-teal-500/35 bg-[#0B1220] shadow-2xl"
           >
             <div className="flex items-center justify-between border-b border-slate-800 px-5 py-3.5">
               <div className="flex items-center gap-2">
@@ -947,7 +947,7 @@ export function DocumentsTab({
       {/* Version History & Diff Modal */}
       {versionsDoc && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm">
-          <div className="flex max-h-[90vh] w-full max-w-4xl flex-col overflow-hidden rounded-2xl border border-indigo-500/35 bg-[#0B1220] shadow-2xl">
+          <div className="flex max-h-[90vh] w-full max-w-4xl flex-col overflow-hidden rounded-xl border border-indigo-500/35 bg-[#0B1220] shadow-2xl">
             <div className="flex items-center justify-between border-b border-slate-800 px-5 py-3.5">
               <div className="flex items-center gap-2">
                 <History size={16} className="text-indigo-400" />
@@ -955,7 +955,7 @@ export function DocumentsTab({
                   <h3 className="text-[14px] font-semibold text-slate-100">
                     Historial de versiones · {versionsDoc.filename}
                   </h3>
-                  <p className="text-[11.5px] text-slate-400">
+                  <p className="text-[12px] text-slate-400">
                     Snapshots inmutables con hash SHA-256 · Restaurar crea una nueva versión sin borrar el historial
                   </p>
                 </div>
@@ -986,7 +986,7 @@ export function DocumentsTab({
                           key={v.version}
                           type="button"
                           onClick={() => setSelectedVersion(v)}
-                          className={`w-full rounded-lg border px-3 py-2 text-left text-[11.5px] transition-colors ${
+                          className={`w-full rounded-lg border px-3 py-2 text-left text-[12px] transition-colors ${
                             active
                               ? 'border-indigo-500/50 bg-indigo-500/15 text-slate-100'
                               : 'border-slate-800 bg-slate-900/50 text-slate-300 hover:border-slate-700'
@@ -994,14 +994,14 @@ export function DocumentsTab({
                         >
                           <div className="flex items-center justify-between gap-2 font-mono">
                             <span className="font-semibold text-indigo-300">v{v.version}</span>
-                            <span className="text-[10px] text-slate-500">
+                            <span className="text-[10px] text-slate-400">
                               {new Date(v.savedAt).toLocaleString()}
                             </span>
                           </div>
                           <div className="mt-0.5 truncate text-[11px] text-slate-300">
                             {v.summary || 'Snapshot'}
                           </div>
-                          <div className="mt-0.5 font-mono text-[10px] text-slate-500">
+                          <div className="mt-0.5 font-mono text-[10px] text-slate-400">
                             {v.author} · {v.contentHash.slice(0, 10)}
                           </div>
                         </button>
@@ -1022,7 +1022,7 @@ export function DocumentsTab({
                         type="button"
                         disabled={restoringVersion !== null}
                         onClick={() => void handleRestoreVersion(selectedVersion)}
-                        className="btn-base border-amber-500/45 bg-amber-500/15 py-1 text-[11.5px] text-amber-200 hover:bg-amber-500/25"
+                        className="btn-base border-amber-500/45 bg-amber-500/15 py-1 text-[12px] text-amber-200 hover:bg-amber-500/25"
                       >
                         <RotateCcw size={12} />
                         {restoringVersion === selectedVersion.version
@@ -1062,7 +1062,7 @@ export function DocumentsTab({
                   <button
                     type="button"
                     onClick={() => void handleDownloadOriginal(versionsDoc)}
-                    className="btn-base py-1 text-[11.5px] text-teal-200"
+                    className="btn-base py-1 text-[12px] text-teal-200"
                   >
                     <Download size={11} />
                     Descargar original
@@ -1071,7 +1071,7 @@ export function DocumentsTab({
                 <button
                   type="button"
                   onClick={() => void handleDownloadDocument(versionsDoc, 'md')}
-                  className="btn-base py-1 text-[11.5px]"
+                  className="btn-base py-1 text-[12px]"
                 >
                   <Download size={11} />
                   Descargar .md
@@ -1079,7 +1079,7 @@ export function DocumentsTab({
                 <button
                   type="button"
                   onClick={() => void handleDownloadDocument(versionsDoc, 'txt')}
-                  className="btn-base py-1 text-[11.5px]"
+                  className="btn-base py-1 text-[12px]"
                 >
                   <Download size={11} />
                   Descargar .txt
@@ -1087,7 +1087,7 @@ export function DocumentsTab({
                 <button
                   type="button"
                   onClick={() => void handleDownloadDocument(versionsDoc, 'json')}
-                  className="btn-base py-1 text-[11.5px]"
+                  className="btn-base py-1 text-[12px]"
                 >
                   <Download size={11} />
                   Descargar .json

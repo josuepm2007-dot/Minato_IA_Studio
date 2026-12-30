@@ -47,7 +47,7 @@ export function WorkspaceExplorerView({
           <aside className="surface-panel flex w-72 shrink-0 flex-col border-r">
             <div className="space-y-2.5 border-b border-slate-800/80 p-3.5">
               <div className="flex items-center justify-between">
-                <span className="text-[12.5px] font-semibold text-slate-300">
+                <span className="text-[12px] font-semibold text-slate-300">
                   Explorador de proyecto
                 </span>
                 <button
@@ -65,7 +65,7 @@ export function WorkspaceExplorerView({
                 value={activePath}
                 onChange={(e) => handleSelectProject(e.target.value)}
                 aria-label="Seleccionar proyecto autorizado"
-                className="field-input w-full py-1.5 text-[12.5px]"
+                className="field-input w-full py-1.5 text-[12px]"
               >
                 {projects.length === 0 ? (
                   <option value="">Ningún proyecto activo</option>
@@ -83,13 +83,13 @@ export function WorkspaceExplorerView({
                 value={filter}
                 onChange={(e) => handleFilterChange(e.target.value)}
                 placeholder="Filtrar archivos..."
-                className="field-input w-full py-1.5 text-[12.5px]"
+                className="field-input w-full py-1.5 text-[12px]"
               />
             </div>
 
             <div className="min-h-0 flex-1 overflow-y-auto p-2">
               {tree.length === 0 ? (
-                <p className="p-3 text-[12.5px] text-slate-500">Sin archivos.</p>
+                <p className="p-3 text-[12px] text-slate-400">Sin archivos.</p>
               ) : (
                 <WorkspaceFileTree nodes={tree} depth={0} filter={filter} collapsedDirs={collapsedDirs} toggleDir={toggleDir} currentFile={currentFile} handleOpenFile={handleOpenFile} />
               )}
@@ -135,7 +135,7 @@ export function WorkspaceExplorerView({
                 </span>
                 {isDirty && (
                   <>
-                    <span className="text-slate-600" aria-hidden="true">
+                    <span className="text-slate-400" aria-hidden="true">
                       ·
                     </span>
                     <span className="shrink-0 text-[12px] font-medium text-amber-400">
@@ -202,11 +202,11 @@ export function WorkspaceExplorerView({
                 />
               ) : (
                 <div className="flex h-full flex-col items-center justify-center rounded-lg border border-dashed border-slate-800/80 bg-[#070a11]/60 px-6 text-center">
-                  <FileCode2 size={24} className="mb-3 text-slate-600" />
+                  <FileCode2 size={24} className="mb-3 text-slate-400" />
                   <h3 className="text-[14px] font-semibold text-slate-300">
                     Ningún archivo abierto
                   </h3>
-                  <p className="mt-1.5 max-w-sm text-[13px] text-slate-500">
+                  <p className="mt-1.5 max-w-sm text-[13px] text-slate-400">
                     Selecciona cualquier archivo del explorador lateral para inspeccionarlo, editarlo o enviarlo al chat.
                   </p>
                 </div>
@@ -217,15 +217,15 @@ export function WorkspaceExplorerView({
               <div className="mb-1.5 text-[12px] font-semibold text-slate-400">
                 Registro de operaciones
               </div>
-              <div className="h-24 overflow-y-auto font-mono text-[11.5px] leading-relaxed text-slate-400">
+              <div className="h-24 overflow-y-auto font-mono text-[12px] leading-relaxed text-slate-400">
                 {operations.length === 0 ? (
-                  <span className="text-slate-600">
+                  <span className="text-slate-400">
                     Sin operaciones registradas.
                   </span>
                 ) : (
                   operations.map((op, i) => (
                     <div key={i} className="truncate">
-                      <span className="tabular-nums text-slate-500">
+                      <span className="tabular-nums text-slate-400">
                         {op.timestamp}
                       </span>{' '}
                       · <span className="text-slate-300">{op.action}</span> ·{' '}

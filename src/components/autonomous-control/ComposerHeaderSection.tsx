@@ -59,7 +59,7 @@ export function ComposerHeaderSection({
             }
           }}
           placeholder="Ej: Inspecciona el workspace, verifica estado git, abre https://example.com y genera resumen"
-          className="field-input flex-1 rounded-xl px-4 py-2.5 text-xs text-white placeholder:text-slate-500"
+          className="field-input flex-1 rounded-xl px-4 py-2.5 text-xs text-white placeholder:text-slate-400"
         />
         <button
           type="button"
@@ -94,7 +94,7 @@ export function ComposerHeaderSection({
       <label
         className={`inline-flex items-center gap-2.5 text-xs ${
           !hasActiveProject || intentPreview?.explicitWriteForbidden
-            ? 'cursor-not-allowed text-slate-500'
+            ? 'cursor-not-allowed text-slate-400'
             : 'cursor-pointer text-slate-300'
         }`}
       >

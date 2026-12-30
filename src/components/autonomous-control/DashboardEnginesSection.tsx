@@ -18,7 +18,7 @@ export function DashboardEnginesSection({
     <>
       {/* Engine Status Cards */}
       <div className="grid grid-cols-1 gap-4 md:grid-cols-3 sm:gap-5">
-        <div className="glass-card flex h-full flex-col rounded-2xl p-5 sm:p-6">
+        <div className="glass-card flex h-full flex-col rounded-xl p-5 sm:p-6">
           <div className="flex items-center justify-between gap-2">
             <span className="flex items-center gap-2 text-sm font-semibold text-white">
               <Monitor size={16} className="shrink-0 text-violet-300" /> Computer Use
@@ -38,7 +38,7 @@ export function DashboardEnginesSection({
           </div>
         </div>
 
-        <div className="glass-card flex h-full flex-col rounded-2xl p-5 sm:p-6">
+        <div className="glass-card flex h-full flex-col rounded-xl p-5 sm:p-6">
           <div className="flex items-center justify-between gap-2">
             <span className="flex items-center gap-2 text-sm font-semibold text-white">
               <Globe size={16} className="shrink-0 text-cyan-300" /> Browser Automation
@@ -59,7 +59,7 @@ export function DashboardEnginesSection({
           </div>
         </div>
 
-        <div className="glass-card flex h-full flex-col rounded-2xl p-5 sm:p-6">
+        <div className="glass-card flex h-full flex-col rounded-xl p-5 sm:p-6">
           <div className="flex items-center justify-between gap-2">
             <span className="flex items-center gap-2 text-sm font-semibold text-white">
               <Wrench size={16} className="shrink-0 text-violet-300" /> MCP + ACP + Skills
@@ -78,7 +78,7 @@ export function DashboardEnginesSection({
       </div>
 
       {snapshot.budgetSnapshot && (
-        <div className="glass-card rounded-2xl p-5 sm:p-6">
+        <div className="glass-card rounded-xl p-5 sm:p-6">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
               <h3 className="text-sm font-semibold text-white">
@@ -165,7 +165,7 @@ export function DashboardEnginesSection({
       )}
 
       {(snapshot.providerRecoverySnapshot || snapshot.providerAvailabilitySnapshot) && (
-        <div className="glass-card rounded-2xl p-5 sm:p-6">
+        <div className="glass-card rounded-xl p-5 sm:p-6">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
               <h3 className="text-sm font-semibold text-white">
@@ -245,12 +245,12 @@ export function DashboardEnginesSection({
                     </div>
                   </div>
                   {prov.cooldownUntil && (
-                    <div className="text-[10.5px] text-amber-300">
+                    <div className="text-[11px] text-amber-300">
                       Cooldown activo hasta {new Date(prov.cooldownUntil).toLocaleTimeString()} ({prov.cooldownReason || 'límite temporal'})
                     </div>
                   )}
                   {prov.recentErrors.length > 0 && (
-                    <div className="truncate text-[10.5px] text-rose-300">
+                    <div className="truncate text-[11px] text-rose-300">
                       Último error ({prov.recentErrors[0].errorType}): {prov.recentErrors[0].message}
                     </div>
                   )}
@@ -263,7 +263,7 @@ export function DashboardEnginesSection({
             <div className="mt-3 space-y-1 border-t border-slate-800/80 pt-2.5 text-[11px] text-slate-300">
               <div className="font-semibold text-slate-200">Cambios automáticos recientes</div>
               {snapshot.providerAvailabilitySnapshot.recentSwitches.slice(0, 4).map((sw) => (
-                <div key={sw.id} className="flex flex-wrap items-center justify-between gap-2 text-[10.5px] text-slate-400">
+                <div key={sw.id} className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-400">
                   <span>
                     {sw.fromProvider}/{sw.fromModel} → {sw.toProvider}/{sw.toModel} · {sw.reason}
                   </span>

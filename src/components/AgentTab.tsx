@@ -656,7 +656,7 @@ export function AgentTab({
       <div className="surface-canvas flex min-h-0 flex-col border-b border-[var(--border-hairline)] lg:border-r lg:border-b-0">
         <div className="flex min-h-12 flex-wrap items-center justify-between gap-2 border-b border-[var(--border-hairline)] px-5 py-2.5">
           <div className="flex items-center gap-2.5">
-            <h2 className="text-[13.5px] font-semibold text-slate-100">
+            <h2 className="text-[14px] font-semibold text-slate-100">
               Agente de programación
             </h2>
             <select
@@ -664,7 +664,7 @@ export function AgentTab({
               value={effectiveProvider}
               onChange={(e) => onSelectProvider(e.target.value)}
               aria-label="Proveedor del agente"
-              className="field-input py-1 text-[11.5px]"
+              className="field-input py-1 text-[12px]"
             >
               {availableProviders.length === 0 ? (
                 <option value="">Sin proveedores</option>
@@ -685,12 +685,12 @@ export function AgentTab({
               </span>
             )}
           </div>
-          <span className="font-mono text-[11.5px] text-sky-400">{status}</span>
+          <span className="font-mono text-[12px] text-sky-400">{status}</span>
         </div>
 
         <div className="min-h-0 flex-1 space-y-5 overflow-y-auto p-5">
           <section className="space-y-3">
-            <label className="block text-[12.5px] font-medium text-slate-300">
+            <label className="block text-[12px] font-medium text-slate-300">
               Instrucción para el agente
             </label>
             <textarea
@@ -814,7 +814,7 @@ export function AgentTab({
       {/* Right Column: Proposals, Diff Preview & Rollback */}
       <div className="surface-panel flex min-h-0 flex-col">
         <div className="flex min-h-12 flex-wrap items-center justify-between gap-2 border-b border-[var(--border-hairline)] px-5 py-2.5">
-          <span className="text-[13.5px] font-semibold text-slate-200">
+          <span className="text-[14px] font-semibold text-slate-200">
             Revisión de cambios y diff
           </span>
           <button
@@ -835,7 +835,7 @@ export function AgentTab({
             </div>
             <div className="max-h-32 overflow-y-auto rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-input)] p-1">
               {proposals.length === 0 ? (
-                <p className="px-3 py-2 text-[12.5px] text-slate-500">
+                <p className="px-3 py-2 text-[12px] text-slate-400">
                   Aún no hay propuestas generadas.
                 </p>
               ) : (
@@ -933,7 +933,7 @@ export function AgentTab({
                   );
                 })
               ) : (
-                <span className="block px-3 py-1 text-slate-500">
+                <span className="block px-3 py-1 text-slate-400">
                   Genera un diff para inspeccionar los cambios antes de guardarlos.
                 </span>
               )}
@@ -950,7 +950,7 @@ export function AgentTab({
                 <button
                   type="button"
                   onClick={onRefreshBackups}
-                  className="btn-base py-1 text-[11.5px]"
+                  className="btn-base py-1 text-[12px]"
                 >
                   Actualizar
                 </button>
@@ -958,7 +958,7 @@ export function AgentTab({
                   type="button"
                   disabled={!effectiveBackupId}
                   onClick={handleRestoreBackup}
-                  className="btn-base py-1 text-[11.5px]"
+                  className="btn-base py-1 text-[12px]"
                 >
                   <RotateCcw size={12} />
                   Restaurar
@@ -967,7 +967,7 @@ export function AgentTab({
             </div>
             <div className="max-h-28 overflow-y-auto rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-input)] p-1">
               {backups.length === 0 ? (
-                <p className="px-3 py-2 text-[12px] text-slate-500">
+                <p className="px-3 py-2 text-[12px] text-slate-400">
                   Sin backups para este proyecto.
                 </p>
               ) : (
@@ -976,7 +976,7 @@ export function AgentTab({
                     key={b.id}
                     type="button"
                     onClick={() => setSelectedBackupId(b.id)}
-                    className={`flex w-full items-center justify-between rounded px-2.5 py-1.5 text-left font-mono text-[11.5px] ${
+                    className={`flex w-full items-center justify-between rounded px-2.5 py-1.5 text-left font-mono text-[12px] ${
                       effectiveBackupId === b.id
                         ? 'bg-indigo-500/20 text-slate-100'
                         : 'text-slate-400 hover:bg-slate-800/50'
@@ -985,7 +985,7 @@ export function AgentTab({
                     <span className="truncate">
                       {b.timestamp} · {b.relative_path}
                     </span>
-                    <span className="tabular-nums ml-2 shrink-0 text-slate-500">
+                    <span className="tabular-nums ml-2 shrink-0 text-slate-400">
                       {b.size} B
                     </span>
                   </button>

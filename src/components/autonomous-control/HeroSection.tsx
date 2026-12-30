@@ -26,7 +26,7 @@ export function HeroSection({
 }: HeroSectionProps) {
   // Hero Banner — Dark Neon Glass
   return (
-    <div className="tahoe-hero rounded-2xl p-5 sm:p-6">
+    <div className="tahoe-hero rounded-xl p-5 sm:p-6">
       <div className="flex flex-col gap-5 lg:flex-row lg:items-center lg:justify-between">
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-2.5 text-xs font-medium uppercase tracking-wider text-cyan-300/90">

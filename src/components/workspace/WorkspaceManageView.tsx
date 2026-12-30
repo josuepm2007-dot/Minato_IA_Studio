@@ -87,11 +87,11 @@ export function WorkspaceManageView({
                     {(activeProjectId
                       ? managedProject.projectId === activeProjectId
                       : Boolean(activePath) && managedProject.path === activePath) ? (
-                      <span className="rounded border border-[#00BFFF]/35 bg-[#00BFFF]/15 px-2 py-0.5 text-[10.5px] font-semibold text-[#7DD3FC]">
+                      <span className="rounded border border-[#00BFFF]/35 bg-[#00BFFF]/15 px-2 py-0.5 text-[11px] font-semibold text-[#7DD3FC]">
                         Proyecto activo
                       </span>
                     ) : (
-                      <span className="rounded border border-slate-600 bg-slate-800/80 px-2 py-0.5 text-[10.5px] text-slate-300">
+                      <span className="rounded border border-slate-600 bg-slate-800/80 px-2 py-0.5 text-[11px] text-slate-300">
                         No es el activo
                       </span>
                     )}
@@ -105,7 +105,7 @@ export function WorkspaceManageView({
                       <Star size={15} className={managedProject.favorite ? 'fill-amber-300 text-amber-300' : ''} />
                     </button>
                     {isGhostProject(managedProject) && !isRemoteOnlyProject(managedProject) && (
-                      <span className="rounded border border-rose-400/45 bg-rose-500/15 px-2 py-0.5 text-[10.5px] font-semibold text-rose-200">
+                      <span className="rounded border border-rose-400/45 bg-rose-500/15 px-2 py-0.5 text-[11px] font-semibold text-rose-200">
                         Carpeta ausente
                       </span>
                     )}
@@ -116,7 +116,7 @@ export function WorkspaceManageView({
                       {managedProject.status}
                     </span>
                     <span
-                      className={`rounded border px-2 py-0.5 text-[10.5px] font-medium ${getSyncBadgeInfo(managedProject).className}`}
+                      className={`rounded border px-2 py-0.5 text-[11px] font-medium ${getSyncBadgeInfo(managedProject).className}`}
                     >
                       {getSyncBadgeInfo(managedProject).label}
                     </span>
@@ -126,14 +126,14 @@ export function WorkspaceManageView({
                       return (
                         <span
                           title={persistBadge.title}
-                          className={`rounded border px-2 py-0.5 text-[10.5px] font-medium ${persistBadge.className}`}
+                          className={`rounded border px-2 py-0.5 text-[11px] font-medium ${persistBadge.className}`}
                         >
                           {persistBadge.label}
                         </span>
                       );
                     })()}
                   </div>
-                  <p className="mt-0.5 font-mono text-[11.5px] text-slate-500">
+                  <p className="mt-0.5 font-mono text-[12px] text-slate-400">
                     {managedProject.path || `ID remoto: ${managedProject.projectId}`}
                     {managedProject.lastRemoteBackupAt
                       ? ` · Último respaldo remoto: ${formatDateShort(managedProject.lastRemoteBackupAt)}`
@@ -142,7 +142,7 @@ export function WorkspaceManageView({
                       ? ` · Versión remota: ${managedProject.lastRemoteVersionId}`
                       : ''}
                   </p>
-                  <p className="mt-0.5 text-[11.5px] text-slate-400">
+                  <p className="mt-0.5 text-[12px] text-slate-400">
                     {!isRemoteOnlyProject(managedProject) && !isGhostProject(managedProject)
                       ? `${formatProjectBytes(projectSizeBytes(managedProject))} en disco (sin node_modules/.git) · último cambio ${formatDateShort(managedProject.diskUpdatedAt || managedProject.updatedAt)} · `
                       : ''}
@@ -316,7 +316,7 @@ export function WorkspaceManageView({
                               projectType: e.target.value as ProjectType,
                             })
                           }
-                          className="field-input w-full text-[12.5px]"
+                          className="field-input w-full text-[12px]"
                         >
                           {PROJECT_TYPES.map((t) => (
                             <option key={t.value} value={t.value}>
@@ -337,7 +337,7 @@ export function WorkspaceManageView({
                               status: e.target.value as ProjectStatus,
                             })
                           }
-                          className="field-input w-full text-[12.5px]"
+                          className="field-input w-full text-[12px]"
                         >
                           {PROJECT_STATUSES.map((s) => (
                             <option key={s} value={s}>
@@ -359,7 +359,7 @@ export function WorkspaceManageView({
                       onChange={(e) =>
                         setEditMeta({ ...editMeta, description: e.target.value })
                       }
-                      className="field-input w-full text-[12.5px]"
+                      className="field-input w-full text-[12px]"
                     />
                   </div>
 
@@ -374,7 +374,7 @@ export function WorkspaceManageView({
                         onChange={(e) =>
                           setEditMeta({ ...editMeta, goal: e.target.value })
                         }
-                        className="field-input w-full text-[12.5px]"
+                        className="field-input w-full text-[12px]"
                       />
                     </div>
                     <div className="space-y-1">
@@ -387,7 +387,7 @@ export function WorkspaceManageView({
                         onChange={(e) =>
                           setEditMeta({ ...editMeta, techStack: e.target.value })
                         }
-                        className="field-input w-full text-[12.5px]"
+                        className="field-input w-full text-[12px]"
                       />
                     </div>
                   </div>
@@ -406,7 +406,7 @@ export function WorkspaceManageView({
                         })
                       }
                       placeholder="Reglas arquitectónicas, convenciones o contexto que los agentes deben respetar en este proyecto..."
-                      className="field-input w-full text-[12.5px]"
+                      className="field-input w-full text-[12px]"
                     />
                   </div>
 
@@ -433,7 +433,7 @@ export function WorkspaceManageView({
                       type="button"
                       disabled={busyAction}
                       onClick={handleSaveProjectMeta}
-                      className="btn-base btn-primary py-1.5 text-[12.5px]"
+                      className="btn-base btn-primary py-1.5 text-[12px]"
                     >
                       <Save size={13} />
                       Guardar cambios del proyecto
@@ -459,7 +459,7 @@ export function WorkspaceManageView({
                           </option>
                         ))}
                       </select>
-                      <span className="text-[12px] text-slate-500">→</span>
+                      <span className="text-[12px] text-slate-400">→</span>
                       <select
                         value={diffTo}
                         onChange={(e) => setDiffTo(e.target.value)}
@@ -496,13 +496,13 @@ export function WorkspaceManageView({
                   {versionDiffs && (
                     <div className="surface-panel rounded-xl border p-4">
                       <div className="mb-2 flex items-center justify-between">
-                        <h4 className="text-[12.5px] font-semibold text-sky-300">
+                        <h4 className="text-[12px] font-semibold text-sky-300">
                           Diferencias entre versiones ({versionDiffs.length} cambio(s))
                         </h4>
                         <button
                           type="button"
                           onClick={() => setVersionDiffs(null)}
-                          className="text-[11.5px] text-slate-400 hover:text-slate-200"
+                          className="text-[12px] text-slate-400 hover:text-slate-200"
                         >
                           Cerrar
                         </button>
@@ -512,7 +512,7 @@ export function WorkspaceManageView({
                           Sin diferencias de archivos entre estas versiones.
                         </p>
                       ) : (
-                        <ul className="space-y-1 font-mono text-[11.5px]">
+                        <ul className="space-y-1 font-mono text-[12px]">
                           {versionDiffs.map((d) => (
                             <li key={d.path} className="flex items-center gap-2">
                               <span
@@ -536,7 +536,7 @@ export function WorkspaceManageView({
 
                   <div className="space-y-2">
                     {versions.length === 0 ? (
-                      <div className="surface-panel rounded-xl border p-6 text-center text-[12.5px] text-slate-400">
+                      <div className="surface-panel rounded-xl border p-6 text-center text-[12px] text-slate-400">
                         Sin instantáneas de versión registradas todavía.
                       </div>
                     ) : (
@@ -562,7 +562,7 @@ export function WorkspaceManageView({
                                 </span>
                               )}
                             </div>
-                            <div className="mt-1 text-[11.5px] text-slate-400">
+                            <div className="mt-1 text-[12px] text-slate-400">
                               {v.summary} · {v.fileCount} archivo(s) · {v.actorName} ·{' '}
                               {formatDateShort(v.createdAt)}
                               {v.treeHash ? ` · SHA ${v.treeHash.slice(0, 10)}` : ''}
@@ -597,7 +597,7 @@ export function WorkspaceManageView({
                       >
                         <div className="flex items-start justify-between gap-2">
                           <div>
-                            <h4 className="text-[13.5px] font-semibold text-sky-300">
+                            <h4 className="text-[14px] font-semibold text-sky-300">
                               {item.query}
                             </h4>
                             <div className="mt-0.5 text-[11px] text-slate-400">
@@ -664,7 +664,7 @@ export function WorkspaceManageView({
                     )}
                   </div>
                   {projectConversations.length === 0 ? (
-                    <p className="text-[12.5px] text-slate-400">
+                    <p className="text-[12px] text-slate-400">
                       Aún no hay conversaciones vinculadas a este proyecto.
                     </p>
                   ) : (
@@ -674,7 +674,7 @@ export function WorkspaceManageView({
                           key={c.id}
                           type="button"
                           onClick={() => onOpenConversation?.(c.id)}
-                          className="flex w-full items-center justify-between rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-input)] px-3 py-2 text-left text-[12.5px] hover:border-sky-500/40"
+                          className="flex w-full items-center justify-between rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-input)] px-3 py-2 text-left text-[12px] hover:border-sky-500/40"
                         >
                           <span className="truncate font-medium text-slate-200">
                             {c.title}
@@ -712,17 +712,17 @@ export function WorkspaceManageView({
                     </div>
                     <div className="rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-input)] p-3">
                       <div className="text-[11px] text-slate-400">Último guardado</div>
-                      <div className="mt-1 font-mono text-[11.5px] text-slate-200">
+                      <div className="mt-1 font-mono text-[12px] text-slate-200">
                         {formatDateShort(
                           activitySummary?.lastSavedAt || managedProject.lastSavedAt
                         )}
                       </div>
                     </div>
                   </div>
-                  <div className="space-y-1 font-mono text-[11.5px] text-slate-400">
+                  <div className="space-y-1 font-mono text-[12px] text-slate-400">
                     {(activitySummary?.recentOperations || operations).map((op, i) => (
                       <div key={i} className="truncate">
-                        <span className="text-slate-500">{op.timestamp}</span> ·{' '}
+                        <span className="text-slate-400">{op.timestamp}</span> ·{' '}
                         <span className="text-slate-200">{op.action}</span> ·{' '}
                         {op.target} · {op.detail}
                       </div>
