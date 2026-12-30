@@ -245,7 +245,27 @@ export const SESSION_COOKIE_NAME = 'minato_session';
 export const CSRF_COOKIE_NAME = 'minato_csrf';
 export const BOOT_COOKIE_NAME = 'minato_boot';
 
-export type SessionRole = 'workspace' | 'admin';
+export type SessionRole = 'workspace' | 'admin' | 'api';
+
+/**
+ * Fase 42 · Alcance mínimo de MINATO_API_TOKEN (separado del admin).
+ *
+ * El token API estático es una credencial de acceso programático con
+ * alcance `api:workspace`: equivale a una sesión `workspace` local
+ * (ownerUid `local`, sin UID Firebase) para usar la API general.
+ * NO otorga privilegios admin plenos:
+ * - su rol es `api`, nunca `admin`;
+ * - no pasa `requireAdminAccess` ni operaciones que exijan admin,
+ *   aunque se presente también como `x-minato-admin-secret`;
+ * - no puede acuñar una sesión admin en `/api/auth/session`;
+ * - no puede reclamar un UID ajeno (`x-minato-uid`/ownerUid != local).
+ * El privilegio admin exige MINATO_ADMIN_SECRET (secreto distinto) o
+ * una sesión admin emitida con ese secreto. Si solo se configura
+ * MINATO_API_TOKEN, las operaciones admin quedan inaccesibles por
+ * diseño hasta definir MINATO_ADMIN_SECRET.
+ */
+export const API_TOKEN_SCOPES = ['api:workspace'] as const;
+export type ApiTokenScope = (typeof API_TOKEN_SCOPES)[number];
 
 export type ApprovalScope =
   | 'agent_preview'
@@ -309,6 +329,10 @@ export interface SessionRecord {
   email?: string;
   emailVerified?: boolean;
   role: SessionRole;
+  /** Fase 42: origen de la credencial; `api_token` = MINATO_API_TOKEN. */
+  authKind?: 'session' | 'api_token';
+  /** Fase 42: alcances concedidos (solo token API; ver API_TOKEN_SCOPES). */
+  scopes?: readonly string[];
   csrfToken: string;
   exp: number;
   createdAt: number;
@@ -788,9 +812,13 @@ export function inspectSessionToken(token: string): SessionRecord | null {
   const staticSecret = process.env.MINATO_API_TOKEN?.trim();
   if (staticSecret && staticSecret.length >= 16 && token) {
     if (timingSafeEqualStr(token, staticSecret)) {
+      // Fase 42: alcance mínimo `api:workspace`, nunca admin (ver
+      // API_TOKEN_SCOPES). Sin UID: ownerUid resuelve a `local`.
       return {
         sid: 'static-api-token',
-        role: 'admin',
+        role: 'api',
+        authKind: 'api_token',
+        scopes: API_TOKEN_SCOPES,
         csrfToken: hashPayload(`csrf:${staticSecret}`).slice(0, 32),
         exp: Date.now() + SESSION_TTL_MS,
         createdAt: Date.now(),
@@ -1005,18 +1033,28 @@ export function revokeSessionToken(token: string): void {
   }
 }
 
+/**
+ * Fase 42: solo MINATO_ADMIN_SECRET es credencial admin.
+ * MINATO_API_TOKEN ya NO se acepta aquí (antes otorgaba admin pleno);
+ * su alcance es `api:workspace` (ver API_TOKEN_SCOPES).
+ */
 export function verifyAdminCredential(secret: string): boolean {
   const clean = String(secret || '').trim();
   if (!clean) return false;
   const configuredAdmin = process.env.MINATO_ADMIN_SECRET?.trim();
-  const configuredToken = process.env.MINATO_API_TOKEN?.trim();
   if (configuredAdmin && configuredAdmin.length >= 12) {
     if (timingSafeEqualStr(clean, configuredAdmin)) return true;
   }
-  if (configuredToken && configuredToken.length >= 16) {
-    if (timingSafeEqualStr(clean, configuredToken)) return true;
-  }
   return false;
+}
+
+/** Fase 42: ¿la sesión viene del token API estático (alcance mínimo)? */
+export function isApiTokenSession(
+  session: SessionRecord | undefined | null
+): boolean {
+  return Boolean(
+    session && (session.authKind === 'api_token' || session.role === 'api')
+  );
 }
 
 export function issuePreviewToken(
@@ -1349,10 +1387,16 @@ export function requireAdminAccess(
     res.status(401).json({ error: 'Sesión requerida.' });
     return;
   }
+  // Fase 42: MINATO_API_TOKEN no cuenta como secreto admin. Además, una
+  // sesión de token API nunca pasa por la vía local sin secreto: siempre
+  // exige MINATO_ADMIN_SECRET válido en x-minato-admin-secret.
   const hasConfiguredAdminSecret = Boolean(
-    process.env.MINATO_ADMIN_SECRET?.trim() || process.env.MINATO_API_TOKEN?.trim()
+    process.env.MINATO_ADMIN_SECRET?.trim()
   );
-  if (hasConfiguredAdminSecret && session.role !== 'admin') {
+  if (
+    session.role !== 'admin' &&
+    (hasConfiguredAdminSecret || isApiTokenSession(session))
+  ) {
     const providedAdminHeader = String(req.headers['x-minato-admin-secret'] || '').trim();
     if (!verifyAdminCredential(providedAdminHeader)) {
       res.status(403).json({

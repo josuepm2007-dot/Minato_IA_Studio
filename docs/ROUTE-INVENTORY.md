@@ -37,9 +37,9 @@ Generado por `node scripts/route-inventory.mjs` (Fase 3, 2026-12-27). No editar 
 
 | Método | Ruta | Autenticación | Origen |
 |---|---|---|---|
-| GET | `*` | pública | server.ts:1006 |
-| GET | `/` | pública | server.ts:965 |
-| GET | `/@vite/client` | pública | server.ts:917 |
+| GET | `*` | pública | server.ts:1015 |
+| GET | `/` | pública | server.ts:974 |
+| GET | `/@vite/client` | pública | server.ts:926 |
 | POST | `/api/agent/analyze` | autenticada | server/routes/agent.ts:100 |
 | POST | `/api/agent/analyze-syntax` | autenticada | server/routes/agent.ts:641 |
 | POST | `/api/agent/apply` | autenticada | server/routes/agent.ts:475 |
@@ -54,11 +54,11 @@ Generado por `node scripts/route-inventory.mjs` (Fase 3, 2026-12-27). No editar 
 | GET | `/api/agents` | autenticada | server/routes/globalChat.ts:280 |
 | POST | `/api/agents` | autenticada | server/routes/globalChat.ts:285 |
 | DELETE | `/api/agents/:id` | autenticada | server/routes/globalChat.ts:317 |
-| POST | `/api/approvals/confirm` | autenticada | server.ts:582 |
-| POST | `/api/auth/firebase` | pública | server.ts:432 |
-| POST | `/api/auth/logout` | pública | server.ts:544 |
-| GET | `/api/auth/session` | pública | server.ts:400 |
-| POST | `/api/auth/session` | pública | server.ts:477 |
+| POST | `/api/approvals/confirm` | autenticada | server.ts:591 |
+| POST | `/api/auth/firebase` | pública | server.ts:441 |
+| POST | `/api/auth/logout` | pública | server.ts:553 |
+| GET | `/api/auth/session` | pública | server.ts:409 |
+| POST | `/api/auth/session` | pública | server.ts:486 |
 | POST | `/api/autonomous/acp/cancel` | autenticada | server/routes/autonomous.ts:1135 |
 | GET | `/api/autonomous/acp/compatibility` | autenticada | server/routes/autonomous.ts:1131 |
 | GET | `/api/autonomous/activity` | autenticada | server/routes/autonomous.ts:1239 |
@@ -233,7 +233,7 @@ Generado por `node scripts/route-inventory.mjs` (Fase 3, 2026-12-27). No editar 
 | GET | `/api/global-sessions` | autenticada | server/routes/globalChat.ts:328 |
 | POST | `/api/global-sessions` | autenticada | server/routes/globalChat.ts:333 |
 | DELETE | `/api/global-sessions/:id` | autenticada | server/routes/globalChat.ts:346 |
-| GET | `/api/health` | pública | server.ts:391 |
+| GET | `/api/health` | pública | server.ts:400 |
 | GET | `/api/intelligence/checkpoints` | autenticada | server/routes/intelligence.ts:1076 |
 | POST | `/api/intelligence/client-error` | autenticada | server/routes/intelligence.ts:540 |
 | POST | `/api/intelligence/db/design` | autenticada | server/routes/intelligence.ts:1123 |
@@ -274,9 +274,9 @@ Generado por `node scripts/route-inventory.mjs` (Fase 3, 2026-12-27). No editar 
 | GET | `/api/live-studio/events` | autenticada | server/routes/liveStudio.ts:1752 |
 | POST | `/api/live-studio/exec` | autenticada | server/routes/liveStudio.ts:2116 |
 | POST | `/api/live-studio/folder/create` | autenticada | server/routes/liveStudio.ts:1950 |
-| GET | `/api/live-studio/incidents` | autenticada | server.ts:746 |
-| GET | `/api/live-studio/journal` | autenticada | server.ts:730 |
-| POST | `/api/live-studio/journal` | autenticada | server.ts:754 |
+| GET | `/api/live-studio/incidents` | autenticada | server.ts:755 |
+| GET | `/api/live-studio/journal` | autenticada | server.ts:739 |
+| POST | `/api/live-studio/journal` | autenticada | server.ts:763 |
 | POST | `/api/live-studio/package-json/repair` | autenticada | server/routes/liveStudio.ts:2662 |
 | POST | `/api/live-studio/preview-token` | autenticada | server/routes/liveStudio.ts:2418 |
 | POST | `/api/live-studio/rename` | autenticada | server/routes/liveStudio.ts:2002 |
@@ -314,28 +314,28 @@ Generado por `node scripts/route-inventory.mjs` (Fase 3, 2026-12-27). No editar 
 | PATCH | `/api/memory/:id` | autenticada | server/routes/studio.ts:468 |
 | GET | `/api/memory/search` | autenticada | server/routes/studio.ts:422 |
 | GET | `/api/providers` | autenticada | server/routes/providers.ts:370 |
-| POST | `/api/providers` | autenticada | server/routes/providers.ts:581 |
-| DELETE | `/api/providers/:name` | autenticada | server/routes/providers.ts:793 |
-| POST | `/api/providers/:name/keys` | autenticada | server/routes/providers.ts:694 |
-| DELETE | `/api/providers/:name/keys/:keyId` | autenticada | server/routes/providers.ts:746 |
-| PATCH | `/api/providers/:name/keys/:keyId` | autenticada | server/routes/providers.ts:722 |
-| POST | `/api/providers/:name/keys/:keyId/test` | autenticada | server/routes/providers.ts:768 |
-| POST | `/api/providers/:name/reset-health` | autenticada | server/routes/providers.ts:387 |
-| GET | `/api/providers/catalog` | autenticada | server/routes/providers.ts:471 |
-| POST | `/api/providers/discover` | autenticada | server/routes/providers.ts:559 |
-| POST | `/api/providers/health-check` | autenticada | server/routes/providers.ts:405 |
-| GET | `/api/providers/live-catalog` | autenticada | server/routes/providers.ts:493 |
-| POST | `/api/providers/live-catalog/approve` | autenticada | server/routes/providers.ts:508 |
-| POST | `/api/providers/live-catalog/dismiss` | autenticada | server/routes/providers.ts:547 |
+| POST | `/api/providers` | autenticada | server/routes/providers.ts:583 |
+| DELETE | `/api/providers/:name` | autenticada | server/routes/providers.ts:795 |
+| POST | `/api/providers/:name/keys` | autenticada | server/routes/providers.ts:696 |
+| DELETE | `/api/providers/:name/keys/:keyId` | autenticada | server/routes/providers.ts:748 |
+| PATCH | `/api/providers/:name/keys/:keyId` | autenticada | server/routes/providers.ts:724 |
+| POST | `/api/providers/:name/keys/:keyId/test` | autenticada | server/routes/providers.ts:770 |
+| POST | `/api/providers/:name/reset-health` | autenticada | server/routes/providers.ts:389 |
+| GET | `/api/providers/catalog` | autenticada | server/routes/providers.ts:473 |
+| POST | `/api/providers/discover` | autenticada | server/routes/providers.ts:561 |
+| POST | `/api/providers/health-check` | autenticada | server/routes/providers.ts:407 |
+| GET | `/api/providers/live-catalog` | autenticada | server/routes/providers.ts:495 |
+| POST | `/api/providers/live-catalog/approve` | autenticada | server/routes/providers.ts:510 |
+| POST | `/api/providers/live-catalog/dismiss` | autenticada | server/routes/providers.ts:549 |
 | DELETE | `/api/providers/local-bridge/session` | autenticada | server/localBridge.ts:558 |
 | POST | `/api/providers/local-bridge/session` | autenticada | server/localBridge.ts:542 |
 | GET | `/api/providers/local-bridge/status` | autenticada | server/localBridge.ts:537 |
-| POST | `/api/providers/models` | autenticada | server/routes/providers.ts:859 |
-| GET | `/api/providers/resilience` | autenticada | server/routes/providers.ts:382 |
-| PATCH | `/api/providers/resilience/budget` | autenticada | server/routes/providers.ts:454 |
-| POST | `/api/providers/rotate-key` | autenticada | server/routes/providers.ts:664 |
-| POST | `/api/providers/sync` | autenticada | server/routes/providers.ts:621 |
-| POST | `/api/providers/test` | autenticada | server/routes/providers.ts:806 |
+| POST | `/api/providers/models` | autenticada | server/routes/providers.ts:861 |
+| GET | `/api/providers/resilience` | autenticada | server/routes/providers.ts:384 |
+| PATCH | `/api/providers/resilience/budget` | autenticada | server/routes/providers.ts:456 |
+| POST | `/api/providers/rotate-key` | autenticada | server/routes/providers.ts:666 |
+| POST | `/api/providers/sync` | autenticada | server/routes/providers.ts:623 |
+| POST | `/api/providers/test` | autenticada | server/routes/providers.ts:808 |
 | GET | `/api/repos` | autenticada | server/routes/repos.ts:40 |
 | DELETE | `/api/repos/:id` | autenticada | server/routes/repos.ts:418 |
 | POST | `/api/repos/activate` | autenticada | server/routes/repos.ts:374 |
@@ -357,7 +357,7 @@ Generado por `node scripts/route-inventory.mjs` (Fase 3, 2026-12-27). No editar 
 | POST | `/api/research/search` | autenticada | server/routes/research.ts:56 |
 | GET | `/api/settings` | autenticada | server/routes/studio.ts:139 |
 | PATCH | `/api/settings` | autenticada | server/routes/studio.ts:144 |
-| GET | `/api/status` | autenticada | server.ts:601 |
+| GET | `/api/status` | autenticada | server.ts:610 |
 | GET | `/api/studio/community-quota` | autenticada | server/routes/studio.ts:797 |
 | POST | `/api/studio/favorites` | autenticada | server/routes/studio.ts:738 |
 | POST | `/api/studio/invalid-models` | autenticada | server/routes/studio.ts:749 |
@@ -442,7 +442,7 @@ Generado por `node scripts/route-inventory.mjs` (Fase 3, 2026-12-27). No editar 
 | POST | `/api/workspace/projects/remove` | autenticada | server/routes/workspace.ts:1889 |
 | POST | `/api/workspace/projects/restore-bulk` | autenticada | server/routes/workspace.ts:643 |
 | POST | `/api/workspace/projects/tech-inventories` | autenticada | server/routes/workspace.ts:1681 |
-| GET | `/index.html` | pública | server.ts:965 |
+| GET | `/index.html` | pública | server.ts:974 |
 
 ## Cómo se clasifica
 

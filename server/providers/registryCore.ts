@@ -8,7 +8,8 @@ import type { ExecutionHistoryStore } from '../executionHistory.ts';
 import type { LocalLmBridgeManager } from '../localBridge.ts';
 import { classifyDetailedAiError, computeKeyId, EXHAUSTED_FULL_BANNER, getErrorRecoveryPolicy, getKeyStatusLabelEs, KeyPoolManager } from '../resilience/keyEngine.ts';
 import { resolveStudioDataRoot } from '../studioStore.ts';
-import { encryptSecret, encryptSecretForUser, getCredentialSystemStatus, inspectEncryptedSecret, isAnyEncryptedSecret, redactSecrets, tryDecryptSecretForUser, type CredentialFormat } from '../credentialService.ts';
+import { encryptSecret, encryptSecretForUser, getCredentialSystemStatus, inspectEncryptedSecret, isAnyEncryptedSecret, redactSecrets, resealSecretForUser, tryDecryptSecretForUser, type CredentialFormat } from '../credentialService.ts';
+import { EncryptedProviderStore, type PersistedProviderScope, type ProviderStoreStatus } from './providerStore.ts';
 import crypto from 'node:crypto';
 import { buildCloudRunBridgeGuidance, detectRuntimeEnvironment, isAuthorizedLocalProvider } from '../localProviderPolicy.ts';
 import { isLocalLoopbackUrl } from '../netGuard.ts';
@@ -30,20 +31,43 @@ export abstract class ProviderRegistryCoreLayer {
   protected localBridge: LocalLmBridgeManager | null = null;
   protected lastRecordedDecryptIssue = new Map<string, string>();
   public readonly keyPool: KeyPoolManager;
+  // Fase 42: persistencia cifrada en disco (ver providerStore.ts).
+  protected readonly providerDataRoot: string;
+  protected providerStore: EncryptedProviderStore | null = null;
+  protected seedSnapshot = new Map<string, string>();
+  protected localDeletedDefaults = new Set<string>();
+  /** Alcances limpiados de memoria (logout) cuyo disco no se debe pisar. */
+  protected detachedScopes = new Set<string>();
+  protected providerTombstones = new Map<string, Set<string>>();
+  protected migratedPlaintextKeys = 0;
 
   constructor(
     usageTracker?: UsageTracker,
     dataRoot?: string,
-    executionHistory?: ExecutionHistoryStore
+    executionHistory?: ExecutionHistoryStore,
+    options?: { providerPersistence?: boolean }
   ) {
     this.usageTracker = usageTracker || null;
     this.executionHistory = executionHistory || null;
     const effectiveDataRoot = dataRoot || usageTracker?.dataRoot || resolveStudioDataRoot();
+    this.providerDataRoot = effectiveDataRoot;
     this.keyPool = new KeyPoolManager(effectiveDataRoot);
     if (this.usageTracker) {
       this.usageTracker.setHealthyKeyChecker((p, uid) => this.hasHealthyKey(p, uid));
     }
     this.seedDefaults();
+    for (const [name, cfg] of this.providers.entries()) {
+      this.seedSnapshot.set(name, JSON.stringify(this.normalizeForSnapshot(name, cfg)));
+    }
+    // En runtime real la persistencia va activa por defecto; en pruebas
+    // solo cuando se pide explícitamente, para no compartir estado
+    // entre casos que reutilizan el mismo dataRoot temporal.
+    const persistenceEnabled =
+      options?.providerPersistence ??
+      (process.env.NODE_ENV !== 'test' && !process.env.VITEST);
+    if (persistenceEnabled) {
+      this.enableProviderPersistence();
+    }
     const polliCfg = this.providers.get('Pollinations');
     if (polliCfg && !polliCfg.key && isKeyOptionalRemoteUrl(polliCfg.url)) {
       const keylessHealth = this.keyPool.getKeyHealth(
@@ -59,6 +83,232 @@ export abstract class ProviderRegistryCoreLayer {
 
   setExecutionHistory(history: ExecutionHistoryStore): void {
     this.executionHistory = history;
+  }
+
+  /**
+   * Fase 42: normaliza una config para persistir/comparar. Una clave
+   * que viene del entorno (preset con envVar y misma URL) NO se copia
+   * a disco: al reiniciar se vuelve a sembrar desde el entorno.
+   */
+  protected normalizeForSnapshot(name: string, cfg: ProviderConfig): ProviderConfig {
+    const clone: ProviderConfig = {
+      ...cfg,
+      backupKeys: (cfg.backupKeys || []).map((b) => ({ ...b })),
+    };
+    const preset = PROVIDER_PRESETS[name];
+    if (preset?.envVar && clone.key && clone.url === preset.url) {
+      const envKey = sanitizeApiKey(process.env[preset.envVar] || '');
+      if (envKey) {
+        const dec = tryDecryptSecretForUser(clone.key);
+        if (dec.ok && sanitizeApiKey(dec.value) === envKey) {
+          clone.key = '';
+        }
+      }
+    }
+    return clone;
+  }
+
+  protected snapshotScope(uid: string): PersistedProviderScope {
+    if (uid === 'local') {
+      const providers: Record<string, ProviderConfig> = {};
+      for (const [name, cfg] of this.providers.entries()) {
+        const normalized = this.normalizeForSnapshot(name, cfg);
+        // Solo diferencias contra la semilla: los presets intactos se
+        // vuelven a sembrar al arrancar y no quedan congelados en disco.
+        if (this.seedSnapshot.get(name) === JSON.stringify(normalized)) continue;
+        providers[name] = normalized;
+      }
+      return {
+        providers,
+        deletedDefaults: [...this.localDeletedDefaults],
+        discoveredModels: Object.fromEntries(
+          [...this.discoveredModels.entries()].map(([k, v]) => [k, [...v]])
+        ),
+      };
+    }
+    const overrides = this.userProviders.get(uid);
+    const providers: Record<string, ProviderConfig> = {};
+    if (overrides) {
+      for (const [name, cfg] of overrides.entries()) {
+        providers[name] = this.normalizeForSnapshot(name, cfg);
+      }
+    }
+    return {
+      providers,
+      deletedDefaults: [...(this.userDeletedDefaults.get(uid) || [])],
+      discoveredModels: Object.fromEntries(
+        [...(this.userDiscoveredModels.get(uid)?.entries() || [])].map(([k, v]) => [
+          k,
+          [...v],
+        ])
+      ),
+    };
+  }
+
+  /**
+   * Fase 42: guarda el alcance en el almacén cifrado. Nunca lanza hacia
+   * la petición: un fallo queda en el estado (sin secretos) y en log
+   * redactado; la operación en memoria ya ocurrió.
+   */
+  protected persistProviderScope(ownerUid?: string): void {
+    if (!this.providerStore) return;
+    const uid = this.normalizeOwnerUid(ownerUid);
+    try {
+      let scope = this.snapshotScope(uid);
+      if (this.detachedScopes.has(uid)) {
+        // Tras logout la memoria se limpió pero el disco conserva los
+        // proveedores: fusionar para no perderlos al guardar de nuevo,
+        // respetando borrados explícitos (tombstones).
+        const disk = this.providerStore.getScope(uid);
+        if (disk) {
+          const tombstones = this.providerTombstones.get(uid) || new Set<string>();
+          const mergedProviders = { ...disk.providers, ...scope.providers };
+          for (const name of tombstones) delete mergedProviders[name];
+          scope = {
+            providers: mergedProviders,
+            deletedDefaults: [
+              ...new Set([...disk.deletedDefaults, ...scope.deletedDefaults]),
+            ].filter((n) => !scope.providers[n]),
+            discoveredModels: { ...disk.discoveredModels, ...scope.discoveredModels },
+          };
+        }
+      }
+      const ok = this.providerStore.saveScope(uid, scope);
+      if (!ok) {
+        const status = this.providerStore.getStatus();
+        console.warn(
+          `[MINATO Proveedores] No se pudo persistir el alcance ${uid === 'local' ? 'local' : 'de usuario'}: ${redactSecrets(status.lastError || 'almacén bloqueado')}`
+        );
+      }
+    } catch (err: unknown) {
+      console.warn(
+        `[MINATO Proveedores] Error persistiendo proveedores: ${redactSecrets(err instanceof Error ? err.message : String(err))}`
+      );
+    }
+  }
+
+  /**
+   * Fase 42: activa la persistencia cifrada y carga el estado del
+   * servidor al arrancar (sin depender de navegador/Firestore).
+   * Migra claves en claro a enc:v3 cuando se puede sellar; las que no
+   * se pueden sellar quedan dentro del archivo cifrado, nunca en claro
+   * en disco. Idempotente.
+   */
+  enableProviderPersistence(): ProviderStoreStatus & { migratedPlaintextKeys: number } {
+    if (this.providerStore) return this.getProviderPersistenceStatus();
+    this.providerStore = new EncryptedProviderStore(this.providerDataRoot);
+    const { scopes, status } = this.providerStore.load();
+    if (status.decryptFailed) {
+      console.warn(
+        `[MINATO Proveedores] Almacén cifrado no descifrable; se conservan los datos en disco sin sobrescribir. ${redactSecrets(status.lastError || '')}`
+      );
+      return this.getProviderPersistenceStatus();
+    }
+    const scopesToReseal = new Set<string>();
+    for (const [uid, scope] of scopes.entries()) {
+      if (uid === 'local') {
+        for (const name of scope.deletedDefaults) {
+          this.localDeletedDefaults.add(name);
+          this.providers.delete(name);
+        }
+        for (const [name, cfg] of Object.entries(scope.providers)) {
+          const seed = this.providers.get(name);
+          const applied = { ...cfg, backupKeys: (cfg.backupKeys || []).map((b) => ({ ...b })) };
+          // Clave de entorno no persistida: restaurarla de la semilla.
+          if (!applied.key && seed?.key && applied.url === seed.url) {
+            applied.key = seed.key;
+          }
+          this.providers.set(name, applied);
+        }
+        for (const [name, models] of Object.entries(scope.discoveredModels)) {
+          this.discoveredModels.set(name, [...models]);
+        }
+      } else {
+        const map = this.getOrCreateUserMap(uid);
+        for (const [name, cfg] of Object.entries(scope.providers)) {
+          map.set(name, { ...cfg, backupKeys: (cfg.backupKeys || []).map((b) => ({ ...b })) });
+        }
+        const deleted = this.getOrCreateUserDeleted(uid);
+        for (const name of scope.deletedDefaults) deleted.add(name);
+        const discovered = this.getOrCreateUserDiscovered(uid);
+        for (const [name, models] of Object.entries(scope.discoveredModels)) {
+          discovered.set(name, [...models]);
+        }
+      }
+      if (this.resealPlaintextKeysInScope(uid)) scopesToReseal.add(uid);
+    }
+    if (status.migratedFromPlaintextFile) {
+      for (const uid of scopes.keys()) scopesToReseal.add(uid);
+    }
+    for (const uid of scopesToReseal) {
+      this.persistProviderScope(uid);
+    }
+    return this.getProviderPersistenceStatus();
+  }
+
+  /** Re-sella a enc:v3 las claves en claro de un alcance cargado. */
+  protected resealPlaintextKeysInScope(uid: string): boolean {
+    const map = uid === 'local' ? this.providers : this.userProviders.get(uid);
+    if (!map) return false;
+    let changed = false;
+    const scopedUid = uid === 'local' ? undefined : uid;
+    for (const [name, cfg] of map.entries()) {
+      // En local solo se migran diferencias contra la semilla; la
+      // semilla de entorno ya se sella en seedDefaults/sealEnvDefaults.
+      if (
+        uid === 'local' &&
+        this.seedSnapshot.get(name) ===
+          JSON.stringify(this.normalizeForSnapshot(name, cfg))
+      ) {
+        continue;
+      }
+      if (cfg.key && inspectEncryptedSecret(cfg.key) === 'plaintext') {
+        const res = resealSecretForUser(cfg.key, scopedUid, { providerName: name });
+        if (res.ok) {
+          cfg.key = res.sealed;
+          this.migratedPlaintextKeys += 1;
+          changed = true;
+        }
+      }
+      for (const backup of cfg.backupKeys || []) {
+        if (backup.key && inspectEncryptedSecret(backup.key) === 'plaintext') {
+          const res = resealSecretForUser(backup.key, scopedUid, {
+            providerName: name,
+          });
+          if (res.ok) {
+            backup.key = res.sealed;
+            this.migratedPlaintextKeys += 1;
+            changed = true;
+          }
+        }
+      }
+    }
+    return changed;
+  }
+
+  getProviderPersistenceStatus(): ProviderStoreStatus & {
+    migratedPlaintextKeys: number;
+  } {
+    if (!this.providerStore) {
+      return {
+        enabled: false,
+        encrypted: true,
+        algorithm: 'aes-256-gcm',
+        keySource: 'unavailable',
+        filePresent: false,
+        durable: false,
+        scopes: 0,
+        providers: 0,
+        migratedFromPlaintextFile: false,
+        decryptFailed: false,
+        writesBlocked: false,
+        migratedPlaintextKeys: this.migratedPlaintextKeys,
+      };
+    }
+    return {
+      ...this.providerStore.getStatus(),
+      migratedPlaintextKeys: this.migratedPlaintextKeys,
+    };
   }
 
   protected extractEncV3KeyId(raw?: string): string | undefined {
@@ -644,8 +894,12 @@ export abstract class ProviderRegistryCoreLayer {
   }
 
   clearUserSessionCredentials(ownerUid?: string): void {
+    // Fase 42: limpia solo la memoria de la sesión. El almacén cifrado
+    // en disco se conserva (esa es la persistencia); el alcance queda
+    // "detached" para que un guardado posterior fusione sin perderlo.
     if (this.isScopedUser(ownerUid)) {
       const uid = this.normalizeOwnerUid(ownerUid);
+      this.detachedScopes.add(uid);
       this.userProviders.delete(uid);
       this.userDeletedDefaults.delete(uid);
       this.userDiscoveredModels.delete(uid);
@@ -654,6 +908,7 @@ export abstract class ProviderRegistryCoreLayer {
       }
       return;
     }
+    this.detachedScopes.add('local');
     this.providers.clear();
     this.discoveredModels.clear();
     this.lastRecordedDecryptIssue.clear();
@@ -950,6 +1205,7 @@ export abstract class ProviderRegistryCoreLayer {
     } else {
       this.discoveredModels.set(name, models);
     }
+    this.persistProviderScope(ownerUid);
     return models;
   }
 

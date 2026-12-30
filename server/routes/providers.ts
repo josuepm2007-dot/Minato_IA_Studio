@@ -375,6 +375,8 @@ export function createProvidersRouter(
       presets: PROVIDER_PRESETS,
       credentialStatus: getCredentialSystemStatus(ownerUid),
       vaultStatus: getVaultStatus(ownerUid),
+      // Fase 42: estado del almacén cifrado (conteos, sin secretos).
+      providerPersistence: providers.getProviderPersistenceStatus(),
       runtimeEnvironment: detectRuntimeEnvironment(),
     });
   });

@@ -205,6 +205,18 @@ export abstract class ProviderRegistryKeysLayer extends ProviderRegistryCoreLaye
     }
     if (scoped) {
       this.getOrCreateUserDeleted(uid).delete(cleanName);
+    } else {
+      this.localDeletedDefaults.delete(cleanName);
+      if (oldName && oldName !== cleanName && this.seedSnapshot.has(oldName)) {
+        this.localDeletedDefaults.add(oldName);
+      }
+    }
+    // Fase 42: el alta/edición anula cualquier tombstone previo.
+    this.providerTombstones.get(uid)?.delete(cleanName);
+    if (oldName && oldName !== cleanName) {
+      let tomb = this.providerTombstones.get(uid);
+      if (!tomb) { tomb = new Set(); this.providerTombstones.set(uid, tomb); }
+      tomb.add(oldName);
     }
 
     const preserveUnreadableRawKey = Boolean(
@@ -286,6 +298,7 @@ export abstract class ProviderRegistryKeysLayer extends ProviderRegistryCoreLaye
     this.keyPool.syncProviderKeys(poolName, decryptedDiag.config, {
       isKeyless: this.isKeylessProvider(cleanName, decryptedDiag.config),
     });
+    this.persistProviderScope(ownerUid);
   }
 
   rotateKey(
@@ -317,6 +330,7 @@ export abstract class ProviderRegistryKeysLayer extends ProviderRegistryCoreLaye
       this.keyPool.syncProviderKeys(poolName, updatedCfg, {
         isKeyless: this.isKeylessProvider(name, updatedCfg),
       });
+      this.persistProviderScope(ownerUid);
       return { provider: name, keyPreview: maskApiKey(cfg.key) };
     }
 
@@ -331,6 +345,7 @@ export abstract class ProviderRegistryKeysLayer extends ProviderRegistryCoreLaye
       this.keyPool.syncProviderKeys(poolName, updatedCfg, {
         isKeyless: this.isKeylessProvider(name, updatedCfg),
       });
+      this.persistProviderScope(ownerUid);
       return { provider: name, keyPreview: maskApiKey(cfg.key) };
     }
 
@@ -364,6 +379,7 @@ export abstract class ProviderRegistryKeysLayer extends ProviderRegistryCoreLaye
       this.keyPool.syncProviderKeys(poolName, updatedCfg, {
         isKeyless: this.isKeylessProvider(name, updatedCfg),
       });
+      this.persistProviderScope(ownerUid);
       return { provider: name, keyPreview: maskApiKey(nextActiveKey) };
     }
 
@@ -395,21 +411,33 @@ export abstract class ProviderRegistryKeysLayer extends ProviderRegistryCoreLaye
     this.keyPool.syncProviderKeys(poolName, updatedCfg, {
       isKeyless: this.isKeylessProvider(name, updatedCfg),
     });
+    this.persistProviderScope(ownerUid);
     return { provider: name, keyPreview: maskApiKey(cleanNewKey) };
   }
 
   delete(name: string, ownerUid?: string): boolean {
+    const uid = this.normalizeOwnerUid(ownerUid);
+    let tomb = this.providerTombstones.get(uid);
+    if (!tomb) { tomb = new Set(); this.providerTombstones.set(uid, tomb); }
+    tomb.add(name);
     if (this.isScopedUser(ownerUid)) {
-      const uid = this.normalizeOwnerUid(ownerUid);
       const hadOverride = this.userProviders.get(uid)?.delete(name) ?? false;
       const hadDefault =
         this.providers.has(name) && !this.userDeletedDefaults.get(uid)?.has(name);
       if (hadDefault) {
         this.getOrCreateUserDeleted(uid).add(name);
       }
-      return hadOverride || hadDefault;
+      const removed = hadOverride || hadDefault;
+      if (removed) this.persistProviderScope(ownerUid);
+      return removed;
     }
-    return this.providers.delete(name);
+    const removed = this.providers.delete(name);
+    if (removed && this.seedSnapshot.has(name)) {
+      // Fase 42: que el preset borrado no resucite al reiniciar.
+      this.localDeletedDefaults.add(name);
+    }
+    if (removed) this.persistProviderScope(ownerUid);
+    return removed;
   }
 
   addProviderKeys(
@@ -510,6 +538,7 @@ export abstract class ProviderRegistryKeysLayer extends ProviderRegistryCoreLaye
     this.keyPool.syncProviderKeys(poolName, { ...cfg, key: primaryKey, backupKeys: sanitizedBackups }, {
       isKeyless: this.isKeylessProvider(name, { ...cfg, key: primaryKey }),
     });
+    this.persistProviderScope(ownerUid);
     return this.listPublic(ownerUid).find((p) => p.name === name)!;
   }
 
@@ -565,7 +594,8 @@ export abstract class ProviderRegistryKeysLayer extends ProviderRegistryCoreLaye
         keyPreview: maskApiKey(nextPrimary),
         message: `Clave principal de ${name} actualizada (${maskApiKey(nextPrimary)}).`,
       });
-      return this.listPublic(ownerUid).find((p) => p.name === name)!;
+      this.persistProviderScope(ownerUid);
+    return this.listPublic(ownerUid).find((p) => p.name === name)!;
     }
 
     const idx = backups.findIndex(
@@ -631,6 +661,7 @@ export abstract class ProviderRegistryKeysLayer extends ProviderRegistryCoreLaye
       keyPreview: maskApiKey(nextKey),
       message: `Clave "${updatedLabel}" (${maskApiKey(nextKey)}) actualizada en ${name}.`,
     });
+    this.persistProviderScope(ownerUid);
     return this.listPublic(ownerUid).find((p) => p.name === name)!;
   }
 
@@ -661,7 +692,8 @@ export abstract class ProviderRegistryKeysLayer extends ProviderRegistryCoreLaye
         keyPreview: removedPreview,
         message: `Clave principal (${removedPreview}) eliminada de ${name}${promoted ? `; promovida ${promoted.label}` : ''}.`,
       });
-      return this.listPublic(ownerUid).find((p) => p.name === name)!;
+      this.persistProviderScope(ownerUid);
+    return this.listPublic(ownerUid).find((p) => p.name === name)!;
     }
 
     const idx = backups.findIndex(
@@ -685,6 +717,7 @@ export abstract class ProviderRegistryKeysLayer extends ProviderRegistryCoreLaye
       keyPreview: maskApiKey(removed.key),
       message: `Clave "${removed.label}" (${maskApiKey(removed.key)}) eliminada de ${name}.`,
     });
+    this.persistProviderScope(ownerUid);
     return this.listPublic(ownerUid).find((p) => p.name === name)!;
   }
 

@@ -1119,3 +1119,11 @@ Tokens únicos (acento violeta, semánticos, foco violeta), grises AA 4.5:1, tip
 - Proxy de preview (`server/capabilities/previewApiProxy.ts`) que se reconecta solo si el backend aislado cambia de puerto o se reinicia: espera puerto si está arrancando, re-resuelve el puerto en cada intento, aborto corto en lecturas (8 s), hasta 5 intentos / 30 s; ECONNREFUSED reintenta cualquier método con cuerpo bufferizado (tope 10 MB), reset/timeout solo lecturas.
 - Fallo final declarado reintentable (`X-Minato-Preview-Retryable`, `Retry-After`) y puente de preview que reintenta fetch GET/HEAD hasta 8 veces sin refrescar; POST nunca se repite en el puente.
 - Sin rutas nuevas (406), sin tocar agentes. Pruebas `tests/fase41Preview.test.ts` (9). Limitación: lectura legítima >8 s por intento puede salir 504 reintentable; XHR no reintenta; cuerpo >10 MB en un solo intento.
+
+## Fase 42 · Seguridad de credenciales (local, sin publicar, 2026-12-30)
+
+- `MINATO_API_TOKEN` separado del admin: rol `api`, alcance mínimo `api:workspace` (workspace local, sin UID); no pasa operaciones admin ni como cabecera, no acuña sesión admin, no reclama UID ajeno. Única credencial admin: `MINATO_ADMIN_SECRET`.
+- Proveedores del servidor persistidos cifrados en disco (`server/providers/providerStore.ts`): `providers.enc.json` AES-256-GCM + HKDF-SHA256, clave local `.providers-master.key` 0600 (o `MINATO_PROVIDER_STORE_KEY`), directorio 0700, escritura atómica; claves dentro siguen `enc:v3`. Arranque sin depender de navegador/Firestore; guardado por alcance en cada mutación; presets intactos se resiembran y claves de entorno no se copian a disco.
+- Migración segura: `providers.json` en claro se importa y solo se retira tras round-trip cifrado verificado; sync navegador/Firestore persiste; claves en claro se re-sellan a `enc:v3` si se puede. Fallo de descifrado honesto: archivo conservado, escrituras bloqueadas, sin borrar.
+- Redacción extendida (token/admin/cabeceras) en logs/errores/exports; estado de persistencia con conteos en `GET /api/providers`. Sin rutas nuevas (406).
+- Pruebas `tests/fase42Credenciales.test.ts` (12). Limitación: FS efímero sin volumen no sobrevive reinicio de instancia (`durable: false`); perder la clave local hace el almacén indescifrable por diseño.

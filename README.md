@@ -189,7 +189,9 @@ build y presupuesto de bundle). Piezas sueltas: `npm run lint`,
 ## Variables de entorno relevantes (`.env.example`)
 
 - `MINATO_ALLOW_EXTERNAL=false`: mantiene el servidor escuchando únicamente en `127.0.0.1` salvo activación explícita.
-- `MINATO_ADMIN_SECRET`: secreto administrativo requerido para rutas sensibles cuando se habilita acceso externo o protección administrativa adicional.
+- `MINATO_ADMIN_SECRET`: secreto administrativo (única credencial admin) requerido para operaciones administrativas.
+- `MINATO_API_TOKEN`: token de acceso programático con alcance mínimo `api:workspace` (equivalente a sesión workspace local, sin UID); desde la Fase 42 **no** otorga privilegios admin ni sirve como secreto admin.
+- `MINATO_PROVIDER_STORE_KEY`: opcional; clave (>= 32 caracteres) para derivar el cifrado AES-256-GCM del almacén de proveedores del servidor. Sin ella se usa una clave local protegida (`.providers-master.key`, 0600) en el directorio de datos.
 - `MINATO_VAULT_SECRET`: clave maestra opcional para cifrado AES-256-GCM de credenciales locales.
 - `MINATO_PREVIEW_ORIGIN`: origen dedicado opcional para aislar las vistas previas de Live Studio.
 - `MINATO_COMMUNITY_DAILY_LIMIT` / `MINATO_COMMUNITY_RPM`: límites diarios y por minuto aplicables a recursos comunitarios compartidos (no afectan claves BYOK propias ni modelos locales).

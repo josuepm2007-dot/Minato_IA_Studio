@@ -1794,6 +1794,16 @@ export function redactSecrets(input: string): string {
     .replace(/\beyJ[A-Za-z0-9_-]{12,}\.[A-Za-z0-9_-]{12,}\.[A-Za-z0-9_-]{10,}\b/g, '[REDACTED_JWT]')
     .replace(/(Bearer\s+)[A-Za-z0-9._~+/-]{12,}/gi, '$1[REDACTED]')
     .replace(/([?&](?:key|api_key|token|access_token|id_token)=)[^&\s]+/gi, '$1[REDACTED]')
+    // Fase 42: secretos propios de MINATO y cabeceras de credencial,
+    // en cualquier formato nombre=valor / nombre: valor / JSON.
+    .replace(
+      /\b((?:MINATO_API_TOKEN|MINATO_ADMIN_SECRET|MINATO_API_SECRET|MINATO_CREDENTIAL_MASTER_KEY|MINATO_CREDENTIAL_PREVIOUS_KEYS|MINATO_VAULT_SECRET|MINATO_LEGACY_VAULT_SECRET|MINATO_BRIDGE_TOKEN)["']?\s*[:=]\s*)(?:"[^"]*"|'[^']*'|[^\s,;\])}'"]+)/gi,
+      '$1[REDACTED]'
+    )
+    .replace(
+      /\b((?:x-minato-admin-secret|x-minato-session|x-minato-csrf|adminSecret|apiToken)["']?\s*[:=]\s*)(?:"[^"]*"|'[^']*'|[^\s,;\])}'"]+)/gi,
+      '$1[REDACTED]'
+    )
     .replace(
       /\b((?:passphrase|currentPassphrase|newPassphrase|password|recovery[ _-]?code|api[ _-]?key|x-api-key|access[ _-]?token|refresh[ _-]?token|id[ _-]?token|client[ _-]?secret|private[ _-]?key|firebase[ _-]?api[ _-]?key|service[ _-]?account[ _-]?key)["']?\s*[:=]\s*)(?:"[^"]*"|'[^']*'|[^\s,;\])}'"]+)/gi,
       '$1[REDACTED]'
@@ -1811,7 +1821,7 @@ export function sanitizeForExport<T>(value: T): T {
     const out: Record<string, unknown> = {};
     for (const [k, v] of Object.entries(value as Record<string, unknown>)) {
       if (
-        /^(key|apiKey|api_key|x-api-key|secret|clientSecret|client_secret|token|accessToken|access_token|refreshToken|refresh_token|idToken|id_token|authorization|password|passphrase|currentPassphrase|newPassphrase|recoveryCode|recoveryCodeCheck|recovery_code|umk|kek|sealedKey|masterKey|wrappedKey|wrappedMasterKey|privateKey|private_key|firebaseApiKey|firebase_api_key|serviceAccount|service_account|serviceAccountKey)$/i.test(
+        /^(key|apiKey|api_key|x-api-key|secret|clientSecret|client_secret|token|apiToken|adminSecret|x-minato-admin-secret|x-minato-session|accessToken|access_token|refreshToken|refresh_token|idToken|id_token|authorization|password|passphrase|currentPassphrase|newPassphrase|recoveryCode|recoveryCodeCheck|recovery_code|umk|kek|sealedKey|masterKey|wrappedKey|wrappedMasterKey|privateKey|private_key|firebaseApiKey|firebase_api_key|serviceAccount|service_account|serviceAccountKey)$/i.test(
           k
         )
       ) {

@@ -139,7 +139,7 @@ if (
   !process.env.MINATO_ADMIN_SECRET?.trim()
 ) {
   throw new Error(
-    'La exposición externa (HOST != 127.0.0.1) requiere definir MINATO_API_TOKEN o MINATO_ADMIN_SECRET.'
+    'La exposición externa (HOST != 127.0.0.1) requiere definir MINATO_API_TOKEN (alcance api:workspace, sin admin) o MINATO_ADMIN_SECRET (admin).'
   );
 }
 
@@ -252,6 +252,15 @@ const usageTracker = new UsageTracker();
 const localLmBridge = new LocalLmBridgeManager();
 const providers = new ProviderRegistry(usageTracker);
 providers.setLocalBridge(localLmBridge);
+// Fase 42: proveedores del servidor persistidos cifrados en disco;
+// al arrancar se cargan sin depender de navegador/Firestore. El log
+// solo lleva conteos y estado, nunca secretos.
+{
+  const persistence = providers.enableProviderPersistence();
+  console.log(
+    `[MINATO Proveedores] Persistencia cifrada (AES-256-GCM): alcances=${persistence.scopes} proveedores=${persistence.providers} durable=${persistence.durable} migradasEnClaro=${persistence.migratedPlaintextKeys}${persistence.decryptFailed ? ' ERROR: almacén no descifrable, datos conservados sin sobrescribir' : ''}`
+  );
+}
 const backupGatewayConfig = applyDefaultBackupGatewayEnv();
 if (backupGatewayConfig.mode === 'gateway') {
   console.log(
