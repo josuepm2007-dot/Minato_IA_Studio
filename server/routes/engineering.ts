@@ -588,7 +588,12 @@ export function createEngineeringRouter(params: {
 
   // --- Quality Gates & Security Audit ---
   router.get('/quality-gates', (_req, res) => {
-    res.json({ reports: core.qualityGates.listReports(30) });
+    // Fase 25: tope y expulsiones visibles junto a la lista.
+    res.json({
+      reports: core.qualityGates.listReports(30),
+      storage: core.qualityGates.storageInfo(),
+      listedMax: 30,
+    });
   });
 
   router.post('/quality-gates', async (req, res) => {

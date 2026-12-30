@@ -234,9 +234,13 @@ export function EngineeringTab({
     if (!res.ok) return;
     const data = await readJsonResponse<{ reports?: QualityGateReport[] }>(res);
     if (data.reports && data.reports.length > 0) {
-      setQualityReport((prev) => prev || data.reports![0]);
+      // Fase 25: no presentar el análisis de otro proyecto como el actual.
+      const mine = activeProjectPath
+        ? data.reports.find((r) => r.projectPath === activeProjectPath)
+        : data.reports[0];
+      if (mine) setQualityReport((prev) => prev || mine);
     }
-  }, []);
+  }, [activeProjectPath]);
 
   const loadExtensions = useCallback(async () => {
     const res = await apiFetch('/api/engineering/extensions');

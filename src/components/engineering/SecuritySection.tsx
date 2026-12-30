@@ -49,9 +49,18 @@ export function SecuritySection({
               </div>
             </div>
             <div className="surface-panel rounded-lg border p-3">
-              <div className="text-[11px] text-slate-400">Archivos / Agentes</div>
+              <div className="text-[11px] text-slate-400">
+                Archivos revisados / total
+              </div>
               <div className="mt-1 font-mono text-[16px] font-bold text-slate-200">
-                {securityReport.scannedFiles} / {securityReport.scannedAgents}
+                {securityReport.scannedFiles}/
+                {securityReport.totalFiles ?? securityReport.scannedFiles}
+                {securityReport.coveragePct !== undefined &&
+                  ` (${securityReport.coveragePct}%)`}
+              </div>
+              <div className="text-[10.5px] text-slate-500">
+                Agentes: {securityReport.scannedAgents} ·{' '}
+                {new Date(securityReport.timestamp).toLocaleString()}
               </div>
             </div>
             {(['critical', 'high', 'medium', 'low'] as const).map((sev) => (
@@ -70,9 +79,28 @@ export function SecuritySection({
             <h4 className="text-[13px] font-semibold text-slate-200">
               Hallazgos detectados ({securityReport.findings.length})
             </h4>
+            {securityReport.complete === false && (
+              <div className="rounded-lg border border-amber-500/40 bg-amber-500/10 p-3 text-[12px] text-amber-200">
+                Cobertura parcial: se revisaron {securityReport.scannedFiles} de{' '}
+                {securityReport.totalFiles} archivos
+                {(securityReport.skippedTooLarge || 0) > 0 &&
+                  ` · ${securityReport.skippedTooLarge} demasiado grande(s)`}
+                {(securityReport.skippedUnreadable || 0) > 0 &&
+                  ` · ${securityReport.skippedUnreadable} ilegible(s)`}
+                . Lo no revisado no está declarado limpio.
+              </div>
+            )}
+            {(securityReport.resolvedFindings?.length || 0) > 0 && (
+              <div className="rounded-lg border border-emerald-500/30 bg-emerald-500/10 p-3 text-[12px] text-emerald-200">
+                Resueltos desde la auditoría anterior:{' '}
+                {securityReport.resolvedFindings!.map((f) => `${f.title} (${f.file})`).join(' · ')}
+              </div>
+            )}
             {securityReport.findings.length === 0 ? (
               <div className="rounded-lg border border-emerald-500/30 bg-emerald-500/10 p-4 text-[12.5px] text-emerald-200">
-                No se detectaron hallazgos de riesgo estático en los archivos analizados.
+                {securityReport.complete === false
+                  ? 'Sin hallazgos en lo revisado; el resto del proyecto no se revisó.'
+                  : 'No se detectaron hallazgos de riesgo estático en los archivos analizados.'}
               </div>
             ) : (
               securityReport.findings.map((f) => (
@@ -90,6 +118,11 @@ export function SecuritySection({
                       <span className="font-semibold text-slate-100">
                         {f.title}
                       </span>
+                      {f.state && (
+                        <span className="rounded border border-slate-500/40 px-1.5 py-0.5 font-mono text-[10px] text-slate-300">
+                          {f.state === 'new' ? 'nuevo' : 'sigue presente'}
+                        </span>
+                      )}
                       <span className="font-mono text-[11px] text-sky-300">
                         {f.file}:{f.line}
                       </span>

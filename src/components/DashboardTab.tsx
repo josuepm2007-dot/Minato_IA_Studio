@@ -670,7 +670,15 @@ export function DashboardTab({
                     </span>{' '}
                     (PASS {engOverview.latestQualityGate.passCount} · FAIL{' '}
                     {engOverview.latestQualityGate.failCount} · WARN{' '}
-                    {engOverview.latestQualityGate.warningCount})
+                    {engOverview.latestQualityGate.warningCount} · Omitidos{' '}
+                    {engOverview.latestQualityGate.skippedCount ?? 0} ·{' '}
+                    {new Date(
+                      engOverview.latestQualityGate.timestamp
+                    ).toLocaleString()}
+                    {engOverview.latestQualityGate.partial
+                      ? ' · parcial'
+                      : ''}
+                    )
                   </div>
                 )}
                 {engOverview.latestWorkflowRun && (

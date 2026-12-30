@@ -514,6 +514,17 @@ export interface QualityGateReport {
   warningCount: number;
   skippedCount: number;
   notAvailableCount: number;
+  // Fase 25: cobertura honesta y cierre de hallazgos entre análisis.
+  executedCount?: number;
+  totalChecks?: number;
+  /** true si algún check disponible no se ejecutó: PASS queda prohibido. */
+  partial?: boolean;
+  notExecutedLabels?: string[];
+  previousReportAt?: string | null;
+  resolvedChecks?: string[];
+  stillFailingChecks?: string[];
+  storedReports?: number;
+  evictedReports?: number;
 }
 
 export type SecuritySeverity = 'low' | 'medium' | 'high' | 'critical';
@@ -539,6 +550,8 @@ export interface SecurityFinding {
   impact: string;
   confidence: 'high' | 'medium' | 'low';
   recommendation: string;
+  /** Fase 25: nuevo o ya presente en la auditoría anterior del proyecto. */
+  state?: 'new' | 'still_present';
 }
 
 export interface SecurityAuditReport {
@@ -552,6 +565,16 @@ export interface SecurityAuditReport {
   riskScore: number; // 0..100
   limitations: string[];
   ok: boolean;
+  // Fase 25: cobertura real (antes: máximo 250 archivos en silencio).
+  totalFiles?: number;
+  skippedTooLarge?: number;
+  skippedBinary?: number;
+  skippedUnreadable?: number;
+  truncated?: boolean;
+  complete?: boolean;
+  coveragePct?: number;
+  previousAuditAt?: string | null;
+  resolvedFindings?: { id: string; file: string; title: string; severity: SecuritySeverity }[];
 }
 
 export type RoutingProfile =
@@ -677,6 +700,13 @@ export interface EngineeringDashboardOverview {
     passCount: number;
     failCount: number;
     warningCount: number;
+    skippedCount?: number;
+    notAvailableCount?: number;
+    executedCount?: number;
+    totalChecks?: number;
+    partial?: boolean;
+    storedReports?: number;
+    evictedReports?: number;
   } | null;
   latestWorkflowRun?: {
     id: string;

@@ -53,8 +53,8 @@ export class MinatoEngineeringCore {
     this.learning = new ContinuousLearningEngine(this.persistence);
     this.evaluation = new EvaluationEngine(this.persistence);
     this.context = new ContextEngine();
-    this.qualityGates = new QualityGateRunner(this.persistence);
     this.securityAudit = new SecurityAuditEngine();
+    this.qualityGates = new QualityGateRunner(this.persistence, this.securityAudit);
     this.isolation = new WorkspaceIsolationManager();
     this.workflows = new WorkflowEngine(this.persistence, this.qualityGates);
     this.capabilities = new ToolCapabilityRegistry(this.persistence);
@@ -237,6 +237,13 @@ export class MinatoEngineeringCore {
           passCount: latest.passCount,
           failCount: latest.failCount,
           warningCount: latest.warningCount,
+          skippedCount: latest.skippedCount,
+          notAvailableCount: latest.notAvailableCount,
+          executedCount: latest.executedCount,
+          totalChecks: latest.totalChecks,
+          partial: latest.partial,
+          storedReports: this.qualityGates.storageInfo().storedReports,
+          evictedReports: this.qualityGates.storageInfo().evictedReports,
         };
       })(),
       latestWorkflowRun: (() => {

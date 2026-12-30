@@ -2,6 +2,10 @@ import type { Dispatch, SetStateAction } from 'react';
 import { CheckCircle2, FlaskConical, Loader2 } from 'lucide-react';
 import type { EvaluationRunRecord, QualityGateReport } from '../../types';
 import { GATE_BADGE } from './types';
+import {
+  QUALITY_REPORTS_MAX,
+  summarizeQualityChecks,
+} from '../../utils/engineeringLimits';
 
 interface QualitySectionProps {
   gateSubprocessChecks: boolean;
@@ -75,9 +79,10 @@ export function QualitySection({
 
         {qualityReport && (
           <div className="mt-4 space-y-2.5">
-            <div className="flex items-center justify-between text-[12px]">
+            <div className="flex flex-wrap items-center justify-between gap-2 text-[12px]">
               <span className="font-mono text-slate-400">
-                Reporte: {qualityReport.id} · {qualityReport.projectPath}
+                Reporte: {qualityReport.id} · {qualityReport.projectPath} ·{' '}
+                {new Date(qualityReport.timestamp).toLocaleString()}
               </span>
               <span
                 className={`rounded border px-2 py-0.5 font-mono text-[11px] font-semibold ${
@@ -91,6 +96,42 @@ export function QualitySection({
                 Estado global: {qualityReport.overallStatus}
               </span>
             </div>
+            {(() => {
+              const counts = summarizeQualityChecks(qualityReport.checks);
+              return (
+                <div className="rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-input)] p-3 text-[11.5px] text-slate-300">
+                  Ejecutados {counts.executedCount}/{counts.totalChecks} ·
+                  PASS {counts.passCount} · FAIL {counts.failCount} · WARN{' '}
+                  {counts.warningCount} · Omitidos {counts.skippedCount} · No
+                  disponibles {counts.notAvailableCount}
+                  {qualityReport.partial && (
+                    <span className="text-amber-300">
+                      {' '}
+                      — verificación parcial: no se ejecutó{' '}
+                      {(qualityReport.notExecutedLabels || []).join(', ')}; sin
+                      PASS global hasta ejecutarlo.
+                    </span>
+                  )}
+                  {(qualityReport.resolvedChecks?.length || 0) > 0 && (
+                    <div className="mt-1 text-emerald-300">
+                      Resueltos desde el análisis anterior:{' '}
+                      {qualityReport.resolvedChecks!.join(', ')}
+                    </div>
+                  )}
+                  {(qualityReport.stillFailingChecks?.length || 0) > 0 && (
+                    <div className="mt-1 text-rose-300">
+                      Siguen fallando: {qualityReport.stillFailingChecks!.join(', ')}
+                    </div>
+                  )}
+                  <div className="mt-1 text-slate-500">
+                    Análisis guardados: {qualityReport.storedReports ?? '—'}/
+                    {QUALITY_REPORTS_MAX}
+                    {(qualityReport.evictedReports || 0) > 0 &&
+                      ` · ${qualityReport.evictedReports} expulsado(s) por tope`}
+                  </div>
+                </div>
+              );
+            })()}
             <div className="grid grid-cols-1 gap-2 md:grid-cols-2">
               {qualityReport.checks.map((chk) => (
                 <div

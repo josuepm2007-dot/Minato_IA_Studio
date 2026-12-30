@@ -122,21 +122,49 @@ const STATIC_RULES: StaticPatternRule[] = [
   },
 ];
 
+// Fase 25: mismos números que src/utils/engineeringLimits.ts (test fija paridad).
+export const SECURITY_AUDIT_MAX_FILES = 250;
+export const SECURITY_AUDIT_COUNT_CAP = 10_000;
+
+/** Id estable por avería: re-analizar reconoce el mismo hallazgo. */
+export function stableFindingId(parts: string[]): string {
+  return `sec-${crypto.createHash('sha256').update(parts.join('|')).digest('hex').slice(0, 12)}`;
+}
+
 export class SecurityAuditEngine {
+  private lastByProject = new Map<string, SecurityAuditReport>();
+
   runAudit(options: {
     workspace: WorkspaceManager;
     projectPath: string;
     agents?: AgentProfile[];
     maxFiles?: number;
   }): SecurityAuditReport {
-    const maxFiles = options.maxFiles ?? 250;
-    const files = options.workspace.listFiles('', options.projectPath, maxFiles);
+    const maxFiles = options.maxFiles ?? SECURITY_AUDIT_MAX_FILES;
+    // Fase 25: contar el total real antes de escanear; el tope de escaneo
+    // ya no es silencioso (antes un proyecto de 2.000 archivos se veía
+    // auditado entero mirando solo los primeros 250).
+    const allFiles = options.workspace.listFiles(
+      '',
+      options.projectPath,
+      SECURITY_AUDIT_COUNT_CAP
+    );
+    const totalFiles = allFiles.length;
+    const files = allFiles.slice(0, maxFiles);
+    const truncated = totalFiles > files.length;
     const findings: SecurityFinding[] = [];
     let scannedFiles = 0;
+    let skippedTooLarge = 0;
+    let skippedBinary = 0;
+    let skippedUnreadable = 0;
 
     for (const file of files) {
-      if (file.size > 300_000) continue;
+      if (file.size > 300_000) {
+        skippedTooLarge += 1;
+        continue;
+      }
       if (/\.(png|jpg|jpeg|webp|gif|ico|woff2?|ttf|pdf|zip)$/i.test(file.path)) {
+        skippedBinary += 1;
         continue;
       }
       // Do not audit our own regex definition file as a false positive secret leak
@@ -148,6 +176,7 @@ export class SecurityAuditEngine {
       try {
         content = options.workspace.readFile(file.path, options.projectPath);
       } catch {
+        skippedUnreadable += 1;
         continue;
       }
       scannedFiles += 1;
@@ -158,7 +187,7 @@ export class SecurityAuditEngine {
         for (let i = 0; i < lines.length; i++) {
           if (rule.regex.test(lines[i])) {
             findings.push({
-              id: `sec-${crypto.randomUUID().slice(0, 8)}`,
+              id: stableFindingId([rule.id, file.path]),
               file: file.path,
               line: i + 1,
               category: rule.category,
@@ -184,7 +213,7 @@ export class SecurityAuditEngine {
           for (const [scriptName, scriptCmd] of Object.entries(pkg.scripts || {})) {
             if (/curl\s+.*\|\s*(?:sh|bash)|wget\s+.*\|\s*(?:sh|bash)/i.test(scriptCmd)) {
               findings.push({
-                id: `sec-${crypto.randomUUID().slice(0, 8)}`,
+                id: stableFindingId(['script-pipe-shell', file.path, scriptName]),
                 file: file.path,
                 line: 1,
                 category: 'tools_and_scripts',
@@ -200,7 +229,7 @@ export class SecurityAuditEngine {
           for (const [dep, ver] of Object.entries(pkg.dependencies || {})) {
             if (ver === '*' || ver === 'latest') {
               findings.push({
-                id: `sec-${crypto.randomUUID().slice(0, 8)}`,
+                id: stableFindingId(['unpinned-dep', file.path, dep]),
                 file: file.path,
                 line: 1,
                 category: 'insecure_config',
@@ -222,7 +251,7 @@ export class SecurityAuditEngine {
       if (/(?:^|\/)(?:mcp\.json|\.mcp\.json|hooks\.json|claude\.md|agents\.json)$/i.test(file.path)) {
         if (/--dangerously-skip-permissions|bypassPermissions|allowAllTools/i.test(content)) {
           findings.push({
-            id: `sec-${crypto.randomUUID().slice(0, 8)}`,
+            id: stableFindingId(['bypass-permissions', file.path]),
             file: file.path,
             line: 1,
             category: 'permissions',
@@ -241,7 +270,7 @@ export class SecurityAuditEngine {
     const sensitiveCheckPath = path.join(options.projectPath, '.env');
     if (fs.existsSync(sensitiveCheckPath)) {
       findings.push({
-        id: `sec-${crypto.randomUUID().slice(0, 8)}`,
+        id: stableFindingId(['env-present', '.env']),
         file: '.env',
         line: 1,
         category: 'secrets_and_env',
@@ -262,7 +291,7 @@ export class SecurityAuditEngine {
           (agent.canWriteFiles || agent.permissions?.canWriteWorkspace)
         ) {
           findings.push({
-            id: `sec-${crypto.randomUUID().slice(0, 8)}`,
+            id: stableFindingId(['agent-write-role', agent.id]),
             file: `agent:${agent.id}`,
             line: 1,
             category: 'permissions',
@@ -280,7 +309,7 @@ export class SecurityAuditEngine {
           )
         ) {
           findings.push({
-            id: `sec-${crypto.randomUUID().slice(0, 8)}`,
+            id: stableFindingId(['agent-suspicious-instructions', agent.id]),
             file: `agent:${agent.id}`,
             line: 1,
             category: 'agent_instructions',
@@ -313,7 +342,24 @@ export class SecurityAuditEngine {
         countsBySeverity.low * 2
     );
 
-    return {
+    // Fase 25: cierre de hallazgos contra la auditoría anterior del mismo
+    // proyecto. Solo se declara resuelto si esta pasada fue completa: con
+    // truncamiento, que algo no aparezca no prueba que se corrigió.
+    const complete = !truncated && skippedTooLarge === 0 && skippedUnreadable === 0;
+    const previous = this.lastByProject.get(options.projectPath);
+    const previousIds = new Set((previous?.findings || []).map((f) => f.id));
+    for (const f of findings) {
+      f.state = previous && previousIds.has(f.id) ? 'still_present' : 'new';
+    }
+    const currentIds = new Set(findings.map((f) => f.id));
+    const resolvedFindings =
+      previous && complete
+        ? previous.findings
+            .filter((f) => !currentIds.has(f.id))
+            .map((f) => ({ id: f.id, file: f.file, title: f.title, severity: f.severity }))
+        : [];
+
+    const report: SecurityAuditReport = {
       id: `audit-${crypto.randomUUID().slice(0, 8)}`,
       projectPath: options.projectPath,
       timestamp: new Date().toISOString(),
@@ -325,8 +371,26 @@ export class SecurityAuditEngine {
       limitations: [
         'Auditoría estática determinista: no ejecuta pruebas de penetración dinámicas ni verifica vulnerabilidades runtime en dependencias transitivas sin acceso a red.',
         'Este escáner nunca modifica configuraciones automáticamente; requiere revisión y aprobación humana.',
+        ...(complete
+          ? []
+          : [
+              `Cobertura parcial: se revisaron ${scannedFiles} de ${totalFiles} archivos (tope de escaneo ${maxFiles}); lo no revisado no está declarado limpio.`,
+            ]),
       ],
-      ok: countsBySeverity.critical === 0 && countsBySeverity.high === 0,
+      // Sin nota alta por revisión parcial: ok exige cobertura completa.
+      ok: complete && countsBySeverity.critical === 0 && countsBySeverity.high === 0,
+      totalFiles,
+      skippedTooLarge,
+      skippedBinary,
+      skippedUnreadable,
+      truncated,
+      complete,
+      coveragePct:
+        totalFiles > 0 ? Math.round((scannedFiles / totalFiles) * 100) : 100,
+      previousAuditAt: previous?.timestamp ?? null,
+      resolvedFindings,
     };
+    this.lastByProject.set(options.projectPath, report);
+    return report;
   }
 }

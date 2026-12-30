@@ -2667,6 +2667,17 @@ export interface QualityGateReport {
   warningCount: number;
   skippedCount: number;
   notAvailableCount: number;
+  // Fase 25: cobertura honesta y cierre de hallazgos entre análisis.
+  executedCount?: number;
+  totalChecks?: number;
+  /** true si algún check disponible no se ejecutó: PASS queda prohibido. */
+  partial?: boolean;
+  notExecutedLabels?: string[];
+  previousReportAt?: string | null;
+  resolvedChecks?: string[];
+  stillFailingChecks?: string[];
+  storedReports?: number;
+  evictedReports?: number;
 }
 
 export interface SecurityFinding {
@@ -2688,6 +2699,7 @@ export interface SecurityFinding {
   impact: string;
   confidence: 'low' | 'medium' | 'high';
   recommendation: string;
+  state?: 'new' | 'still_present';
 }
 
 export interface SecurityAuditReport {
@@ -2701,6 +2713,20 @@ export interface SecurityAuditReport {
   riskScore: number;
   limitations: string[];
   ok: boolean;
+  totalFiles?: number;
+  skippedTooLarge?: number;
+  skippedBinary?: number;
+  skippedUnreadable?: number;
+  truncated?: boolean;
+  complete?: boolean;
+  coveragePct?: number;
+  previousAuditAt?: string | null;
+  resolvedFindings?: {
+    id: string;
+    file: string;
+    title: string;
+    severity: 'low' | 'medium' | 'high' | 'critical';
+  }[];
 }
 
 export interface WorktreeSession {
@@ -2967,6 +2993,13 @@ export interface EngineeringDashboardOverview {
     passCount: number;
     failCount: number;
     warningCount: number;
+    skippedCount?: number;
+    notAvailableCount?: number;
+    executedCount?: number;
+    totalChecks?: number;
+    partial?: boolean;
+    storedReports?: number;
+    evictedReports?: number;
   } | null;
   latestWorkflowRun?: {
     id: string;

@@ -24,28 +24,57 @@ interface PackageJsonScripts {
 }
 
 const STORE_NAME = 'quality-gates';
+const META_STORE_NAME = 'quality-gates-meta';
+// Fase 25: mismo número que QUALITY_REPORTS_MAX en src/utils/engineeringLimits.ts.
+export const QUALITY_REPORTS_MAX = 60;
 
 export class QualityGateRunner {
-  private readonly securityAudit = new SecurityAuditEngine();
+  private readonly securityAudit: SecurityAuditEngine;
   private readonly persistence?: VersionedPersistenceManager;
   private reports: QualityGateReport[] = [];
+  private evictedReports = 0;
 
-  constructor(persistence?: VersionedPersistenceManager) {
+  constructor(
+    persistence?: VersionedPersistenceManager,
+    securityAudit?: SecurityAuditEngine
+  ) {
     this.persistence = persistence;
+    // Fase 25: una sola instancia de auditoría compartida con el core, para
+    // que el cierre de hallazgos no dependa de qué botón se pulsó.
+    this.securityAudit = securityAudit || new SecurityAuditEngine();
     if (this.persistence) {
       const loaded = this.persistence.loadStore<QualityGateReport[]>(STORE_NAME, [], {
         validate: (d): d is QualityGateReport[] => Array.isArray(d),
       });
       this.reports = loaded.data;
+      const meta = this.persistence.loadStore<{ evictedReports?: number }>(
+        META_STORE_NAME,
+        {},
+        { validate: (d): d is { evictedReports?: number } => Boolean(d) && typeof d === 'object' }
+      );
+      this.evictedReports = meta.data.evictedReports || 0;
     }
   }
 
+  /** Fase 25: tope visible y expulsiones contadas, nada en silencio. */
+  storageInfo(): { storedReports: number; maxReports: number; evictedReports: number } {
+    return {
+      storedReports: this.reports.length,
+      maxReports: QUALITY_REPORTS_MAX,
+      evictedReports: this.evictedReports,
+    };
+  }
+
   private persist(): void {
-    if (!this.persistence) return;
-    if (this.reports.length > 60) {
-      this.reports = this.reports.slice(0, 60);
+    if (this.reports.length > QUALITY_REPORTS_MAX) {
+      this.evictedReports += this.reports.length - QUALITY_REPORTS_MAX;
+      this.reports = this.reports.slice(0, QUALITY_REPORTS_MAX);
     }
+    if (!this.persistence) return;
     this.persistence.saveStore(STORE_NAME, this.reports);
+    this.persistence.saveStore(META_STORE_NAME, {
+      evictedReports: this.evictedReports,
+    });
   }
 
   listReports(limit = 20): QualityGateReport[] {
@@ -335,7 +364,9 @@ export class QualityGateRunner {
     const secStatus: QualityGateStatus =
       secReport.countsBySeverity.critical > 0 || secReport.countsBySeverity.high > 0
         ? 'FAIL'
-        : secReport.countsBySeverity.medium > 0 || secReport.countsBySeverity.low > 0
+        : secReport.countsBySeverity.medium > 0 ||
+            secReport.countsBySeverity.low > 0 ||
+            secReport.complete === false
           ? 'WARNING'
           : 'PASS';
     checks.push({
@@ -349,7 +380,10 @@ export class QualityGateRunner {
       durationMs: secDuration,
       summary:
         secStatus === 'PASS'
-          ? `Sin hallazgos de seguridad (${secReport.scannedFiles} archivos escaneados).`
+          ? `Sin hallazgos de seguridad (${secReport.scannedFiles}/${secReport.totalFiles ?? secReport.scannedFiles} archivos escaneados).`
+          : secReport.complete === false &&
+              secReport.findings.length === 0
+            ? `Sin hallazgos en lo revisado, pero cobertura parcial: ${secReport.scannedFiles}/${secReport.totalFiles} archivos; lo demás no está declarado limpio.`
           : `${secReport.findings.length} hallazgo(s) (críticos=${secReport.countsBySeverity.critical}, altos=${secReport.countsBySeverity.high}, medios=${secReport.countsBySeverity.medium}).`,
       details: secReport.findings
         .slice(0, 6)
@@ -441,11 +475,19 @@ export class QualityGateRunner {
       details: reviewNotes.slice(0, 6).join('\n') || undefined,
     });
 
-    // 10. Final verify
+    // 10. Final verify. Fase 25: PASS global solo si todo lo disponible se
+    // ejecutó y aprobó; un check omitido (tests/lint/build en modo ligero)
+    // deja el resultado en WARNING parcial, nunca PASS por revisión parcial.
     const failCount = checks.filter((c) => c.status === 'FAIL').length;
     const warningCount = checks.filter((c) => c.status === 'WARNING').length;
+    const skippedBeforeFinal = checks.filter((c) => c.status === 'SKIPPED');
+    const partial = skippedBeforeFinal.length > 0;
     const finalStatus: QualityGateStatus =
-      failCount > 0 ? 'FAIL' : warningCount > 0 ? 'WARNING' : 'PASS';
+      failCount > 0
+        ? 'FAIL'
+        : warningCount > 0 || partial
+          ? 'WARNING'
+          : 'PASS';
     checks.push({
       key: 'final_verify',
       label: 'Final Verify',
@@ -458,15 +500,35 @@ export class QualityGateRunner {
       summary:
         failCount > 0
           ? `Verificación bloqueada: ${failCount} gate(s) en FAIL.`
-          : warningCount > 0
-            ? `Verificación con advertencias: ${warningCount} WARNING(s).`
-            : 'Todas las Quality Gates ejecutadas aprobaron sin fallos.',
+          : partial
+            ? `Verificación parcial: no se ejecutó ${skippedBeforeFinal.map((c) => c.label).join(', ')}; sin PASS global hasta ejecutarlo.`
+            : warningCount > 0
+              ? `Verificación con advertencias: ${warningCount} WARNING(s).`
+              : 'Todas las Quality Gates disponibles se ejecutaron y aprobaron sin fallos.',
     });
 
     const passCount = checks.filter((c) => c.status === 'PASS').length;
     const skippedCount = checks.filter((c) => c.status === 'SKIPPED').length;
     const notAvailableCount = checks.filter((c) => c.status === 'NOT_AVAILABLE').length;
+    const executedCount = checks.filter((c) => c.executed).length;
     const ts = nowIso();
+
+    // Cierre de hallazgos: contra el análisis anterior del mismo proyecto.
+    const previous = this.reports.find((r) => r.projectPath === root);
+    const previousByKey = new Map((previous?.checks || []).map((c) => [c.key, c]));
+    const resolvedChecks = checks
+      .filter((c) => {
+        const before = previousByKey.get(c.key);
+        return (
+          before &&
+          (before.status === 'FAIL' || before.status === 'WARNING') &&
+          c.status === 'PASS'
+        );
+      })
+      .map((c) => c.label);
+    const stillFailingChecks = checks
+      .filter((c) => c.status === 'FAIL' && previousByKey.get(c.key)?.status === 'FAIL')
+      .map((c) => c.label);
 
     const report: QualityGateReport = {
       id: `qg-${crypto.randomUUID().slice(0, 8)}`,
@@ -481,10 +543,20 @@ export class QualityGateRunner {
       warningCount,
       skippedCount,
       notAvailableCount,
+      executedCount,
+      totalChecks: checks.length,
+      partial,
+      notExecutedLabels: skippedBeforeFinal.map((c) => c.label),
+      previousReportAt: previous?.timestamp ?? null,
+      resolvedChecks,
+      stillFailingChecks,
     };
 
     this.reports.unshift(report);
     this.persist();
+    const info = this.storageInfo();
+    report.storedReports = info.storedReports;
+    report.evictedReports = info.evictedReports;
     return report;
   }
 }
