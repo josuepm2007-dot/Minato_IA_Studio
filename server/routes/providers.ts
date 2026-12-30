@@ -417,9 +417,9 @@ export function createProvidersRouter(
     }> = [];
     for (const provName of requested.slice(0, 15)) {
       const cfg = providers.get(provName, ownerUid);
-      if (!cfg || !cfg.enabled) continue;
+      if (!cfg || !cfg.enabled) { results.push({ provider: provName, ok: false, latencyMs: 0, error: !cfg ? 'Proveedor no encontrado (sin probar, 0.0s).' : 'Proveedor desactivado (sin probar, 0.0s).' }); continue; }
       const issue = detectProviderConfigIssue(provName, cfg);
-      if (issue) continue;
+      if (issue) { results.push({ provider: provName, ok: false, latencyMs: 0, error: `${issue} (sin probar, 0.0s)` }); continue; }
       const started = Date.now();
       try {
         const probe = await providers.testConnection(provName, {
@@ -432,7 +432,7 @@ export function createProvidersRouter(
         results.push({
           provider: provName,
           ok: true,
-          latencyMs: Date.now() - started,
+          latencyMs: typeof probe.latencyMs === 'number' ? probe.latencyMs : Date.now() - started,
           resolvedModel: probe.resolvedModel,
         });
       } catch (err: unknown) {
@@ -766,6 +766,7 @@ export function createProvidersRouter(
   });
 
   router.post('/:name/keys/:keyId/test', async (req, res) => {
+    const routeStartedAt = Date.now();
     try {
       const ownerUid = resolveOwnerUid(req);
       const result = await providers.testProviderKey(
@@ -780,9 +781,11 @@ export function createProvidersRouter(
         resilience: providers.getResilienceOverview(ownerUid),
       });
     } catch (err: unknown) {
+      const latencyMs = typeof (err as { latencyMs?: number })?.latencyMs === 'number' ? (err as { latencyMs: number }).latencyMs : Date.now() - routeStartedAt;
       res.status(400).json({
         ok: false,
-        error: redactSecrets(err instanceof Error ? err.message : String(err)),
+        latencyMs,
+        error: `Falló tras ${(latencyMs / 1000).toFixed(1)}s: ${redactSecrets(err instanceof Error ? err.message : String(err))}`,
       });
     }
   });
@@ -801,6 +804,7 @@ export function createProvidersRouter(
   });
 
   router.post('/test', async (req, res) => {
+    const routeStartedAt = Date.now();
     try {
       const ownerUid = resolveOwnerUid(req);
       const parsed = parseWithSchema(providerTestSchema, req.body || {});
@@ -834,14 +838,11 @@ export function createProvidersRouter(
       });
     } catch (err: unknown) {
       // Fase 19.2: fallo con segundos, sin clasificar velocidad.
-      const latencyMs = (err as { latencyMs?: number })?.latencyMs;
+      const latencyMs = typeof (err as { latencyMs?: number })?.latencyMs === 'number' ? (err as { latencyMs: number }).latencyMs : Date.now() - routeStartedAt;
       const cause = redactSecrets(err instanceof Error ? err.message : String(err));
       res.status(400).json({
-        error:
-          typeof latencyMs === 'number'
-            ? `Falló tras ${(latencyMs / 1000).toFixed(1)}s: ${cause}`
-            : cause,
-        ...(typeof latencyMs === 'number' ? { latencyMs } : {}),
+        error: `Falló tras ${(latencyMs / 1000).toFixed(1)}s: ${cause}`,
+        latencyMs,
         ...((err as { testedModel?: string })?.testedModel
           ? { testedModel: (err as { testedModel?: string }).testedModel }
           : {}),

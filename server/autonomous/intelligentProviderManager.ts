@@ -999,7 +999,7 @@ export class IntelligentProviderManager {
         const cls = classifyProviderError(new Error(`Proveedor "${options.providerId}" no encontrado`), {
           nowMs: this.nowFn(),
         });
-        this.applyFailureToRecord(rec, rec.availableModels[0]?.id, cls, 0);
+        this.applyFailureToRecord(rec, rec.availableModels[0]?.id, cls, Math.max(0, this.nowFn() - nowStart));
         return this.toPublicEntry(rec);
       }
       try {

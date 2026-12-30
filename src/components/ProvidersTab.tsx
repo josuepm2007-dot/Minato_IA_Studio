@@ -515,7 +515,7 @@ export function ProvidersTab({
         latencyMs?: number;
         speedLabel?: string;
       }>(res, 'Error de conexión.');
-      if (data.latencyMs) {
+      if (typeof data.latencyMs === 'number') {
         // Fase 19.5: la latencia es solo del modelo que respondió;
         // nunca del pedido que falló y cayó a sustituto.
         const providerKey = name.trim() || 'custom';
@@ -608,13 +608,18 @@ export function ProvidersTab({
           const data = await readJsonResponse<{ resolvedModel?: string; substituteCause?: { kind: string; detail?: string }; latencyMs?: number }>(res, 'Error de conexión.');
           return { ok: true, resolvedModel: data.resolvedModel || m, substituteKind: data.substituteCause?.kind, errorMessage: data.substituteCause?.detail, latencyMs: data.latencyMs, priceSignal: modelPricing[modelKey(providerKey, m)] || null };
         } catch (err) {
-          return { ok: false, errorMessage: err instanceof Error ? err.message : String(err), priceSignal: modelPricing[modelKey(providerKey, m)] || null };
+          const d = (err as { data?: { latencyMs?: number } })?.data;
+          return { ok: false, errorMessage: err instanceof Error ? err.message : String(err), latencyMs: d?.latencyMs, priceSignal: modelPricing[modelKey(providerKey, m)] || null };
         }
       },
       apply: (m, cls, outcome) => {
         writeOverride(PRICING_OVERRIDES_KEY, providerKey, m, cls);
         void apiFetch('/api/studio/invalid-models', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ providerName: providerKey, modelId: m, invalid: cls === 'invalido' }) }).catch(() => {});
-        if (cls === 'gratis' && outcome.latencyMs) {
+        if (typeof outcome.latencyMs === 'number') {
+          if (outcome.ok && !outcome.substituteKind) setLastTestFailed((prev) => { const next = { ...prev }; delete next[modelKey(providerKey, m)]; return next; });
+          else setLastTestFailed((prev) => ({ ...prev, [modelKey(providerKey, m)]: outcome.latencyMs! }));
+        }
+        if (cls === 'gratis' && typeof outcome.latencyMs === 'number') {
           setModelLatency((prev) => ({ ...prev, [modelKey(providerKey, m)]: { avgLatencyMs: outcome.latencyMs!, lastLatencyMs: outcome.latencyMs!, samples: (prev[modelKey(providerKey, m)]?.samples || 0) + 1 } }));
           writeOverride(SPEED_OVERRIDES_KEY, providerKey, m, null);
         }
@@ -652,13 +657,18 @@ export function ProvidersTab({
           const data = await readJsonResponse<{ resolvedModel?: string; substituteCause?: { kind: string; detail?: string }; latencyMs?: number }>(res, 'Error de conexión.');
           return { ok: true, resolvedModel: data.resolvedModel || m, substituteKind: data.substituteCause?.kind, errorMessage: data.substituteCause?.detail, latencyMs: data.latencyMs, priceSignal: modelPricing[modelKey(providerKey, m)] || null };
         } catch (err) {
-          return { ok: false, errorMessage: err instanceof Error ? err.message : String(err), priceSignal: modelPricing[modelKey(providerKey, m)] || null };
+          const d = (err as { data?: { latencyMs?: number } })?.data;
+          return { ok: false, errorMessage: err instanceof Error ? err.message : String(err), latencyMs: d?.latencyMs, priceSignal: modelPricing[modelKey(providerKey, m)] || null };
         }
       },
       apply: (m, cls, outcome) => {
         writeOverride(PRICING_OVERRIDES_KEY, providerKey, m, cls);
         void apiFetch('/api/studio/invalid-models', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ providerName: providerKey, modelId: m, invalid: cls === 'invalido' }) }).catch(() => {});
-        if (cls === 'gratis' && outcome.latencyMs) {
+        if (typeof outcome.latencyMs === 'number') {
+          if (outcome.ok && !outcome.substituteKind) setLastTestFailed((prev) => { const next = { ...prev }; delete next[modelKey(providerKey, m)]; return next; });
+          else setLastTestFailed((prev) => ({ ...prev, [modelKey(providerKey, m)]: outcome.latencyMs! }));
+        }
+        if (cls === 'gratis' && typeof outcome.latencyMs === 'number') {
           setModelLatency((prev) => ({ ...prev, [modelKey(providerKey, m)]: { avgLatencyMs: outcome.latencyMs!, lastLatencyMs: outcome.latencyMs!, samples: (prev[modelKey(providerKey, m)]?.samples || 0) + 1 } }));
           writeOverride(SPEED_OVERRIDES_KEY, providerKey, m, null);
         }
@@ -1827,7 +1837,7 @@ export function ProvidersTab({
                         )}
                         {revalidateProgress && (
                           <p className="rounded-md border border-sky-400/40 bg-sky-400/10 px-3 py-1.5 text-[12px] text-sky-100" aria-live="polite">
-                            Revalidando: {revalidateProgress.done}/{revalidateProgress.total} · {revalidateProgress.cambiaron} cambiaron · {revalidateProgress.sinCambio} sin cambio · {revalidateProgress.pendientes} pendientes{revalidateProgress.current ? ` · probando «${revalidateProgress.current}»` : ''}
+                            Revalidando: {revalidateProgress.done}/{revalidateProgress.total} · {revalidateProgress.cambiaron} cambiaron · {revalidateProgress.sinCambio} sin cambio · {revalidateProgress.pendientes} pendientes{typeof revalidateProgress.lastLatencyMs === 'number' ? ` · último ${revalidateProgress.lastModel || ''} ${(revalidateProgress.lastLatencyMs / 1000).toFixed(1)}s` : ''}{revalidateProgress.current ? ` · probando «${revalidateProgress.current}»` : ''}
                           </p>
                         )}
                         <div className="max-h-72 space-y-2 overflow-y-auto rounded-lg border border-slate-700/70 bg-slate-950/60 p-2" role="listbox" aria-label="Seleccionar modelo">

@@ -73,6 +73,9 @@ export interface ClassifyProgress {
   pendientes: number;
   current: string;
   stopped: boolean;
+  /** Fase 25.2: segundos del último modelo probado, éxito o fallo. */
+  lastLatencyMs?: number;
+  lastModel?: string;
 }
 
 /**
@@ -96,11 +99,15 @@ export async function runClassifyAll(opts: {
     progress.current = model;
     opts.onProgress?.({ ...progress });
     let outcome: ClassifyTestOutcome;
+    const t0 = Date.now();
     try {
       outcome = await opts.testOne(model);
     } catch (err) {
-      outcome = { ok: false, errorMessage: err instanceof Error ? err.message : String(err) };
+      const d = (err as { data?: { latencyMs?: number } })?.data;
+      outcome = { ok: false, errorMessage: err instanceof Error ? err.message : String(err), latencyMs: typeof d?.latencyMs === 'number' ? d.latencyMs : Date.now() - t0 };
     }
+    if (typeof outcome.latencyMs !== 'number') outcome = { ...outcome, latencyMs: Date.now() - t0 };
+    progress.lastLatencyMs = outcome.latencyMs; progress.lastModel = model;
     const cls = decideAutoClass(model, outcome);
     if (cls) {
       opts.apply(model, cls, outcome);
@@ -120,7 +127,8 @@ export async function runClassifyAll(opts: {
 }
 
 export function classifyProgressLabel(p: ClassifyProgress): string {
-  return `${p.done}/${p.total} · ${p.gratis} gratis · ${p.paga} paga · ${p.invalido} inválido · ${p.pendientes} pendientes`;
+  const last = typeof p.lastLatencyMs === 'number' ? ` · último ${p.lastModel || ''} ${(p.lastLatencyMs / 1000).toFixed(1)}s` : '';
+  return `${p.done}/${p.total} · ${p.gratis} gratis · ${p.paga} paga · ${p.invalido} inválido · ${p.pendientes} pendientes${last}`;
 }
 
 // Fase 19.8 — Revalidar clasificados.
@@ -151,6 +159,8 @@ export interface RevalidateProgress {
   changes: RevalidateChange[];
   current: string;
   stopped: boolean;
+  lastLatencyMs?: number;
+  lastModel?: string;
 }
 
 const AUTO_CLASS_LABEL: Record<AutoClass, string> = {
@@ -184,11 +194,15 @@ export async function runRevalidate(opts: {
     progress.current = entry.model;
     opts.onProgress?.({ ...progress, changes: [...progress.changes] });
     let outcome: ClassifyTestOutcome;
+    const t0 = Date.now();
     try {
       outcome = await opts.testOne(entry.model);
     } catch (err) {
-      outcome = { ok: false, errorMessage: err instanceof Error ? err.message : String(err) };
+      const d = (err as { data?: { latencyMs?: number } })?.data;
+      outcome = { ok: false, errorMessage: err instanceof Error ? err.message : String(err), latencyMs: typeof d?.latencyMs === 'number' ? d.latencyMs : Date.now() - t0 };
     }
+    if (typeof outcome.latencyMs !== 'number') outcome = { ...outcome, latencyMs: Date.now() - t0 };
+    progress.lastLatencyMs = outcome.latencyMs; progress.lastModel = entry.model;
     let cls = decideAutoClass(entry.model, outcome);
     // Un Inválido solo se reactiva a Gratis si en esta revalidación
     // responde él mismo; el precio 0 solo no prueba que funcione.
@@ -226,5 +240,6 @@ export function revalidateSummaryLabel(p: RevalidateProgress): string {
     .join(', ');
   const extra = p.changes.length > 8 ? `, +${p.changes.length - 8} más` : '';
   const list = p.changes.length > 0 ? ` (${shown}${extra})` : '';
-  return `${p.done} revalidados · ${p.cambiaron} cambiaron${list} · ${p.sinCambio} sin cambio · ${p.pendientes} pendientes temporales`;
+  const last = typeof p.lastLatencyMs === 'number' ? ` · último ${p.lastModel || ''} ${(p.lastLatencyMs / 1000).toFixed(1)}s` : '';
+  return `${p.done} revalidados · ${p.cambiaron} cambiaron${list} · ${p.sinCambio} sin cambio · ${p.pendientes} pendientes temporales${last}`;
 }

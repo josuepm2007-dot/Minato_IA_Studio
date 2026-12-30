@@ -301,7 +301,7 @@ Generado por `node scripts/route-inventory.mjs` (Fase 3, 2026-12-27). No editar 
 | GET | `/api/memory/search` | autenticada | server/routes/studio.ts:422 |
 | GET | `/api/providers` | autenticada | server/routes/providers.ts:370 |
 | POST | `/api/providers` | autenticada | server/routes/providers.ts:581 |
-| DELETE | `/api/providers/:name` | autenticada | server/routes/providers.ts:790 |
+| DELETE | `/api/providers/:name` | autenticada | server/routes/providers.ts:793 |
 | POST | `/api/providers/:name/keys` | autenticada | server/routes/providers.ts:694 |
 | DELETE | `/api/providers/:name/keys/:keyId` | autenticada | server/routes/providers.ts:746 |
 | PATCH | `/api/providers/:name/keys/:keyId` | autenticada | server/routes/providers.ts:722 |
@@ -316,12 +316,12 @@ Generado por `node scripts/route-inventory.mjs` (Fase 3, 2026-12-27). No editar 
 | DELETE | `/api/providers/local-bridge/session` | autenticada | server/localBridge.ts:558 |
 | POST | `/api/providers/local-bridge/session` | autenticada | server/localBridge.ts:542 |
 | GET | `/api/providers/local-bridge/status` | autenticada | server/localBridge.ts:537 |
-| POST | `/api/providers/models` | autenticada | server/routes/providers.ts:852 |
+| POST | `/api/providers/models` | autenticada | server/routes/providers.ts:853 |
 | GET | `/api/providers/resilience` | autenticada | server/routes/providers.ts:382 |
 | PATCH | `/api/providers/resilience/budget` | autenticada | server/routes/providers.ts:454 |
 | POST | `/api/providers/rotate-key` | autenticada | server/routes/providers.ts:664 |
 | POST | `/api/providers/sync` | autenticada | server/routes/providers.ts:621 |
-| POST | `/api/providers/test` | autenticada | server/routes/providers.ts:803 |
+| POST | `/api/providers/test` | autenticada | server/routes/providers.ts:806 |
 | GET | `/api/repos` | autenticada | server/routes/repos.ts:40 |
 | DELETE | `/api/repos/:id` | autenticada | server/routes/repos.ts:418 |
 | POST | `/api/repos/activate` | autenticada | server/routes/repos.ts:374 |

@@ -700,10 +700,12 @@ export abstract class ProviderRegistryKeysLayer extends ProviderRegistryCoreLaye
     message: string;
     resolvedModel?: string;
   }> {
+    const keyTestStartedAt = Date.now();
     const rawCfg = this.getRawStored(name, ownerUid);
     const cfg = this.get(name, ownerUid);
     if (!cfg) {
-      throw new Error(`Proveedor "${name}" no encontrado.`);
+      const e = new Error(`Proveedor "${name}" no encontrado.`) as Error & { latencyMs?: number };
+      e.latencyMs = Date.now() - keyTestStartedAt; throw e;
     }
     const credFormat: CredentialFormat | 'empty' = rawCfg?.key
       ? inspectEncryptedSecret(rawCfg.key)
@@ -714,7 +716,8 @@ export abstract class ProviderRegistryKeysLayer extends ProviderRegistryCoreLaye
     });
     const target = candidates.find((c) => c.keyId === keyId);
     if (!target) {
-      throw new Error(`Clave "${keyId}" no encontrada en "${name}".`);
+      const e = new Error(`Clave "${keyId}" no encontrada en "${name}".`) as Error & { latencyMs?: number };
+      e.latencyMs = Date.now() - keyTestStartedAt; throw e;
     }
     const startedAt = Date.now();
     const modelRef = { model: cfg.model };
@@ -753,7 +756,7 @@ export abstract class ProviderRegistryKeysLayer extends ProviderRegistryCoreLaye
         keyId,
         status: this.keyPool.getKeyHealth(poolName, keyId)?.status || 'available',
         resolvedModel: modelRef.model,
-        message: `Clave ${target.label} (${maskApiKey(target.key)}) operativa en ${latencyMs}ms: ${response.slice(0, 120)}`,
+        message: `Clave ${target.label} (${maskApiKey(target.key)}) operativa en ${(latencyMs / 1000).toFixed(1)}s: ${response.slice(0, 120)}`,
       };
     } catch (err: unknown) {
       const latencyMs = Date.now() - startedAt;
@@ -783,7 +786,7 @@ export abstract class ProviderRegistryKeysLayer extends ProviderRegistryCoreLaye
         latencyMs,
         keyId,
         status,
-        message: classified?.reason || errMsg,
+        message: `Falló tras ${(latencyMs / 1000).toFixed(1)}s: ${classified?.reason || errMsg}`,
       };
     }
   }
