@@ -1096,3 +1096,12 @@ Tokens únicos (acento violeta, semánticos, foco violeta), grises AA 4.5:1, tip
 - 25 skills con triggers negativos (incl. sintaxis `!test`), `repoScope` fail-closed (también explícita/dependencia), procedencia con `reuseCount`/`refinedAt`; heredadas sin alcance = global con procedencia legacy.
 - Síntesis de skills solo staged (`POST /api/engineering/skills/proposals` + approve/reject-proposal); importar entra staged; con scripts, aprobación siempre requerida y declarada. Rutas 405.
 - Pruebas `tests/fase38LeccionesSkills.test.ts` (10). Limitación: identidad de repo = ruta del proyecto (clones en otra ruta no comparten alcance de repo); inyección en Chat Global, no en llamadas sueltas de proveedor.
+
+## Fase 39 · Contexto con presupuesto (local, sin publicar, 2026-12-30)
+
+- Patrón inspirado en KiroCrew (Apache-2.0), TypeScript propio en `shared/contextBudget.ts` (servidor + UI + pruebas, una sola fuente de verdad).
+- Ensamblado por agente con presupuesto de caracteres por llamada (no tope de gasto; UNLIMITED intacto, gratis confirmados primero): rol/contrato, archivos propios, lecciones y skills aplicables (Fase 38); secciones de otros agentes excluidas y contadas.
+- Decaimiento por edad del historial de sesión: ≤7 días completo, ≤30 días o sin fecha resumido, >30 días fuera; fijado completo; todo declarado en el bloque.
+- Índice de skills con tope (1200 caracteres UI / 900 en prompt dentro de 3600) y conteo visible «N de M» en Engineering Core → Skills y en `SKILLS APLICABLES (N de M)`.
+- Compactación automática por umbral antes de llamar al modelo, declarada en prompt, evento `context_optimized` y notas de la corrida; plan completo fuera del recorte y contratos/instrucción/subtarea protegidos intactos.
+- Sin rutas nuevas (405). Pruebas `tests/fase39ContextoPresupuesto.test.ts` (12). Limitación: presupuesto en caracteres estimados (tokens exactos siguen en `contextBudgetManager` como segunda red); decaimiento solo en historial de sesión de Chat Global, no en memoria persistente.

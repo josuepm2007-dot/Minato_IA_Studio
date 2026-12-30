@@ -40,6 +40,7 @@ import { computeHonestLifecycleState } from './projectContinuityMemory.ts';
 import { GlobalOrchestratorWorkspaceActionsLayer } from './globalOrchestratorWorkspaceActions.ts';
 import type { GlobalChatEvent, GlobalChatRunInput } from './contracts.ts';
 import { compactTextForBudget, extractMinatoActions, isPayloadOrRateLimitError, roundContradictionsCount } from './actions.ts';
+import { buildSkillIndex, compactContextIfOverThreshold, decayHistory, type CompactionResult } from '../../shared/contextBudget.ts';
 import { ActiveRunControl, RunInspectionCache, stripThinkAndExtractJson, tryParseRelaxedJson } from './runSupport.ts';
 import {
   buildHonestSynthesisHeader,
@@ -611,7 +612,17 @@ export abstract class GlobalOrchestratorRunStreamLayer extends GlobalOrchestrato
           `Respuesta consolidada: ${compactTextForBudget(responseBody, replyBudget)}${touchedNote}${pendingErrNote}`,
         ].join('\n');
       });
-      return redactSecrets(compactTextForBudget(turnBlocks.join('\n\n'), maxChars));
+      // Fase 39: decaimiento por edad — reciente completo, intermedio
+      // resumido, viejo fuera, declarado en el propio bloque.
+      const decayed = decayHistory(
+        priorSessionRuns.map((prev, idx) => ({
+          id: prev.id || `turno-previo-${idx + 1}`,
+          text: turnBlocks[idx],
+          createdAt: prev.createdAt,
+        })),
+        { summaryChars: Math.max(240, replyBudget) }
+      );
+      return redactSecrets(compactTextForBudget(decayed.text, maxChars));
     };
 
     const sessionHistoryContext = formatPriorRunsHistory(4_500, 900);
@@ -2939,6 +2950,12 @@ REGLA DE HONESTIDAD: NUNCA afirmes que "los archivos fueron creados" o "guardado
               : '';
             const busContext = [legacyBusContext, engBusContext].filter(Boolean).join('\n\n');
 
+            // Fase 39: ensamblado por agente con presupuesto. Cada agente
+            // recibe solo su parte (rol en el system prompt, sus archivos
+            // propios, lecciones/skills aplicables) y la compactación
+            // automática por umbral se declara sin perder plan (va fuera,
+            // completo) ni contratos/instrucción/subtarea (protegidos).
+            let lastContextCompaction: CompactionResult | null = null;
             const buildUserPrompt = (compactMode: boolean) => {
               const effectiveCompact = compactMode || Boolean(input.reducedContext);
               const targetSpec = resolveModelContextSpec(assignedProvider, assignedModel);
@@ -2947,57 +2964,121 @@ REGLA DE HONESTIDAD: NUNCA afirmes que "los archivos fueron creados" o "guardado
                 Math.max(4_000, Math.floor(targetSpec.effectiveRequestWindow * (effectiveCompact ? 1.4 : 2.6)))
               );
               const authorityBriefing = runAuthority.buildAgentBriefing(agent.id).summaryText;
-              const parts = [
-                `INSTRUCCIÓN GLOBAL DEL USUARIO:\n${effectiveCompact ? compactTextForBudget(input.instruction, 1200) : compactTextForBudget(input.instruction, 3500)}`,
-                authorityBriefing,
-                `TU SUBTAREA ASIGNADA (Ronda ${roundNum}):\n${assignedTask}`,
+              const ownFiles = Array.from(
+                new Set([...agentAuthorizedPaths, ...ownedPatterns])
+              ).slice(0, 40);
+              const sections = [
+                {
+                  id: 'instruccion',
+                  kind: 'instruction' as const,
+                  text: `INSTRUCCIÓN GLOBAL DEL USUARIO:\n${effectiveCompact ? compactTextForBudget(input.instruction, 1200) : compactTextForBudget(input.instruction, 3500)}`,
+                },
+                { id: 'contrato-autoridad', kind: 'contract' as const, text: authorityBriefing },
+                {
+                  id: 'subtarea',
+                  kind: 'task' as const,
+                  text: `TU SUBTAREA ASIGNADA (Ronda ${roundNum}):\n${assignedTask}`,
+                },
+                ...(ownFiles.length > 0
+                  ? [
+                      {
+                        id: 'archivos-propios',
+                        kind: 'own-files' as const,
+                        ownerAgentId: agent.id,
+                        priority: 90,
+                        text: `TUS ARCHIVOS PROPIOS (solo tu parte; lo de otros agentes no va en tu contexto):\n${ownFiles.join('\n')}`,
+                      },
+                    ]
+                  : []),
+                ...(liveNotesText
+                  ? [
+                      {
+                        id: 'intervenciones-en-vivo',
+                        kind: 'instruction' as const,
+                        text: `INTERVENCIONES EN VIVO DEL USUARIO:\n${liveNotesText}`,
+                      },
+                    ]
+                  : []),
+                ...(waveDeps
+                  ? [
+                      {
+                        id: 'dependencias',
+                        kind: 'shared' as const,
+                        priority: 80,
+                        text: effectiveCompact
+                          ? compactTextForBudget(waveDeps, 1200)
+                          : compactTextForBudget(waveDeps, 4500),
+                      },
+                    ]
+                  : []),
+                ...(toolContext
+                  ? [
+                      {
+                        id: 'herramientas',
+                        kind: 'shared' as const,
+                        priority: 70,
+                        text: effectiveCompact
+                          ? compactTextForBudget(toolContext, 1600)
+                          : compactTextForBudget(toolContext, 5500),
+                      },
+                    ]
+                  : []),
+                ...(sharedContextText
+                  ? [
+                      {
+                        id: 'contexto-compartido',
+                        kind: 'shared' as const,
+                        priority: 60,
+                        text: effectiveCompact
+                          ? compactTextForBudget(sharedContextText, 2000)
+                          : compactTextForBudget(sharedContextText, 8500),
+                      },
+                    ]
+                  : []),
+                ...(sessionHistoryContext
+                  ? [
+                      {
+                        id: 'historial-sesion',
+                        kind: 'history' as const,
+                        priority: 50,
+                        text: `HISTORIAL PREVIO DE ESTA SESIÓN DE CHAT GLOBAL (conserva el contexto aunque haya cambiado el proveedor o modelo):\n${
+                          effectiveCompact ? compactSessionHistoryContext : sessionHistoryContext
+                        }`,
+                      },
+                    ]
+                  : []),
+                ...(peerSummary
+                  ? [
+                      {
+                        id: 'resultados-previos',
+                        kind: 'shared' as const,
+                        priority: 40,
+                        text: `RESULTADOS DE OTROS AGENTES DE LA RONDA ANTERIOR:\n${
+                          effectiveCompact ? compactTextForBudget(peerSummary, 1500) : compactTextForBudget(peerSummary, 4500)
+                        }`,
+                      },
+                    ]
+                  : []),
+                ...(busContext
+                  ? [
+                      {
+                        id: 'bus-inter-agente',
+                        kind: 'shared' as const,
+                        priority: 30,
+                        text: `BUS INTER-AGENTE (mensajes recientes):\n${effectiveCompact ? compactTextForBudget(busContext, 800) : compactTextForBudget(busContext, 2000)}`,
+                      },
+                    ]
+                  : []),
               ];
-              if (sessionHistoryContext) {
-                parts.push(
-                  `HISTORIAL PREVIO DE ESTA SESIÓN DE CHAT GLOBAL (conserva el contexto aunque haya cambiado el proveedor o modelo):\n${
-                    effectiveCompact ? compactSessionHistoryContext : sessionHistoryContext
-                  }`
-                );
-              }
-              if (busContext) {
-                parts.push(
-                  `BUS INTER-AGENTE (mensajes recientes):\n${effectiveCompact ? compactTextForBudget(busContext, 800) : compactTextForBudget(busContext, 2000)}`
-                );
-              }
-              if (toolContext) {
-                parts.push(
-                  effectiveCompact
-                    ? compactTextForBudget(toolContext, 1600)
-                    : compactTextForBudget(toolContext, 5500)
-                );
-              }
-              if (sharedContextText) {
-                parts.push(
-                  effectiveCompact
-                    ? compactTextForBudget(sharedContextText, 2000)
-                    : compactTextForBudget(sharedContextText, 8500)
-                );
-              }
-              if (waveDeps) {
-                parts.push(
-                  effectiveCompact
-                    ? compactTextForBudget(waveDeps, 1200)
-                    : compactTextForBudget(waveDeps, 4500)
-                );
-              }
-              if (peerSummary) {
-                parts.push(
-                  `RESULTADOS DE OTROS AGENTES DE LA RONDA ANTERIOR:\n${
-                    effectiveCompact ? compactTextForBudget(peerSummary, 1500) : compactTextForBudget(peerSummary, 4500)
-                  }`
-                );
-              }
-              if (liveNotesText) {
-                parts.push(`INTERVENCIONES EN VIVO DEL USUARIO:\n${liveNotesText}`);
-              }
+              const assembled = compactContextIfOverThreshold({
+                agentId: agent.id,
+                thresholdChars: modelCharCap,
+                sections,
+              });
+              lastContextCompaction = assembled;
               // Fase 14: el plan compartido va COMPLETO, fuera del recorte
               // por presupuesto; el resto del contexto sí se compacta.
-              return `${formatSharedRunPlanForAgent(sharedPlan, agent.id)}\n\n${compactTextForBudget(parts.join('\n\n'), modelCharCap)}`;
+              return `${formatSharedRunPlanForAgent(sharedPlan, agent.id)}\n\n${assembled.text}`;
             };
 
             const assignedSkillIdsForAgent = skillAssignmentsByAgent[agent.id] || [];
@@ -3021,10 +3102,19 @@ REGLA DE HONESTIDAD: NUNCA afirmes que "los archivos fueron creados" o "guardado
               skillAssignmentsByAgent[agent.id] = dynIds;
               agentSkillRecords = skillRecords.filter((sr) => dynIds.includes(sr.skillId));
             }
+            // Fase 39: índice de skills con tope y conteo «N de M» (las de
+            // este agente de las seleccionadas en la corrida); las
+            // instrucciones ocupan el resto del presupuesto de skills.
+            const skillIndex = buildSkillIndex(
+              agentSkillRecords
+                .filter((sr) => sr.state !== 'BLOCKED' && sr.state !== 'FAILED')
+                .map((sr) => ({ id: sr.skillId, name: sr.name })),
+              { maxChars: 900, totalCount: skillRecords.length }
+            );
             const injectedSkillsText =
               effectiveSkillEngine && agentSkillRecords.length > 0
                 ? effectiveSkillEngine.buildInjectedContext(agentSkillRecords, [agent.id], {
-                    maxChars: 3600,
+                    maxChars: Math.max(600, 3600 - skillIndex.chars),
                   })
                 : '';
             if (run.engineering && agentSkillRecords.length > 0) {
@@ -3036,10 +3126,7 @@ REGLA DE HONESTIDAD: NUNCA afirmes que "los archivos fueron creados" o "guardado
             }
             const skillsGuidance = injectedSkillsText
               ? compactTextForBudget(
-                  `SKILLS APLICABLES (${agentSkillRecords
-                    .filter((s) => s.state !== 'BLOCKED' && s.state !== 'FAILED')
-                    .map((s) => s.name)
-                    .join(', ')}):\n${injectedSkillsText}`,
+                  `SKILLS APLICABLES (${skillIndex.label}):\n${skillIndex.text}\n${injectedSkillsText}`,
                   3600
                 )
               : '';
@@ -3134,6 +3221,28 @@ REGLA DE HONESTIDAD: NUNCA afirmes que "los archivos fueron creados" o "guardado
               preferLargerContext = false
             ) => {
               let userContent = buildUserPrompt(compactMode);
+              // Fase 39: compactación automática declarada en la corrida
+              // antes de llamar al modelo (plan/contratos intactos).
+              if (lastContextCompaction?.compacted) {
+                pushEvent({
+                  event: 'context_optimized',
+                  runId,
+                  agentId: agent.id,
+                  estimatedTokensBefore: Math.ceil(lastContextCompaction.charsBefore / 4),
+                  estimatedTokensAfter: Math.ceil(lastContextCompaction.chars / 4),
+                  maxInputTokens: Math.ceil(lastContextCompaction.thresholdChars / 4),
+                  compactedComponents: [
+                    ...lastContextCompaction.summarizedIds,
+                    ...lastContextCompaction.omittedIds,
+                  ],
+                });
+                run.liveNotes.push({
+                  id: `fase39-compactacion-${agent.id}-${Date.now()}`,
+                  role: 'orchestrator',
+                  content: `Fase 39 · Contexto de ${agent.name} compactado por umbral (${lastContextCompaction.charsBefore} → ${lastContextCompaction.chars} caracteres, umbral ${lastContextCompaction.thresholdChars}); plan y contratos intactos. ${lastContextCompaction.declaration}`,
+                  createdAt: new Date().toISOString(),
+                });
+              }
               if (continuationPrefix.trim()) {
                 userContent += `\n\nCONTINUACIÓN OBLIGATORIA (el intento anterior se interrumpió tras generar una respuesta parcial; NO repitas el bloque ya generado, continúa exactamente desde el corte hasta completar):\n--- AVANCE PARCIAL YA GENERADO ---\n${compactTextForBudget(continuationPrefix, 3500)}\n--- FIN DE AVANCE PARCIAL ---`;
               }

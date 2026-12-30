@@ -19,6 +19,7 @@ import {
   Upload,
 } from 'lucide-react';
 import { MINATO_VERSION } from '../../shared/version';
+import { buildSkillIndex, SKILL_INDEX_MAX_CHARS } from '../../shared/contextBudget';
 import type {
   EngineeringSkill,
   EvaluationRunRecord,
@@ -1091,6 +1092,18 @@ export function EngineeringTab({
     });
   }, [skills, skillCategoryFilter, skillSearch]);
 
+  // Fase 39: índice de skills con tope de caracteres y conteo «N de M»
+  // (mismo cálculo compartido que usa el servidor al inyectarlas).
+  const skillIndex = useMemo(
+    () =>
+      buildSkillIndex(
+        skills
+          .filter((s) => s.status === 'active')
+          .map((s) => ({ id: s.id, name: s.name, description: s.description }))
+      ),
+    [skills]
+  );
+
   const filteredLearnings = useMemo(() => {
     if (learningFilter === 'all') return learnings;
     return learnings.filter((l) => l.state === learningFilter);
@@ -1530,6 +1543,19 @@ export function EngineeringTab({
                   </label>
                 </div>
               </section>
+
+              <p className="text-[12px] text-slate-400">
+                Índice de skills para el contexto de cada agente:{' '}
+                <span className="font-semibold text-slate-200">
+                  {skillIndex.includedCount} de {skillIndex.totalCount}
+                </span>{' '}
+                activas dentro del tope de {SKILL_INDEX_MAX_CHARS} caracteres
+                ({skillIndex.chars} usados
+                {skillIndex.omittedCount > 0
+                  ? `; ${skillIndex.omittedCount} quedan fuera del índice por el tope`
+                  : ''}
+                ). Cada agente recibe solo las skills que le aplican.
+              </p>
 
               {showNewSkillForm && (
                 <form
