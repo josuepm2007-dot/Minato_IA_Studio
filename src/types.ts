@@ -3741,7 +3741,18 @@ export interface ExecutionHistoryEntry {
   recoverySummary?: string;
   diagnosis?: StructuredErrorDiagnosis;
   timeline?: ExecutionTimelineEvent[];
+  /** Fase 28: eventos antiguos de la línea de tiempo omitidos por el tope de 25. */
+  timelineDroppedCount?: number;
   metadata?: Record<string, string | number | boolean>;
+}
+
+export interface ExecutionHistoryRetention {
+  /** Tope de registros guardados por dueño (Fase 28: 1500 por dueño). */
+  cap: number;
+  total: number;
+  /** Registros expulsados por el tope, contados y persistidos. */
+  evictedCount: number;
+  lastEvictedAt: string | null;
 }
 
 export interface ExecutionHistorySummary {
@@ -3758,6 +3769,8 @@ export interface ExecutionHistorySummary {
   totalRetries: number;
   totalProviderSwitches: number;
   avgDurationMs: number;
+  /** Fase 28: retención por dueño (N/1500 y expulsadas contadas). */
+  retention?: ExecutionHistoryRetention;
   bySeverity?: Record<ExecutionSeverity, number>;
   distinct: {
     agents: string[];

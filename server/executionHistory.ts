@@ -21,6 +21,7 @@ import {
 import type {
   AiErrorCategory,
   ExecutionHistoryEntry,
+  ExecutionHistoryRetention,
   ExecutionHistorySummary,
   ExecutionOutcome,
   ExecutionProviderSwitch,
@@ -31,8 +32,9 @@ import type {
   StructuredErrorDiagnosis,
 } from './types.ts';
 
-const MAX_HISTORY_ENTRIES = 1500;
-const MAX_TIMELINE_EVENTS = 25;
+/** Fase 28: tope POR DUEÑO (antes 1500 global: un dueño expulsaba a otro). */
+export const MAX_HISTORY_ENTRIES_PER_OWNER = 1500;
+export const MAX_TIMELINE_EVENTS = 25;
 
 export const ALL_EXECUTION_STATUSES: ExecutionStatus[] = [
   'pending',
@@ -446,6 +448,9 @@ export interface ExecutionHistoryTelemetryHook {
 
 export class ExecutionHistoryStore {
   private readonly filePath: string;
+  private readonly metaPath: string;
+  /** Fase 28: expulsiones por dueño, persistidas en execution-history-meta.json. */
+  private evictedByOwner = new Map<string, { evictedCount: number; lastEvictedAt: string | null }>();
   private entries: ExecutionHistoryEntry[] = [];
   private listeners = new Set<(entry: ExecutionHistoryEntry) => void>();
   private searchIndex = new WeakMap<ExecutionHistoryEntry, string>();
@@ -453,7 +458,95 @@ export class ExecutionHistoryStore {
 
   constructor(dataRoot: string) {
     this.filePath = path.join(dataRoot, 'execution-history.json');
+    this.metaPath = path.join(dataRoot, 'execution-history-meta.json');
+    this.loadMetaFromDisk();
     this.loadFromDisk();
+  }
+
+  private loadMetaFromDisk(): void {
+    try {
+      if (!fs.existsSync(this.metaPath)) return;
+      const parsed = JSON.parse(fs.readFileSync(this.metaPath, 'utf8')) as {
+        owners?: Record<string, { evictedCount?: unknown; lastEvictedAt?: unknown }>;
+      };
+      for (const [ownerUid, meta] of Object.entries(parsed.owners ?? {})) {
+        const evictedCount = Math.max(0, Math.round(Number(meta?.evictedCount) || 0));
+        if (ownerUid.trim() && evictedCount > 0) {
+          this.evictedByOwner.set(ownerUid.trim(), {
+            evictedCount,
+            lastEvictedAt:
+              typeof meta?.lastEvictedAt === 'string' ? meta.lastEvictedAt : null,
+          });
+        }
+      }
+    } catch {
+      // meta ilegible: se empieza de cero, el historial manda
+    }
+  }
+
+  private saveMetaToDisk(): void {
+    try {
+      fs.mkdirSync(path.dirname(this.metaPath), { recursive: true });
+      const owners: Record<string, { evictedCount: number; lastEvictedAt: string | null }> = {};
+      for (const [ownerUid, meta] of this.evictedByOwner) owners[ownerUid] = meta;
+      const tmp = `${this.metaPath}.${process.pid}.${crypto.randomBytes(4).toString('hex')}.tmp`;
+      fs.writeFileSync(tmp, JSON.stringify({ version: 1, owners }, null, 2), 'utf8');
+      fs.renameSync(tmp, this.metaPath);
+    } catch {
+      // non-fatal disk persistence fallback
+    }
+  }
+
+  /**
+   * Fase 28: aplica el tope de 1500 SOLO al dueño indicado (o a todos al
+   * cargar). Salen los más viejos de ese dueño; ningún otro dueño pierde
+   * registros. Cada expulsión se cuenta y se persiste, nunca en silencio.
+   */
+  private enforceRetention(ownerUid?: string): number {
+    const counts = new Map<string, number>();
+    const kept: ExecutionHistoryEntry[] = [];
+    let evicted = 0;
+    for (const entry of this.entries) {
+      const owner = typeof entry.ownerUid === 'string' ? entry.ownerUid.trim() : '';
+      if (ownerUid && owner !== ownerUid) {
+        kept.push(entry);
+        continue;
+      }
+      const seen = (counts.get(owner) ?? 0) + 1;
+      counts.set(owner, seen);
+      if (owner && seen > MAX_HISTORY_ENTRIES_PER_OWNER) {
+        evicted += 1;
+        const prev = this.evictedByOwner.get(owner);
+        this.evictedByOwner.set(owner, {
+          evictedCount: (prev?.evictedCount ?? 0) + 1,
+          lastEvictedAt: new Date().toISOString(),
+        });
+        continue;
+      }
+      kept.push(entry);
+    }
+    if (evicted > 0) {
+      this.entries = kept;
+      this.saveMetaToDisk();
+    }
+    return evicted;
+  }
+
+  /** Retención visible de un dueño: N/1500 y expulsadas contadas. */
+  retentionFor(ownerUid?: string): ExecutionHistoryRetention {
+    const owner = ownerUid?.trim() ?? '';
+    const total = owner
+      ? this.entries.filter(
+          (e) => typeof e.ownerUid === 'string' && e.ownerUid.trim() === owner
+        ).length
+      : 0;
+    const meta = owner ? this.evictedByOwner.get(owner) : undefined;
+    return {
+      cap: MAX_HISTORY_ENTRIES_PER_OWNER,
+      total,
+      evictedCount: meta?.evictedCount ?? 0,
+      lastEvictedAt: meta?.lastEvictedAt ?? null,
+    };
   }
 
   setNativeEngine(engine: ExecutionHistoryTelemetryHook | undefined): void {
@@ -495,7 +588,9 @@ export class ExecutionHistoryStore {
       const raw = fs.readFileSync(this.filePath, 'utf8');
       const parsed = JSON.parse(raw);
       if (Array.isArray(parsed)) {
-        this.entries = parsed.slice(0, MAX_HISTORY_ENTRIES) as ExecutionHistoryEntry[];
+        this.entries = parsed as ExecutionHistoryEntry[];
+        // Fase 28: tope por dueño también al cargar (contado, no silencioso).
+        if (this.enforceRetention() > 0) this.saveToDisk();
       } else {
         this.entries = [];
       }
@@ -510,7 +605,7 @@ export class ExecutionHistoryStore {
       const tmp = `${this.filePath}.${process.pid}.${crypto.randomBytes(4).toString('hex')}.tmp`;
       fs.writeFileSync(
         tmp,
-        JSON.stringify(this.entries.slice(0, MAX_HISTORY_ENTRIES), null, 2),
+        JSON.stringify(this.entries, null, 2),
         'utf8'
       );
       fs.renameSync(tmp, this.filePath);
@@ -689,6 +784,13 @@ export class ExecutionHistoryStore {
           },
         ].slice(-MAX_TIMELINE_EVENTS)
       : prevTimeline;
+    // Fase 28: los eventos que el tope de 25 deja fuera se cuentan en el
+    // propio registro y se declaran en el detalle, nunca en silencio.
+    const timelineDroppedCount =
+      Math.max(0, Math.round(existing?.timelineDroppedCount ?? 0)) +
+      (shouldAppendTimeline
+        ? Math.max(0, prevTimeline.length + 1 - MAX_TIMELINE_EVENTS)
+        : 0);
 
     const sanitizedMeta = input.metadata
       ? (sanitizeForExport(input.metadata) as Record<string, string | number | boolean>)
@@ -733,6 +835,7 @@ export class ExecutionHistoryStore {
       recoverySummary: computedRecoverySummary,
       diagnosis,
       timeline,
+      timelineDroppedCount,
       contextSentTokens:
         typeof input.contextSentTokens === 'number' && Number.isFinite(input.contextSentTokens)
           ? Math.max(0, Math.round(input.contextSentTokens))
@@ -762,9 +865,8 @@ export class ExecutionHistoryStore {
     } else {
       this.entries.unshift(entry);
     }
-    if (this.entries.length > MAX_HISTORY_ENTRIES) {
-      this.entries = this.entries.slice(0, MAX_HISTORY_ENTRIES);
-    }
+    // Fase 28: solo el dueño que registra puede expulsar sus propios viejos.
+    this.enforceRetention(resolvedOwner);
     this.searchIndex.set(entry, getDiagnosisSearchableText(entry as ExecutionEntryLike));
     this.saveToDisk();
     this.notifyListeners(entry);
@@ -969,6 +1071,7 @@ export class ExecutionHistoryStore {
       totalRetries,
       totalProviderSwitches,
       avgDurationMs,
+      retention: this.retentionFor(ownerUid),
       bySeverity,
       distinct: {
         agents: Array.from(new Set(items.map((e) => e.agentName).filter(Boolean))).sort(),
@@ -1068,6 +1171,7 @@ export class ExecutionHistoryStore {
       )
       .map(([k, v]) => `${k}=${redactSecrets(String(v))}`);
 
+    const retention = this.retentionFor(filter.ownerUid);
     const lines: string[] = [
       '# INFORME DE HISTORIAL MINATO',
       '',
@@ -1086,6 +1190,15 @@ export class ExecutionHistoryStore {
       `- Con diagnóstico estructural: ${withDiagnosis}`,
       `- Sin diagnóstico estructural (legado/informativo): ${withoutDiagnosis}`,
       `- Truncamiento: No (0 registros omitidos)`,
+      `- Retención por dueño: ${retention.total}/${retention.cap} registros guardados (tope por dueño)`,
+      ...(retention.evictedCount > 0
+        ? [
+            `- Registros expulsados por tope de retención: ${retention.evictedCount}` +
+              (retention.lastEvictedAt
+                ? ` (última expulsión: ${retention.lastEvictedAt})`
+                : ''),
+          ]
+        : []),
       `- Redacción de secretos: Activa`,
       '',
       '## Eventos',
@@ -1271,6 +1384,11 @@ export class ExecutionHistoryStore {
           }
         } else {
           lines.push('Línea de tiempo no disponible para este registro.');
+        }
+        if (typeof ev.timelineDroppedCount === 'number' && ev.timelineDroppedCount > 0) {
+          lines.push(
+            `- ${ev.timelineDroppedCount} evento(s) antiguo(s) omitido(s) por tope ${MAX_TIMELINE_EVENTS} de la línea de tiempo.`
+          );
         }
         lines.push('');
 
@@ -1514,6 +1632,7 @@ export class ExecutionHistoryStore {
         redacted: true,
         truncated: false,
         totalMatched: matched.length,
+        retention: this.retentionFor(filter.ownerUid),
         diagnosticSource: 'shared/executionDiagnostics',
       },
       filters: sanitizedFilters,

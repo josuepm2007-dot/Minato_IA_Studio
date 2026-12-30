@@ -40,6 +40,21 @@ import type {
 } from '../types';
 import { apiFetch, readJsonResponse } from '../utils/http';
 import {
+  GLOBAL_RUN_STATUSES,
+  GLOBAL_RUN_STATUS_LABELS,
+  HISTORY_GROUP_LOAD_CAP,
+  HISTORY_MAX_PER_OWNER,
+  countGlobalRuns,
+  filterConversationsByTitle,
+  filterGlobalRuns,
+  globalRunAgents,
+  globalRunProject,
+  globalRunProjects,
+  groupLoadLabel,
+  summarizeRetention,
+  timelineDroppedLabel,
+} from '../utils/historyLimits';
+import {
   EXECUTION_SOURCE_LABELS,
   extractExportAdditionalEvidence,
   formatDiagnosticValueForDisplay,
@@ -83,6 +98,7 @@ const EMPTY_SUMMARY: ExecutionHistorySummary = {
   totalRetries: 0,
   totalProviderSwitches: 0,
   avgDurationMs: 0,
+  retention: { cap: HISTORY_MAX_PER_OWNER, total: 0, evictedCount: 0, lastEvictedAt: null },
   distinct: { agents: [], providers: [], models: [], projects: [], severities: [] },
 };
 
@@ -251,6 +267,11 @@ export function HistoryTab({
   const [expandedDiagIds, setExpandedDiagIds] = useState<Record<string, boolean>>({});
   const [expandedAgentGroups, setExpandedAgentGroups] = useState<Record<string, boolean>>({});
   const [expandedRunGroups, setExpandedRunGroups] = useState<Record<string, boolean>>({});
+  const [globalSearch, setGlobalSearch] = useState('');
+  const [globalStatusFilter, setGlobalStatusFilter] = useState('');
+  const [globalProjectFilter, setGlobalProjectFilter] = useState('');
+  const [expandedGlobalRunIds, setExpandedGlobalRunIds] = useState<Record<string, boolean>>({});
+  const [conversationSearch, setConversationSearch] = useState('');
   const [exportingKey, setExportingKey] = useState<string | null>(null);
   const [exportNotice, setExportNotice] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null);
 
@@ -393,7 +414,7 @@ export function HistoryTab({
       if (dateToFilter) qs.set('dateTo', dateToFilter);
       if (searchFilter.trim()) qs.set('search', searchFilter.trim());
       qs.set('page', String(page));
-      qs.set('pageSize', String(execView === 'by_agent' || execView === 'by_run' ? 120 : pageSize));
+      qs.set('pageSize', String(execView === 'by_agent' || execView === 'by_run' ? HISTORY_GROUP_LOAD_CAP : pageSize));
 
       const res = await apiFetch(`/api/intelligence/executions?${qs.toString()}`);
       const data = await readJsonResponse<{
@@ -531,7 +552,7 @@ export function HistoryTab({
                     next[idx] = updated;
                     return next;
                   }
-                  return page === 1 ? [updated, ...prev].slice(0, 120) : prev;
+                  return page === 1 ? [updated, ...prev].slice(0, HISTORY_GROUP_LOAD_CAP) : prev;
                 });
               }
             } catch {
@@ -657,9 +678,22 @@ export function HistoryTab({
       s.runs.map((r) => ({
         ...r,
         sessionTitle: s.title,
+        sessionProjectPath: s.projectPath,
+        sessionProjectName: s.projectName,
       }))
     )
     .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+
+  // Fase 28: contadores que suman el total y filtros de la pestaña Chat Global.
+  const globalRunCounts = countGlobalRuns(allRuns);
+  const globalProjects = globalRunProjects(allRuns);
+  const filteredRuns = filterGlobalRuns(allRuns, {
+    search: globalSearch,
+    status: globalStatusFilter,
+    project: globalProjectFilter,
+  });
+  const filteredConversations = filterConversationsByTitle(conversations, conversationSearch);
+  const retention = summarizeRetention(execSummary.retention, execSummary.total);
 
   const renderExecutionCard = (entry: ExecutionHistoryEntry) => {
     const meta = STATUS_META[entry.status] || STATUS_META.failed;
@@ -909,6 +943,12 @@ export function HistoryTab({
                   </div>
                 )}
 
+                {timelineDroppedLabel(entry.timelineDroppedCount) && (
+                  <div className="border-t border-slate-800 pt-2 text-[11px] text-amber-200">
+                    {timelineDroppedLabel(entry.timelineDroppedCount)}
+                  </div>
+                )}
+
                 {additionalEntries.length > 0 && (
                   <div className="border-t border-slate-800 pt-2">
                     <div className="mb-1.5 text-[11px] font-semibold uppercase tracking-wide text-slate-400">
@@ -1056,6 +1096,38 @@ export function HistoryTab({
                   {execSummary.avgDurationMs} ms
                 </div>
               </div>
+            </div>
+
+            {/* Fase 28: retención por dueño visible, expulsiones contadas */}
+            <div
+              className={`flex flex-wrap items-center gap-2 rounded-xl border px-3 py-2 text-[12px] ${
+                retention.atCap || retention.nearCap
+                  ? 'border-amber-500/40 bg-amber-500/10 text-amber-100'
+                  : 'border-slate-800 bg-slate-900/50 text-slate-300'
+              }`}
+            >
+              <span className="font-mono font-semibold tabular-nums">
+                Retención: {retention.label}
+              </span>
+              <span className="text-slate-400">
+                registros guardados de tu cuenta (tope por dueño; nadie más expulsa los tuyos)
+              </span>
+              {retention.atCap ? (
+                <span>Tope alcanzado: cada registro nuevo expulsa el más viejo tuyo.</span>
+              ) : retention.nearCap ? (
+                <span>
+                  Cerca del tope: quedan {retention.remaining} lugares antes de que salgan los
+                  más viejos.
+                </span>
+              ) : null}
+              {retention.evictedCount > 0 && (
+                <span className="font-mono tabular-nums">
+                  {retention.evictedCount} expulsada(s) por tope
+                  {retention.lastEvictedAt
+                    ? ` · última: ${new Date(retention.lastEvictedAt).toLocaleString()}`
+                    : ''}
+                </span>
+              )}
             </div>
 
             {/* 5 Execution Views + Live Stream Indicator */}
@@ -1423,6 +1495,9 @@ export function HistoryTab({
               </div>
             ) : execView === 'by_agent' ? (
               <div className="space-y-3">
+                <div className="text-[11.5px] text-slate-400">
+                  Vista por agente: {groupLoadLabel(executions.length, totalCount)}
+                </div>
                 {agentGroups.map((grp) => {
                   const open = Boolean(expandedAgentGroups[grp.agentName]);
                   return (
@@ -1476,6 +1551,9 @@ export function HistoryTab({
               </div>
             ) : execView === 'by_run' ? (
               <div className="space-y-3">
+                <div className="text-[11.5px] text-slate-400">
+                  Vista por corrida: {groupLoadLabel(executions.length, totalCount)}
+                </div>
                 {runGroups.map((grp) => {
                   const open = Boolean(expandedRunGroups[grp.groupKey]);
                   return (
@@ -1579,80 +1657,273 @@ export function HistoryTab({
       ) : subTab === 'chats' ? (
         <div className="min-h-0 flex-1 overflow-y-auto px-6 py-5">
           <div className="mx-auto max-w-4xl space-y-2.5">
-            {conversations.map((conv) => (
-              <div
-                key={conv.id}
-                className="surface-panel flex items-center justify-between gap-4 rounded-xl border p-4"
-              >
-                <div className="min-w-0">
-                  <h3 className="truncate text-[13.5px] font-semibold text-slate-100">
-                    {conv.title}
-                  </h3>
-                  <div className="tabular-nums mt-0.5 text-[12px] text-slate-400">
-                    {conv.message_count} mensaje(s) · Actualizada:{' '}
-                    {new Date(conv.updated_at).toLocaleString()}
-                  </div>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => onOpenConversation(conv.id)}
-                  className="btn-base btn-primary shrink-0 py-1.5 text-[12px]"
-                >
-                  Abrir conversación
-                </button>
+            {/* Fase 28: buscar conversaciones por título */}
+            <div className="relative">
+              <Search
+                size={13}
+                className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-500"
+              />
+              <input
+                type="text"
+                value={conversationSearch}
+                onChange={(e) => setConversationSearch(e.target.value)}
+                placeholder="Buscar conversación por título..."
+                aria-label="Buscar conversación por título"
+                className="field-input w-full py-1.5 pl-8 text-[12.5px]"
+              />
+            </div>
+            <div className="text-[11.5px] text-slate-400">
+              mostrando {filteredConversations.length} de {conversations.length} conversaciones
+            </div>
+            {filteredConversations.length === 0 ? (
+              <div className="rounded-xl border border-dashed border-slate-800 p-10 text-center text-[13px] text-slate-500">
+                {conversations.length === 0
+                  ? 'Aún no hay conversaciones guardadas.'
+                  : 'Ninguna conversación coincide con esa búsqueda.'}
               </div>
-            ))}
+            ) : (
+              filteredConversations.map((conv) => (
+                <div
+                  key={conv.id}
+                  className="surface-panel flex items-center justify-between gap-4 rounded-xl border p-4"
+                >
+                  <div className="min-w-0">
+                    <h3 className="truncate text-[13.5px] font-semibold text-slate-100">
+                      {conv.title}
+                    </h3>
+                    <div className="tabular-nums mt-0.5 text-[12px] text-slate-400">
+                      {conv.message_count} mensaje(s) · Actualizada:{' '}
+                      {new Date(conv.updated_at).toLocaleString()}
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => onOpenConversation(conv.id)}
+                    className="btn-base btn-primary shrink-0 py-1.5 text-[12px]"
+                  >
+                    Abrir conversación
+                  </button>
+                </div>
+              ))
+            )}
           </div>
         </div>
       ) : (
         <div className="min-h-0 flex-1 overflow-y-auto px-6 py-5">
-          {allRuns.length === 0 ? (
-            <div className="mx-auto max-w-xl rounded-xl border border-dashed border-slate-800 p-10 text-center text-[13px] text-slate-500">
-              Aún no hay ejecuciones guardadas en Chat Global.
-            </div>
-          ) : (
-            <div className="mx-auto max-w-5xl space-y-4">
-              {allRuns.map((run) => (
-                <article
-                  key={run.id}
-                  className="surface-panel space-y-3 rounded-xl border p-4"
+          <div className="mx-auto max-w-5xl space-y-4">
+            {/* Fase 28: buscar/filtrar corridas y contadores que suman el total */}
+            <div className="surface-panel space-y-2.5 rounded-xl border p-3">
+              <div className="flex flex-wrap items-center gap-2">
+                <div className="relative min-w-[200px] flex-1">
+                  <Search
+                    size={13}
+                    className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-500"
+                  />
+                  <input
+                    type="text"
+                    value={globalSearch}
+                    onChange={(e) => setGlobalSearch(e.target.value)}
+                    placeholder="Buscar en instrucción, síntesis o sesión..."
+                    aria-label="Buscar corridas de Chat Global"
+                    className="field-input w-full py-1 pl-8 text-[12px]"
+                  />
+                </div>
+                <select
+                  value={globalStatusFilter}
+                  onChange={(e) => setGlobalStatusFilter(e.target.value)}
+                  aria-label="Filtrar corridas por resultado"
+                  className="field-input py-1 text-[12px]"
                 >
-                  <div className="flex flex-wrap items-start justify-between gap-3">
-                    <div>
-                      <div className="flex flex-wrap items-center gap-2 text-[11.5px] text-slate-400">
-                        <span className="font-semibold text-sky-400">
-                          {run.sessionTitle}
-                        </span>
-                        <span>·</span>
-                        <span>Modo {run.mode}</span>
-                        <span>·</span>
-                        <span className="tabular-nums font-mono">
-                          {new Date(run.createdAt).toLocaleString()}
-                        </span>
-                      </div>
-                      <h3 className="mt-1 text-[14px] font-semibold text-slate-100">
-                        {run.instruction}
-                      </h3>
-                    </div>
-
-                    <button
-                      type="button"
-                      onClick={onOpenGlobalChat}
-                      className="btn-base py-1 text-[12px]"
-                    >
-                      Ir a Chat Global
-                    </button>
-                  </div>
-
-                  {run.finalSynthesis && (
-                    <div className="rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-input)] p-3.5 text-[12.5px]">
-                      <MarkdownView content={run.finalSynthesis} />
-                    </div>
-                  )}
-                </article>
-              ))}
+                  <option value="">Todos los resultados</option>
+                  {GLOBAL_RUN_STATUSES.map((status) => (
+                    <option key={status} value={status}>
+                      {GLOBAL_RUN_STATUS_LABELS[status]} ({globalRunCounts[status]})
+                    </option>
+                  ))}
+                </select>
+                <select
+                  value={globalProjectFilter}
+                  onChange={(e) => setGlobalProjectFilter(e.target.value)}
+                  aria-label="Filtrar corridas por proyecto"
+                  className="field-input max-w-[220px] py-1 text-[12px]"
+                >
+                  <option value="">Todos los proyectos</option>
+                  {globalProjects.map((project) => (
+                    <option key={project} value={project}>
+                      {project.split('/').slice(-2).join('/') || project}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div className="flex flex-wrap items-center gap-1.5 font-mono text-[11px] tabular-nums text-slate-300">
+                <span className="rounded border border-slate-700 bg-slate-900 px-2 py-0.5">
+                  Total {globalRunCounts.total}
+                </span>
+                {GLOBAL_RUN_STATUSES.map((status) => (
+                  <span
+                    key={status}
+                    className="rounded border border-slate-700 bg-slate-900 px-2 py-0.5"
+                  >
+                    {GLOBAL_RUN_STATUS_LABELS[status]} {globalRunCounts[status]}
+                  </span>
+                ))}
+                {globalRunCounts.other > 0 && (
+                  <span className="rounded border border-amber-500/35 bg-amber-500/10 px-2 py-0.5 text-amber-200">
+                    Otro estado {globalRunCounts.other}
+                  </span>
+                )}
+                <span className="text-slate-400">
+                  mostrando {filteredRuns.length} de {allRuns.length} corridas
+                </span>
+              </div>
             </div>
-          )}
+
+            {allRuns.length === 0 ? (
+              <div className="mx-auto max-w-xl rounded-xl border border-dashed border-slate-800 p-10 text-center text-[13px] text-slate-500">
+                Aún no hay ejecuciones guardadas en Chat Global.
+              </div>
+            ) : filteredRuns.length === 0 ? (
+              <div className="mx-auto max-w-xl rounded-xl border border-dashed border-slate-800 p-10 text-center text-[13px] text-slate-500">
+                Ninguna corrida coincide con la búsqueda o los filtros.
+              </div>
+            ) : (
+              filteredRuns.map((run) => {
+                const detailOpen = Boolean(expandedGlobalRunIds[run.id]);
+                const agents = globalRunAgents(run);
+                const project = globalRunProject(run);
+                return (
+                  <article
+                    key={run.id}
+                    className="surface-panel space-y-3 rounded-xl border p-4"
+                  >
+                    <div className="flex flex-wrap items-start justify-between gap-3">
+                      <div>
+                        <div className="flex flex-wrap items-center gap-2 text-[11.5px] text-slate-400">
+                          <span className="font-semibold text-sky-400">
+                            {run.sessionTitle}
+                          </span>
+                          <span>·</span>
+                          <span>Modo {run.mode}</span>
+                          <span>·</span>
+                          <span>
+                            {GLOBAL_RUN_STATUS_LABELS[run.status] ?? run.status}
+                          </span>
+                          <span>·</span>
+                          <span className="tabular-nums font-mono">
+                            {new Date(run.createdAt).toLocaleString()}
+                          </span>
+                        </div>
+                        <h3 className="mt-1 text-[14px] font-semibold text-slate-100">
+                          {run.instruction}
+                        </h3>
+                      </div>
+
+                      <div className="flex shrink-0 items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setExpandedGlobalRunIds((prev) => ({
+                              ...prev,
+                              [run.id]: !detailOpen,
+                            }))
+                          }
+                          className="btn-base inline-flex items-center gap-1 py-1 text-[12px]"
+                        >
+                          {detailOpen ? 'Ocultar detalle' : 'Ver detalle'}
+                          {detailOpen ? <ChevronUp size={12} /> : <ChevronDown size={12} />}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={onOpenGlobalChat}
+                          className="btn-base py-1 text-[12px]"
+                        >
+                          Ir a Chat Global
+                        </button>
+                      </div>
+                    </div>
+
+                    {detailOpen && (
+                      <div className="grid grid-cols-1 gap-2 rounded-lg border border-slate-800 bg-[var(--bg-input)] p-3 text-[12px] text-slate-300 sm:grid-cols-2">
+                        <div>
+                          <span className="text-slate-500">Estado:</span>{' '}
+                          {GLOBAL_RUN_STATUS_LABELS[run.status] ?? run.status} ({run.status})
+                        </div>
+                        <div>
+                          <span className="text-slate-500">Duración:</span>{' '}
+                          <span className="font-mono tabular-nums">
+                            {typeof run.durationMs === 'number'
+                              ? `${run.durationMs} ms (${(run.durationMs / 1000).toFixed(1)} s)`
+                              : 'Sin registrar'}
+                          </span>
+                        </div>
+                        <div>
+                          <span className="text-slate-500">Rondas:</span>{' '}
+                          <span className="font-mono tabular-nums">
+                            {run.rounds.length} de {run.maxRounds} máx.
+                          </span>
+                        </div>
+                        <div>
+                          <span className="text-slate-500">Orquestador:</span>{' '}
+                          <span className="font-mono">
+                            {run.orchestratorProvider}/{run.orchestratorModel}
+                          </span>
+                        </div>
+                        <div className="sm:col-span-2">
+                          <span className="text-slate-500">Agentes en las rondas:</span>{' '}
+                          {agents.length > 0 ? agents.join(', ') : 'Sin agentes registrados'}
+                        </div>
+                        <div className="sm:col-span-2">
+                          <span className="text-slate-500">Proyecto:</span>{' '}
+                          <span className="font-mono break-all">{project || 'Sin proyecto'}</span>
+                        </div>
+                        <div className="sm:col-span-2">
+                          <span className="text-slate-500">
+                            Archivos tocados ({run.touchedFiles?.length ?? 0}):
+                          </span>{' '}
+                          {run.touchedFiles && run.touchedFiles.length > 0 ? (
+                            <span className="font-mono break-all">
+                              {run.touchedFiles.join(', ')}
+                            </span>
+                          ) : (
+                            'Ninguno registrado'
+                          )}
+                        </div>
+                        {run.finishedAt && (
+                          <div>
+                            <span className="text-slate-500">Terminó:</span>{' '}
+                            {new Date(run.finishedAt).toLocaleString()}
+                          </div>
+                        )}
+                        {run.interruption?.interrupted && (
+                          <div className="sm:col-span-2 rounded-lg border border-amber-500/35 bg-amber-500/10 px-3 py-2 text-amber-100">
+                            <span className="font-semibold">Interrumpida:</span>{' '}
+                            {run.interruption.reason}
+                            {run.interruption.canResume
+                              ? ' · Se puede reanudar.'
+                              : ' · No se puede reanudar.'}
+                            {run.interruption.missingCapabilities &&
+                            run.interruption.missingCapabilities.length > 0
+                              ? ` · Faltan: ${run.interruption.missingCapabilities.join(', ')}`
+                              : ''}
+                            {run.interruption.unavailableProviders &&
+                            run.interruption.unavailableProviders.length > 0
+                              ? ` · Proveedores no disponibles: ${run.interruption.unavailableProviders.join(', ')}`
+                              : ''}
+                          </div>
+                        )}
+                      </div>
+                    )}
+
+                    {run.finalSynthesis && (
+                      <div className="rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-input)] p-3.5 text-[12.5px]">
+                        <MarkdownView content={run.finalSynthesis} />
+                      </div>
+                    )}
+                  </article>
+                );
+              })
+            )}
+          </div>
         </div>
       )}
     </div>
