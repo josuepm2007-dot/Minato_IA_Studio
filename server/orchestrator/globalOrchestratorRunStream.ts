@@ -41,6 +41,7 @@ import { GlobalOrchestratorWorkspaceActionsLayer } from './globalOrchestratorWor
 import type { GlobalChatEvent, GlobalChatRunInput } from './contracts.ts';
 import { compactTextForBudget, extractMinatoActions, isPayloadOrRateLimitError, roundContradictionsCount } from './actions.ts';
 import { buildSkillIndex, compactContextIfOverThreshold, decayHistory, type CompactionResult } from '../../shared/contextBudget.ts';
+import { deriveValidationStepVerdicts } from '../../shared/doctorExecution.ts';
 import { ActiveRunControl, RunInspectionCache, stripThinkAndExtractJson, tryParseRelaxedJson } from './runSupport.ts';
 import {
   buildHonestSynthesisHeader,
@@ -8543,7 +8544,13 @@ REGLA DE HONESTIDAD: NUNCA afirmes que "los archivos fueron creados" o "guardado
             };
           }
           if (validationSummary) {
-            run.engineering.validationSummary = validationSummary;
+            // Fase 40: veredictos por paso visibles junto a la validación
+            // existente, sin cambiar guardas ni certificación: solo
+            // «passed» cuenta como verificado.
+            run.engineering.validationSummary = {
+              ...validationSummary,
+              stepVerdicts: deriveValidationStepVerdicts(validationSummary),
+            };
           }
 
           // Execute the 14-stage CoordinatedEngineeringPipeline trace when the intent activates engineering

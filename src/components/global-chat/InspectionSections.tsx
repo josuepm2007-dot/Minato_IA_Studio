@@ -1,4 +1,5 @@
 import { AgentExecutionCard } from './AgentExecutionCard';
+import { LiveExecutionPanel } from './LiveExecutionPanel';
 import { STATUS_BADGE } from './globalChatTypes';
 import { FileTypeIcon } from '../file-explorer/fileVisuals';
 import { apiFetch, readJsonResponse } from '../../utils/http';
@@ -14,9 +15,10 @@ export interface AgentsGridSectionProps {
   liveExecutions: Record<string, GlobalAgentExecution>;
   running: boolean;
   handleCancelAgent: (agentId: string) => Promise<void>;
+  validationSummary?: EngineeringRunExtension['validationSummary'];
 }
 
-export function AgentsGridSection({ inspectionTab, executionCards, effectiveTotalCatalog, overallProgressPct, agents, liveExecutions, running, handleCancelAgent }: AgentsGridSectionProps) {
+export function AgentsGridSection({ inspectionTab, executionCards, effectiveTotalCatalog, overallProgressPct, agents, liveExecutions, running, handleCancelAgent, validationSummary }: AgentsGridSectionProps) {
   return (
     <>
       {/* B. Adaptive Multi-Agent Parallel Grid */}
@@ -40,6 +42,8 @@ export function AgentsGridSection({ inspectionTab, executionCards, effectiveTota
               </span>
             </div>
           </div>
+
+          <LiveExecutionPanel executions={executionCards} validationSummary={validationSummary} running={running} />
 
           <div className="grid grid-cols-1 gap-3.5 md:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
             {executionCards.map((ex) => (

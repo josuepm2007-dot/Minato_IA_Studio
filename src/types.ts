@@ -2952,6 +2952,16 @@ export interface EngineeringRunExtension {
     projectPath?: string;
     repairAttempts: number;
     liveStudioReady: boolean;
+    /** Fase 40: veredictos por paso; solo «passed» verifica. */
+    stepVerdicts?: Array<{
+      stepId: string;
+      label: string;
+      command?: string;
+      verdict: 'passed' | 'failed' | 'skipped' | 'not_configured';
+      verified: boolean;
+      detail: string;
+      exitCode?: number | null;
+    }>;
   };
   intent?: {
     kind: string;

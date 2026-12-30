@@ -29,6 +29,7 @@ import type {
   TaskCheckpointRecord,
 } from '../types';
 import { apiFetch, readJsonResponse, requestServerApproval } from '../utils/http';
+import { DoctorPanel } from './DoctorPanel';
 import type { SavedProviderRecord } from '../utils/providerStorage';
 
 interface SystemIntelligenceTabProps {
@@ -1263,6 +1264,8 @@ export function SystemIntelligenceTab({
           )}
 
           {subView === 'diagnostics' && (
+            <>
+            <DoctorPanel activeProjectPath={activeProjectPath} />
             <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
               {/* Multi-language Diagnostics */}
               <section className="surface-panel space-y-3 rounded-xl border p-4">
@@ -1464,6 +1467,7 @@ export function SystemIntelligenceTab({
                 )}
               </section>
             </div>
+            </>
           )}
         </div>
       </div>

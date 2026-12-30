@@ -1105,3 +1105,11 @@ Tokens únicos (acento violeta, semánticos, foco violeta), grises AA 4.5:1, tip
 - Índice de skills con tope (1200 caracteres UI / 900 en prompt dentro de 3600) y conteo visible «N de M» en Engineering Core → Skills y en `SKILLS APLICABLES (N de M)`.
 - Compactación automática por umbral antes de llamar al modelo, declarada en prompt, evento `context_optimized` y notas de la corrida; plan completo fuera del recorte y contratos/instrucción/subtarea protegidos intactos.
 - Sin rutas nuevas (405). Pruebas `tests/fase39ContextoPresupuesto.test.ts` (12). Limitación: presupuesto en caracteres estimados (tokens exactos siguen en `contextBudgetManager` como segunda red); decaimiento solo en historial de sesión de Chat Global, no en memoria persistente.
+
+## Fase 40 · Doctor y ejecución visible (local, sin publicar, 2026-12-30)
+
+- Patrón inspirado en KiroCrew (Apache-2.0), TypeScript propio en `shared/doctorExecution.ts` (servidor + UI + pruebas).
+- Doctor en un clic (`GET /api/intelligence/doctor`, System Intelligence → diagnóstico): determinista, cero llamadas a modelos/cuota; proveedores (configurados, clasificación del modelo principal, aislados), bóveda (ZK bloqueada/desbloqueada, respaldo contado sin secretos) y preview (backend aislado/puerto del proyecto activo, sin arrancarlo), semáforo ok/aviso/error/no probado con qué revisó y qué no sabe por chequeo.
+- Panel en vivo en Chat Global desde `GlobalAgentExecution` + `toolLogs`: estado, ola, modelo/proveedor, archivo actual, última acción y tiempo por agente; sin dato = «sin dato» declarado.
+- Validación por paso estilo TaskRunner: `passed`/`failed`/`skipped`/`not_configured` visibles y en `validationSummary.stepVerdicts`; solo `passed` verifica, guardas y certificación sin debilitar, sin promesa de OK garantizado.
+- Ruta nueva: 406. Pruebas `tests/fase40Doctor.test.ts` (9). Limitación: sin sonda en vivo a modelos ni saldo; clasificación solo del modelo principal; preview solo del proyecto activo y sin arranque automático.

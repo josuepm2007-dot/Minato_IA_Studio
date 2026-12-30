@@ -1,0 +1,796 @@
+// Fase 40 · Doctor y ejecución visible.
+//
+// Patrón inspirado en KiroCrew (Apache-2.0): autodiagnóstico en un clic,
+// panel en vivo de qué hace cada agente y validación por paso estilo
+// TaskRunner. Traducido a TypeScript propio, sin copiar código Python.
+//
+// Reglas honestas de esta fase:
+// - El Doctor es determinista en código: NO llama a ningún modelo y NO
+//   gasta cuota. Lo que no probó se declara «no probado», nunca «ok».
+// - Cada chequeo declara qué revisó y qué no sabe.
+// - El panel en vivo reutiliza el estado real del orquestador
+//   (GlobalAgentExecution + toolLogs); el dato que no existe se declara
+//   desconocido, no se inventa.
+// - Un paso solo cuenta como verificado si su validación salió en verde
+//   (veredicto «passed»). «failed», «skipped» y «not_configured» jamás
+//   cuentan como verificado. Sin promesa de OK garantizado: al agotar
+//   reintentos/límites declarados, el bloqueo honesto sigue mandando.
+
+export type DoctorCheckStatus = 'ok' | 'warning' | 'error' | 'not_tested';
+
+export interface DoctorCheck {
+  id: string;
+  area: 'providers' | 'vault' | 'preview' | 'general';
+  title: string;
+  status: DoctorCheckStatus;
+  /** Resumen visible con la causa cuando no es ok. */
+  detail: string;
+  /** Qué se revisó de verdad en este chequeo. */
+  checked: string[];
+  /** Qué NO se sabe / no se probó en este chequeo. */
+  notChecked: string[];
+  /** Chequeo opcional declarado (p. ej. sonda en vivo omitida a propósito):
+   *  su «not_tested» no degrada el semáforo general, pero sigue visible. */
+  optional?: boolean;
+}
+
+export interface DoctorProviderInput {
+  name: string;
+  model?: string;
+  enabled?: boolean;
+  configured?: boolean;
+  hasKey?: boolean;
+  credentialState?: string;
+  configurationIssue?: string;
+  isolatedKind?: string;
+  isolatedReason?: string;
+  isLocal?: boolean;
+  tier?: string;
+  accessTier?: string;
+  /** Clase manual Gratis/Paga/Inválido sincronizada (Fases 19/31), si existe. */
+  pricingClass?: 'gratis' | 'paga' | 'invalido' | null;
+  backupKeysCount?: number;
+}
+
+export interface DoctorVaultInput {
+  /** true si la sesión es de cuenta (ZK aplicable); false en sesión local. */
+  zkApplicable?: boolean;
+  zkUnlocked?: boolean;
+  operational?: boolean;
+  canSealNewCredentials?: boolean;
+  configurationRequired?: boolean;
+  configurationError?: string;
+  persistent?: boolean;
+  durableAcrossRestarts?: boolean;
+  keySource?: string;
+  /** Llaves de respaldo registradas en proveedores (conteo, sin secretos). */
+  backupKeysCount?: number;
+}
+
+export interface DoctorPreviewInput {
+  state: 'stopped' | 'starting' | 'running' | 'error' | 'blocked' | string;
+  port?: number;
+  entryFile?: string;
+  error?: string;
+  isolationMode?: string;
+  missingSecretHints?: string[];
+}
+
+export interface DoctorInput {
+  providers?: DoctorProviderInput[];
+  availableProviders?: string[];
+  vault?: DoctorVaultInput;
+  preview?: DoctorPreviewInput | null;
+  /** Causa declarada cuando no hay estado de preview que revisar. */
+  previewNotTestedReason?: string;
+  generatedAt?: string;
+}
+
+export interface DoctorReport {
+  generatedAt: string;
+  overall: DoctorCheckStatus;
+  counts: Record<DoctorCheckStatus, number>;
+  checks: DoctorCheck[];
+  declarations: string[];
+}
+
+const MAX_DETAIL_CHARS = 320;
+
+export function redactDoctorText(raw: unknown): string {
+  const text = String(raw ?? '')
+    .replace(/\b(sk-[A-Za-z0-9_-]{8,}|AIza[A-Za-z0-9_-]{8,}|ghp_[A-Za-z0-9]{8,})\b/g, '[redactado]')
+    .replace(/\s+/g, ' ')
+    .trim();
+  return text.length > MAX_DETAIL_CHARS ? `${text.slice(0, MAX_DETAIL_CHARS - 1)}…` : text;
+}
+
+function providerPricingLabel(p: DoctorProviderInput): 'local' | 'gratis' | 'paga' | 'invalido' | 'desconocido' {
+  if (p.isLocal) return 'local';
+  if (p.pricingClass) return p.pricingClass;
+  if (p.tier === 'paid' || p.accessTier === 'paid') return 'paga';
+  if (p.tier === 'free' || p.accessTier === 'free' || p.accessTier === 'free_keyless') return 'gratis';
+  return 'desconocido';
+}
+
+export function buildDoctorReport(input: DoctorInput): DoctorReport {
+  const checks: DoctorCheck[] = [];
+  const providers = input.providers;
+  const enabled = (providers ?? []).filter((p) => p.enabled !== false);
+  const configured = enabled.filter((p) => p.configured);
+  const isolated = enabled.filter((p) => p.isolatedKind);
+  const withIssue = enabled.filter((p) => p.configurationIssue);
+
+  // --- Proveedores: configurados -------------------------------------------
+  if (!providers) {
+    checks.push({
+      id: 'providers.configured',
+      area: 'providers',
+      title: 'Proveedores configurados',
+      status: 'not_tested',
+      detail: 'No se recibió el registro de proveedores; no se puede afirmar nada.',
+      checked: [],
+      notChecked: ['registro de proveedores', 'claves guardadas', 'disponibilidad real'],
+    });
+  } else if (configured.length === 0) {
+    checks.push({
+      id: 'providers.configured',
+      area: 'providers',
+      title: 'Proveedores configurados',
+      status: 'error',
+      detail:
+        enabled.length === 0
+          ? 'Ningún proveedor habilitado: los agentes no tienen a quién llamar.'
+          : `Ninguno de los ${enabled.length} proveedores habilitados está configurado (falta clave o configuración válida).`,
+      checked: [`${providers.length} proveedor(es) en el registro`, `${enabled.length} habilitado(s)`],
+      notChecked: ['respuesta real de cada proveedor (sin gastar cuota)'],
+    });
+  } else {
+    checks.push({
+      id: 'providers.configured',
+      area: 'providers',
+      title: 'Proveedores configurados',
+      status: withIssue.length > 0 ? 'warning' : 'ok',
+      detail:
+        `${configured.length} de ${enabled.length} proveedor(es) habilitado(s) configurado(s)` +
+        (input.availableProviders
+          ? `; ${input.availableProviders.length} disponible(s) según el registro.`
+          : '.') +
+        (withIssue.length > 0
+          ? ` Con problema de configuración: ${withIssue.map((p) => p.name).join(', ')}.`
+          : ''),
+      checked: ['registro público de proveedores (sin secretos)', 'estado de credencial por proveedor'],
+      notChecked: ['respuesta real de cada proveedor (sin gastar cuota)', 'saldo/cuota restante'],
+    });
+  }
+
+  // --- Proveedores: clasificación ------------------------------------------
+  if (!providers || enabled.length === 0) {
+    checks.push({
+      id: 'providers.classification',
+      area: 'providers',
+      title: 'Clasificación Gratis/Paga/Inválido',
+      status: 'not_tested',
+      detail: 'Sin proveedores habilitados no hay clasificación que revisar.',
+      checked: [],
+      notChecked: ['clase de cada modelo'],
+    });
+  } else {
+    const counts = { local: 0, gratis: 0, paga: 0, invalido: 0, desconocido: 0 };
+    for (const p of enabled) counts[providerPricingLabel(p)] += 1;
+    const status: DoctorCheckStatus =
+      counts.invalido > 0 || counts.desconocido > 0 ? 'warning' : 'ok';
+    checks.push({
+      id: 'providers.classification',
+      area: 'providers',
+      title: 'Clasificación Gratis/Paga/Inválido',
+      status,
+      detail:
+        `Modelo principal por proveedor: ${counts.gratis} gratis · ${counts.local} local(es) · ` +
+        `${counts.paga} de paga · ${counts.invalido} inválido(s) · ${counts.desconocido} desconocido(s).` +
+        (counts.desconocido > 0
+          ? ' Desconocido se trata como de paga en automático (no entra solo).'
+          : '') +
+        (counts.invalido > 0 ? ' Inválido queda fuera de selección y fallbacks.' : ''),
+      checked: ['clase manual sincronizada y tier del catálogo del modelo principal'],
+      notChecked: [
+        'clasificación del resto de modelos de cada proveedor (eso vive en Modelos)',
+        'precio real vigente en el proveedor',
+      ],
+    });
+  }
+
+  // --- Proveedores: aislados -----------------------------------------------
+  if (!providers) {
+    checks.push({
+      id: 'providers.isolated',
+      area: 'providers',
+      title: 'Modelos/proveedores aislados',
+      status: 'not_tested',
+      detail: 'Sin registro de proveedores no se sabe quién está aislado.',
+      checked: [],
+      notChecked: ['registro de aislamiento'],
+    });
+  } else if (isolated.length === 0) {
+    checks.push({
+      id: 'providers.isolated',
+      area: 'providers',
+      title: 'Modelos/proveedores aislados',
+      status: 'ok',
+      detail: 'Ningún proveedor habilitado está aislado ahora mismo.',
+      checked: ['registro de aislamiento del modelo principal por proveedor'],
+      notChecked: ['aislamiento de modelos secundarios no principales'],
+    });
+  } else {
+    const allConfiguredIsolated =
+      configured.length > 0 && configured.every((p) => p.isolatedKind);
+    checks.push({
+      id: 'providers.isolated',
+      area: 'providers',
+      title: 'Modelos/proveedores aislados',
+      status: allConfiguredIsolated ? 'error' : 'warning',
+      detail:
+        `${isolated.length} aislado(s): ` +
+        isolated
+          .map((p) => `${p.name}${p.isolatedReason ? ` (${redactDoctorText(p.isolatedReason)})` : ''}`)
+          .join('; ') +
+        '. Un aislado no se usa jamás hasta reactivarlo a mano o revalidarlo explícitamente.',
+      checked: ['registro de aislamiento del modelo principal por proveedor'],
+      notChecked: ['si el proveedor ya volvió (eso exige revalidación explícita, con cuota)'],
+    });
+  }
+
+  // --- Proveedores: sonda en vivo (omitida a propósito) ---------------------
+  checks.push({
+    id: 'providers.live_probe',
+    area: 'providers',
+    title: 'Sonda en vivo a modelos',
+    status: 'not_tested',
+    optional: true,
+    detail:
+      'No probado a propósito: el Doctor no hace llamadas reales a modelos ni gasta cuota. ' +
+      'Para probar respuesta real usa «Probar»/clasificación en Proveedores o Modelos.',
+    checked: [],
+    notChecked: ['latencia y respuesta real de cada modelo', 'saldo/cuota restante'],
+  });
+
+  // --- Bóveda ---------------------------------------------------------------
+  const vault = input.vault;
+  if (!vault) {
+    checks.push({
+      id: 'vault.session',
+      area: 'vault',
+      title: 'Bóveda de claves',
+      status: 'not_tested',
+      detail: 'No se recibió el estado de la bóveda.',
+      checked: [],
+      notChecked: ['bloqueo/desbloqueo', 'respaldo'],
+    });
+  } else if (vault.configurationRequired) {
+    checks.push({
+      id: 'vault.session',
+      area: 'vault',
+      title: 'Bóveda de claves',
+      status: 'error',
+      detail: redactDoctorText(
+        vault.configurationError ||
+          'La bóveda requiere configuración: no se pueden sellar claves nuevas.'
+      ),
+      checked: ['estado del sistema de credenciales (sin secretos)'],
+      notChecked: ['contenido de las claves guardadas'],
+    });
+  } else if (vault.zkApplicable && !vault.zkUnlocked) {
+    checks.push({
+      id: 'vault.session',
+      area: 'vault',
+      title: 'Bóveda de claves',
+      status: 'warning',
+      detail:
+        'Bóveda Zero-Knowledge bloqueada en esta sesión: las claves selladas con ella no se pueden ' +
+        'leer hasta desbloquearla. El Doctor no la desbloquea ni pide la frase.',
+      checked: ['estado de sesión ZK (bloqueada/desbloqueada)', 'sistema de credenciales operativo'],
+      notChecked: ['contenido de las claves guardadas', 'frase de desbloqueo'],
+    });
+  } else {
+    checks.push({
+      id: 'vault.session',
+      area: 'vault',
+      title: 'Bóveda de claves',
+      status: vault.operational === false ? 'error' : 'ok',
+      detail:
+        (vault.zkApplicable
+          ? 'Bóveda Zero-Knowledge desbloqueada en esta sesión. '
+          : 'Sesión local: la bóveda Zero-Knowledge no aplica; manda el sistema de credenciales local. ') +
+        `Fuente de clave: ${vault.keySource || 'sin declarar'}; ` +
+        `${vault.durableAcrossRestarts ? 'durable entre reinicios' : 'NO durable entre reinicios (revisar respaldo)'}.`,
+      checked: ['estado de sesión ZK (bloqueada/desbloqueada)', 'sistema de credenciales operativo'],
+      notChecked: ['contenido de las claves guardadas'],
+    });
+  }
+
+  if (!vault || typeof vault.backupKeysCount !== 'number') {
+    checks.push({
+      id: 'vault.backup',
+      area: 'vault',
+      title: 'Respaldo de claves',
+      status: 'not_tested',
+      detail: 'No consta cuántas llaves de respaldo hay registradas.',
+      checked: [],
+      notChecked: ['llaves de respaldo por proveedor', 'código de recuperación ZK'],
+    });
+  } else {
+    checks.push({
+      id: 'vault.backup',
+      area: 'vault',
+      title: 'Respaldo de claves',
+      status: vault.backupKeysCount > 0 ? 'ok' : 'warning',
+      detail:
+        vault.backupKeysCount > 0
+          ? `${vault.backupKeysCount} llave(s) de respaldo registrada(s) entre los proveedores.`
+          : 'Sin llaves de respaldo registradas en proveedores: si una clave cae, no hay relevo automático.',
+      checked: ['conteo de llaves de respaldo registradas (sin ver su valor)'],
+      notChecked: [
+        'que cada respaldo siga vigente en su proveedor (exige llamada real)',
+        'código de recuperación ZK guardado por el usuario',
+      ],
+    });
+  }
+
+  // --- Preview / Live Studio -------------------------------------------------
+  const preview = input.preview;
+  if (!preview) {
+    checks.push({
+      id: 'preview.backend',
+      area: 'preview',
+      title: 'Preview / backend aislado',
+      status: 'not_tested',
+      detail: redactDoctorText(
+        input.previewNotTestedReason ||
+          'No hay proyecto activo que revisar; el Doctor no arranca backends.'
+      ),
+      checked: [],
+      notChecked: ['backend aislado del proyecto', 'puertos de preview'],
+    });
+  } else if (preview.state === 'running' && preview.port) {
+    checks.push({
+      id: 'preview.backend',
+      area: 'preview',
+      title: 'Preview / backend aislado',
+      status: 'ok',
+      detail:
+        `Backend aislado corriendo y escuchando en 127.0.0.1:${preview.port}` +
+        `${preview.entryFile ? ` (${preview.entryFile})` : ''}; aislamiento ${preview.isolationMode || 'sandboxed-loopback'}.`,
+      checked: ['estado registrado del backend aislado', 'puerto loopback asignado'],
+      notChecked: ['respuesta HTTP de cada ruta del proyecto (eso lo prueba la preview al abrirla)'],
+    });
+  } else if (preview.state === 'starting') {
+    checks.push({
+      id: 'preview.backend',
+      area: 'preview',
+      title: 'Preview / backend aislado',
+      status: 'warning',
+      detail: 'Backend aislado arrancando: aún no consta que el puerto escuche.',
+      checked: ['estado registrado del backend aislado'],
+      notChecked: ['puerto escuchando', 'respuesta HTTP del proyecto'],
+    });
+  } else if (preview.state === 'error' || preview.state === 'blocked') {
+    checks.push({
+      id: 'preview.backend',
+      area: 'preview',
+      title: 'Preview / backend aislado',
+      status: 'error',
+      detail: redactDoctorText(
+        preview.error ||
+          `Backend aislado en estado «${preview.state}» sin causa registrada.`
+      ),
+      checked: ['estado registrado del backend aislado', 'última causa registrada'],
+      notChecked: ['si arrancaría ahora (el Doctor no arranca backends)'],
+    });
+  } else {
+    checks.push({
+      id: 'preview.backend',
+      area: 'preview',
+      title: 'Preview / backend aislado',
+      status: 'warning',
+      detail:
+        'Backend aislado detenido: la preview frontend puede abrir, pero las llamadas a su API ' +
+        'fallarán hasta arrancarlo desde Live Studio. El Doctor no lo arranca.',
+      checked: ['estado registrado del backend aislado'],
+      notChecked: ['si arrancaría bien ahora', 'puerto que usaría (se asigna al arrancar)'],
+    });
+  }
+
+  const counts: Record<DoctorCheckStatus, number> = {
+    ok: 0,
+    warning: 0,
+    error: 0,
+    not_tested: 0,
+  };
+  for (const check of checks) counts[check.status] += 1;
+  const core = checks.filter((c) => !c.optional);
+  const overall: DoctorCheckStatus = core.some((c) => c.status === 'error')
+    ? 'error'
+    : core.some((c) => c.status === 'warning')
+      ? 'warning'
+      : core.some((c) => c.status === 'not_tested')
+        ? 'not_tested'
+        : 'ok';
+
+  return {
+    generatedAt: input.generatedAt || new Date().toISOString(),
+    overall,
+    counts,
+    checks,
+    declarations: [
+      'Doctor determinista en código: cero llamadas a modelos, cero cuota gastada.',
+      'Ningún secreto sale en este informe: solo estados, conteos y causas redactadas.',
+      '«No probado» significa exactamente eso; nunca se disfraza de ok.',
+    ],
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Validación por paso estilo TaskRunner
+// ---------------------------------------------------------------------------
+
+export type StepValidationVerdict = 'passed' | 'failed' | 'skipped' | 'not_configured';
+
+export interface StepValidation {
+  stepId: string;
+  label: string;
+  command?: string;
+  verdict: StepValidationVerdict;
+  /** Solo «passed» verifica el paso. */
+  verified: boolean;
+  detail: string;
+  exitCode?: number | null;
+}
+
+export interface StepValidationInput {
+  stepId: string;
+  label: string;
+  command?: string;
+  /** false = no hay comando/configuración para este paso. */
+  configured?: boolean;
+  executed?: boolean;
+  exitCode?: number | null;
+  passed?: boolean | null;
+  skippedReason?: string;
+}
+
+export function evaluateStepValidation(input: StepValidationInput): StepValidation {
+  const base = { stepId: input.stepId, label: input.label, command: input.command };
+  if (input.configured === false || (!input.command && input.executed !== true && input.passed == null && !input.skippedReason)) {
+    return {
+      ...base,
+      verdict: 'not_configured',
+      verified: false,
+      detail: 'Sin comando de validación configurado para este paso: no cuenta como verificado.',
+      exitCode: input.exitCode ?? null,
+    };
+  }
+  if (input.skippedReason || input.executed === false) {
+    return {
+      ...base,
+      verdict: 'skipped',
+      verified: false,
+      detail: redactDoctorText(
+        input.skippedReason || 'La validación no se ejecutó: no cuenta como verificado.'
+      ),
+      exitCode: input.exitCode ?? null,
+    };
+  }
+  if (input.passed === true || input.exitCode === 0) {
+    return {
+      ...base,
+      verdict: 'passed',
+      verified: true,
+      detail: 'Comando de validación en verde: paso verificado.',
+      exitCode: input.exitCode ?? 0,
+    };
+  }
+  return {
+    ...base,
+    verdict: 'failed',
+    verified: false,
+    detail:
+      input.passed === false || (typeof input.exitCode === 'number' && input.exitCode !== 0)
+        ? `Validación en rojo${typeof input.exitCode === 'number' ? ` (exit ${input.exitCode})` : ''}: paso NO verificado.`
+        : 'Se ejecutó sin evidencia en verde: paso NO verificado hasta que el comando salga verde.',
+    exitCode: input.exitCode ?? null,
+  };
+}
+
+export interface ValidationSummaryLike {
+  ok?: boolean;
+  crossModuleOk?: boolean;
+  crossModuleIssues?: number;
+  webglOk?: boolean;
+  webglCheckedFiles?: number;
+  testsExecuted?: boolean;
+  testsPassed?: boolean | null;
+  typecheckExecuted?: boolean;
+  typecheckPassed?: boolean | null;
+  lintExecuted?: boolean;
+  lintPassed?: boolean | null;
+  buildExecuted?: boolean;
+  buildPassed?: boolean | null;
+  esbuildOk?: boolean | null;
+  esbuildError?: string;
+}
+
+/** Deriva los veredictos por paso de la validación existente de la corrida,
+ *  sin debilitarla: lo no ejecutado es skipped/not_configured, jamás passed. */
+export function deriveValidationStepVerdicts(
+  summary: ValidationSummaryLike | null | undefined
+): StepValidation[] {
+  if (!summary) {
+    return [
+      evaluateStepValidation({
+        stepId: 'validation.final',
+        label: 'Validación final de la corrida',
+        configured: false,
+      }),
+    ];
+  }
+  const fromExecuted = (
+    stepId: string,
+    label: string,
+    command: string,
+    executed: boolean | undefined,
+    passed: boolean | null | undefined
+  ): StepValidation =>
+    executed === undefined
+      ? evaluateStepValidation({ stepId, label, command, configured: false })
+      : evaluateStepValidation({
+          stepId,
+          label,
+          command,
+          configured: true,
+          executed,
+          passed: passed ?? null,
+          skippedReason: executed
+            ? undefined
+            : 'No consta ejecución de este comando en la corrida.',
+        });
+  return [
+    fromExecuted('validation.typecheck', 'Typecheck', 'typecheck del proyecto', summary.typecheckExecuted, summary.typecheckPassed),
+    fromExecuted('validation.lint', 'Lint', 'lint del proyecto', summary.lintExecuted, summary.lintPassed),
+    fromExecuted('validation.tests', 'Tests', 'suite de tests del proyecto', summary.testsExecuted, summary.testsPassed),
+    fromExecuted('validation.build', 'Build', 'build del proyecto', summary.buildExecuted, summary.buildPassed),
+    summary.esbuildOk === undefined
+      ? evaluateStepValidation({ stepId: 'validation.esbuild', label: 'esbuild', command: 'transformación esbuild', configured: false })
+      : evaluateStepValidation({
+          stepId: 'validation.esbuild',
+          label: 'esbuild',
+          command: 'transformación esbuild',
+          configured: true,
+          executed: summary.esbuildOk !== null,
+          passed: summary.esbuildOk,
+          skippedReason:
+            summary.esbuildOk === null
+              ? 'esbuild no aplicó o no se ejecutó en esta corrida.'
+              : undefined,
+        }),
+    evaluateStepValidation({
+      stepId: 'validation.cross_module',
+      label: 'Integridad cross-module',
+      command: 'inventario de integridad cross-module',
+      configured: true,
+      executed: typeof summary.crossModuleOk === 'boolean',
+      passed: summary.crossModuleOk ?? null,
+      skippedReason:
+        typeof summary.crossModuleOk === 'boolean'
+          ? undefined
+          : 'No consta chequeo cross-module en esta corrida.',
+    }),
+  ];
+}
+
+export interface StepVerdictSummary {
+  total: number;
+  passed: number;
+  failed: number;
+  skipped: number;
+  notConfigured: number;
+  /** true solo si TODOS los pasos están en verde. */
+  allVerified: boolean;
+}
+
+export function summarizeStepVerdicts(steps: StepValidation[]): StepVerdictSummary {
+  const summary: StepVerdictSummary = {
+    total: steps.length,
+    passed: 0,
+    failed: 0,
+    skipped: 0,
+    notConfigured: 0,
+    allVerified: false,
+  };
+  for (const step of steps) {
+    if (step.verdict === 'passed') summary.passed += 1;
+    else if (step.verdict === 'failed') summary.failed += 1;
+    else if (step.verdict === 'skipped') summary.skipped += 1;
+    else summary.notConfigured += 1;
+  }
+  summary.allVerified = summary.total > 0 && summary.passed === summary.total;
+  return summary;
+}
+
+// ---------------------------------------------------------------------------
+// Panel en vivo de ejecución visible
+// ---------------------------------------------------------------------------
+
+export interface LiveExecutionLike {
+  agentId: string;
+  agentName: string;
+  status: string;
+  waveIndex?: number;
+  round?: number;
+  providerName?: string;
+  modelId?: string;
+  progress?: number;
+  startedAt?: string;
+  finishedAt?: string;
+  durationMs?: number;
+  task?: string;
+  error?: string;
+  touchedFiles?: string[];
+  toolLogs?: Array<{
+    timestamp?: string;
+    tool?: string;
+    target?: string;
+    status?: string;
+    summary?: string;
+  }>;
+}
+
+export interface LiveExecutionRow {
+  agentId: string;
+  agentName: string;
+  status: string;
+  /** Ola 1-based para mostrar; null si el orquestador no la declaró. */
+  wave: number | null;
+  round: number | null;
+  providerName: string | null;
+  modelId: string | null;
+  progress: number | null;
+  /** Archivo en el que trabaja ahora; null = sin dato, no inventado. */
+  currentFile: string | null;
+  currentFileSource: 'tool_target' | 'touched_files' | 'unknown';
+  lastFile: string | null;
+  lastAction: string;
+  lastActionAt: string | null;
+  elapsedMs: number | null;
+  unknownFields: string[];
+}
+
+export interface LiveExecutionPanel {
+  generatedAt: string;
+  rows: LiveExecutionRow[];
+  countsByStatus: Record<string, number>;
+  activeCount: number;
+  stepVerdicts: StepValidation[];
+  stepSummary: StepVerdictSummary;
+  declarations: string[];
+}
+
+const ACTIVE_STATUSES = new Set(['working', 'connecting', 'repairing', 'verifying', 'waiting']);
+
+function looksLikeFilePath(target: string): boolean {
+  return /[/\\]/.test(target) || /\.[A-Za-z0-9]{1,8}$/.test(target.trim());
+}
+
+export function buildLiveExecutionPanel(
+  executions: LiveExecutionLike[],
+  options: { now?: string | number; validationSummary?: ValidationSummaryLike | null; stepVerdicts?: StepValidation[] } = {}
+): LiveExecutionPanel {
+  const nowMs =
+    typeof options.now === 'number'
+      ? options.now
+      : options.now
+        ? Date.parse(options.now)
+        : Date.now();
+  const rows: LiveExecutionRow[] = (executions ?? []).map((ex) => {
+    const active = ACTIVE_STATUSES.has(ex.status);
+    const logs = ex.toolLogs ?? [];
+    const lastLog = logs.length > 0 ? logs[logs.length - 1] : undefined;
+    const unknownFields: string[] = [];
+
+    let currentFile: string | null = null;
+    let currentFileSource: LiveExecutionRow['currentFileSource'] = 'unknown';
+    if (active && lastLog?.target && looksLikeFilePath(lastLog.target)) {
+      currentFile = lastLog.target;
+      currentFileSource = 'tool_target';
+    } else if (active && ex.touchedFiles && ex.touchedFiles.length > 0) {
+      currentFile = ex.touchedFiles[ex.touchedFiles.length - 1];
+      currentFileSource = 'touched_files';
+    }
+    if (active && !currentFile) unknownFields.push('archivo actual');
+    const lastFile =
+      ex.touchedFiles && ex.touchedFiles.length > 0
+        ? ex.touchedFiles[ex.touchedFiles.length - 1]
+        : lastLog?.target && looksLikeFilePath(lastLog.target)
+          ? lastLog.target
+          : null;
+
+    const lastAction = lastLog
+      ? redactDoctorText(
+          `${lastLog.tool || 'herramienta'}${lastLog.target ? ` → ${lastLog.target}` : ''}` +
+            `${lastLog.summary ? `: ${lastLog.summary}` : ''}` +
+            `${lastLog.status ? ` [${lastLog.status}]` : ''}`
+        )
+      : ex.error
+        ? redactDoctorText(`Error: ${ex.error}`)
+        : ex.task
+          ? redactDoctorText(`Tarea asignada: ${ex.task}`)
+          : 'Sin acción registrada todavía.';
+    if (!lastLog && !ex.error) unknownFields.push('última acción de herramienta');
+
+    let elapsedMs: number | null = null;
+    if (typeof ex.durationMs === 'number' && ex.durationMs >= 0) {
+      elapsedMs = ex.durationMs;
+    } else if (ex.startedAt) {
+      const started = Date.parse(ex.startedAt);
+      const end = ex.finishedAt ? Date.parse(ex.finishedAt) : nowMs;
+      if (!Number.isNaN(started) && !Number.isNaN(end) && end >= started) {
+        elapsedMs = end - started;
+      }
+    }
+    if (elapsedMs === null) unknownFields.push('tiempo transcurrido');
+    if (typeof ex.waveIndex !== 'number') unknownFields.push('ola');
+    if (!ex.providerName || !ex.modelId) unknownFields.push('modelo/proveedor');
+
+    return {
+      agentId: ex.agentId,
+      agentName: ex.agentName,
+      status: ex.status,
+      wave: typeof ex.waveIndex === 'number' ? ex.waveIndex + 1 : null,
+      round: typeof ex.round === 'number' ? ex.round : null,
+      providerName: ex.providerName || null,
+      modelId: ex.modelId || null,
+      progress: typeof ex.progress === 'number' ? ex.progress : null,
+      currentFile,
+      currentFileSource,
+      lastFile,
+      lastAction,
+      lastActionAt: lastLog?.timestamp || ex.finishedAt || ex.startedAt || null,
+      elapsedMs,
+      unknownFields,
+    };
+  });
+
+  rows.sort((a, b) => {
+    const waveA = a.wave ?? Number.MAX_SAFE_INTEGER;
+    const waveB = b.wave ?? Number.MAX_SAFE_INTEGER;
+    if (waveA !== waveB) return waveA - waveB;
+    const activeA = ACTIVE_STATUSES.has(a.status) ? 0 : 1;
+    const activeB = ACTIVE_STATUSES.has(b.status) ? 0 : 1;
+    if (activeA !== activeB) return activeA - activeB;
+    return a.agentName.localeCompare(b.agentName);
+  });
+
+  const countsByStatus: Record<string, number> = {};
+  for (const row of rows) countsByStatus[row.status] = (countsByStatus[row.status] ?? 0) + 1;
+  const stepVerdicts = options.stepVerdicts ?? deriveValidationStepVerdicts(options.validationSummary);
+
+  return {
+    generatedAt: new Date(nowMs).toISOString(),
+    rows,
+    countsByStatus,
+    activeCount: rows.filter((r) => ACTIVE_STATUSES.has(r.status)).length,
+    stepVerdicts,
+    stepSummary: summarizeStepVerdicts(stepVerdicts),
+    declarations: [
+      'Panel derivado del estado real del orquestador (ejecuciones + toolLogs); sin dato = «sin dato», nunca inventado.',
+      'Solo un paso con validación en verde («passed») cuenta como verificado.',
+    ],
+  };
+}
+
+export function formatElapsedMs(elapsedMs: number | null): string {
+  if (elapsedMs === null || !Number.isFinite(elapsedMs)) return 'sin dato';
+  const seconds = Math.round(elapsedMs / 100) / 10;
+  if (seconds < 60) return `${seconds.toFixed(1)}s`;
+  const minutes = Math.floor(seconds / 60);
+  const rest = Math.round(seconds - minutes * 60);
+  return `${minutes}m ${rest}s`;
+}

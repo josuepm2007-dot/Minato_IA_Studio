@@ -2272,6 +2272,7 @@ export function GlobalChatTab({
             liveExecutions={liveExecutions}
             running={running}
             handleCancelAgent={handleCancelAgent}
+            validationSummary={effectiveEngineering?.validationSummary}
           />
 
           <ConsensusSection

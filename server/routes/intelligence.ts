@@ -48,6 +48,10 @@ import {
 import type { LiveStudioSyncCoordinator } from '../liveStudioSync.ts';
 import type { WorkspaceManager } from '../workspace.ts';
 import { applyClientProviderConfigsSafe } from './providers.ts';
+import { buildDoctorReport } from '../../shared/doctorExecution.ts';
+import { previewBackendRunner } from '../capabilities/previewBackendRunner.ts';
+import { getCredentialSystemStatus } from '../credentialService.ts';
+import { getZkVaultSessionState } from '../zeroKnowledgeVault.ts';
 
 export function createIntelligenceRouter(params: {
   supervisor: MinatoAutonomousSupervisor;
@@ -85,6 +89,83 @@ export function createIntelligenceRouter(params: {
     }
     return 'local';
   };
+
+  // Fase 40 · Doctor: autodiagnóstico en un clic, determinista en código.
+  // No llama a modelos ni gasta cuota; no desbloquea la bóveda ni arranca
+  // backends. Lo no probado se declara «not_tested» con su causa.
+  router.get('/doctor', (req, res) => {
+    const ownerUid = resolveStrictVaultOwnerUid(req);
+    if (!ownerUid) {
+      res.status(401).json({ error: 'Sesión autenticada requerida.' });
+      return;
+    }
+    const publicProviders = providers.listPublic(ownerUid);
+    const credentialStatus = getCredentialSystemStatus(ownerUid);
+    const zkSession = getZkVaultSessionState(ownerUid);
+    const backupKeysCount = publicProviders.reduce(
+      (sum, p) => sum + (p.backupKeys?.length ?? 0),
+      0
+    );
+
+    const requestedPath =
+      typeof req.query.projectPath === 'string' ? req.query.projectPath.trim() : '';
+    const activePath = workspace.getActivePath(ownerUid);
+    let preview = null as ReturnType<typeof previewBackendRunner.getStatus> | null;
+    let previewNotTestedReason: string | undefined;
+    if (requestedPath && requestedPath !== activePath) {
+      previewNotTestedReason =
+        'El proyecto indicado no es el proyecto activo de esta sesión; el Doctor solo revisa el activo y no prueba rutas ajenas.';
+    } else if (!activePath) {
+      previewNotTestedReason =
+        'No hay proyecto activo en esta sesión; el Doctor no arranca backends ni elige proyecto por ti.';
+    } else {
+      preview = previewBackendRunner.getStatus(ownerUid, activePath);
+    }
+
+    const report = buildDoctorReport({
+      providers: publicProviders.map((p) => ({
+        name: p.name,
+        model: p.model,
+        enabled: p.enabled,
+        configured: p.configured,
+        hasKey: p.hasKey,
+        credentialState: p.credentialState,
+        configurationIssue: p.configurationIssue,
+        isolatedKind: p.isolatedKind,
+        isolatedReason: p.isolatedReason,
+        isLocal: p.isLocal,
+        tier: p.tier,
+        accessTier: p.accessTier,
+        pricingClass: providers.getModelPricingClass(p.name, p.model, ownerUid),
+        backupKeysCount: p.backupKeys?.length ?? 0,
+      })),
+      availableProviders: providers.availableProviders(ownerUid),
+      vault: {
+        zkApplicable: ownerUid !== 'local',
+        zkUnlocked: zkSession.unlocked,
+        operational: credentialStatus.operational,
+        canSealNewCredentials: credentialStatus.canSealNewCredentials,
+        configurationRequired: credentialStatus.configurationRequired,
+        configurationError: credentialStatus.configurationError,
+        persistent: credentialStatus.persistent,
+        durableAcrossRestarts: credentialStatus.durableAcrossRestarts,
+        keySource: credentialStatus.keySource,
+        backupKeysCount,
+      },
+      preview: preview
+        ? {
+            state: preview.state,
+            port: preview.port,
+            entryFile: preview.entryFile,
+            error: preview.error,
+            isolationMode: preview.isolationMode,
+            missingSecretHints: preview.missingSecretHints,
+          }
+        : null,
+      previewNotTestedReason,
+    });
+    res.json({ ok: true, doctor: report });
+  });
 
   router.get('/logs', (req, res) => {
     const ownerUid = resolveStrictVaultOwnerUid(req);
