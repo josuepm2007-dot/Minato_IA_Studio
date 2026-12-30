@@ -605,8 +605,8 @@ export function ProvidersTab({
       testOne: async (m) => {
         try {
           const res = await apiFetch('/api/providers/test', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: providerKey, type: ptype, url: url.trim(), model: m, key: cleanKey, useStoredKey: effectiveHasStoredKey && !cleanKey }) });
-          const data = await readJsonResponse<{ resolvedModel?: string; substituteCause?: { kind: string }; latencyMs?: number }>(res, 'Error de conexión.');
-          return { ok: true, resolvedModel: data.resolvedModel || m, substituteKind: data.substituteCause?.kind, latencyMs: data.latencyMs, priceSignal: modelPricing[modelKey(providerKey, m)] || null };
+          const data = await readJsonResponse<{ resolvedModel?: string; substituteCause?: { kind: string; detail?: string }; latencyMs?: number }>(res, 'Error de conexión.');
+          return { ok: true, resolvedModel: data.resolvedModel || m, substituteKind: data.substituteCause?.kind, errorMessage: data.substituteCause?.detail, latencyMs: data.latencyMs, priceSignal: modelPricing[modelKey(providerKey, m)] || null };
         } catch (err) {
           return { ok: false, errorMessage: err instanceof Error ? err.message : String(err), priceSignal: modelPricing[modelKey(providerKey, m)] || null };
         }
@@ -649,8 +649,8 @@ export function ProvidersTab({
       testOne: async (m) => {
         try {
           const res = await apiFetch('/api/providers/test', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: providerKey, type: ptype, url: url.trim(), model: m, key: cleanKey, useStoredKey: effectiveHasStoredKey && !cleanKey }) });
-          const data = await readJsonResponse<{ resolvedModel?: string; substituteCause?: { kind: string }; latencyMs?: number }>(res, 'Error de conexión.');
-          return { ok: true, resolvedModel: data.resolvedModel || m, substituteKind: data.substituteCause?.kind, latencyMs: data.latencyMs, priceSignal: modelPricing[modelKey(providerKey, m)] || null };
+          const data = await readJsonResponse<{ resolvedModel?: string; substituteCause?: { kind: string; detail?: string }; latencyMs?: number }>(res, 'Error de conexión.');
+          return { ok: true, resolvedModel: data.resolvedModel || m, substituteKind: data.substituteCause?.kind, errorMessage: data.substituteCause?.detail, latencyMs: data.latencyMs, priceSignal: modelPricing[modelKey(providerKey, m)] || null };
         } catch (err) {
           return { ok: false, errorMessage: err instanceof Error ? err.message : String(err), priceSignal: modelPricing[modelKey(providerKey, m)] || null };
         }

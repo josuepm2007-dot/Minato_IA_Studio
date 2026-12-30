@@ -68,7 +68,12 @@ export function classifySubstituteCause(
     lower.includes('insufficient balance') ||
     lower.includes('insufficient credits') ||
     lower.includes('sin créditos') ||
-    lower.includes('sin creditos')
+    lower.includes('sin creditos') ||
+    // Fase 25.1: Pollinations no siempre trae HTTP 402 en el texto que
+    // llega aquí; su saldo se anuncia como créditos Pollen.
+    lower.includes('saldo') ||
+    lower.includes('pollen') ||
+    lower.includes('more than your balance')
   ) {
     kind = 'pago';
   } else if (

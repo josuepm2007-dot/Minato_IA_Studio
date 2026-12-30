@@ -58,7 +58,7 @@ function classFromCauseKind(kind?: string): AutoClass | null {
 function classFromErrorText(raw: string): AutoClass | null {
   const text = String(raw || '');
   const lower = text.toLowerCase();
-  if (/\b402\b/.test(text) || lower.includes('more credits') || lower.includes('sin créditos') || lower.includes('sin creditos') || lower.includes('saldo') || lower.includes('payment required') || lower.includes('insufficient balance') || lower.includes('insufficient credits')) return 'paga';
+  if (/\b402\b/.test(text) || lower.includes('more credits') || lower.includes('sin créditos') || lower.includes('sin creditos') || lower.includes('saldo') || lower.includes('payment required') || lower.includes('insufficient balance') || lower.includes('insufficient credits') || lower.includes('pollen') || lower.includes('more than your balance')) return 'paga';
   if (/\b410\b/.test(text) || lower.includes('decommissioned') || lower.includes('no longer available') || lower.includes('retirado')) return 'invalido';
   if (/\b404\b/.test(text) || lower.includes('model_not_found') || lower.includes('model not found') || lower.includes('does not exist') || lower.includes('is not found') || lower.includes('invalid_model') || lower.includes('invalid model') || lower.includes('modelo inválido') || lower.includes('modelo invalido')) return 'invalido';
   return null; // 429/503/timeout/clave/otro: sin tocar
