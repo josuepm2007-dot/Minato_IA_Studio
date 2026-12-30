@@ -13,7 +13,7 @@ import type { ExecutionHistoryStore } from '../executionHistory.ts';
 import { createLocalBridgeUserRouter, type LocalLmBridgeManager } from '../localBridge.ts';
 import { LiveCatalogStore, liveCatalogFilePath } from '../liveCatalog.ts';
 import { classifyModelSpeedLabel } from '../modelClassification.ts';
-import { detectRuntimeEnvironment } from '../localProviderPolicy.ts';
+import { detectRuntimeEnvironment, localProviderDownMessage } from '../localProviderPolicy.ts';
 import { normalizeProviderOrigin } from '../netGuard.ts';
 import {
   detectProviderConfigIssue,
@@ -840,8 +840,14 @@ export function createProvidersRouter(
       // Fase 19.2: fallo con segundos, sin clasificar velocidad.
       const latencyMs = typeof (err as { latencyMs?: number })?.latencyMs === 'number' ? (err as { latencyMs: number }).latencyMs : Date.now() - routeStartedAt;
       const cause = redactSecrets(err instanceof Error ? err.message : String(err));
+      // Fase 26.1: local caido se dice claro, con sus segundos.
+      let localDown: string | null = null;
+      try {
+        const parsedBody = (req.body || {}) as { name?: string; type?: string; url?: string };
+        localDown = localProviderDownMessage(parsedBody.name || 'custom', parsedBody.type, parsedBody.url, cause);
+      } catch { localDown = null; }
       res.status(400).json({
-        error: `Falló tras ${(latencyMs / 1000).toFixed(1)}s: ${cause}`,
+        error: `Falló tras ${(latencyMs / 1000).toFixed(1)}s: ${localDown || cause}`,
         latencyMs,
         ...((err as { testedModel?: string })?.testedModel
           ? { testedModel: (err as { testedModel?: string }).testedModel }

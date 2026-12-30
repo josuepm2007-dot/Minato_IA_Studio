@@ -61,7 +61,8 @@ describe('Fase 25.2 tiempo siempre', () => {
   it('servidor: /test y probar clave siempre devuelven segundos, también al fallar temprano', () => {
     const routes = read('server/routes/providers.ts');
     expect(routes).toContain('const routeStartedAt = Date.now();');
-    expect(routes).toContain('error: `Falló tras ${(latencyMs / 1000).toFixed(1)}s: ${cause}`');
+    // Fase 26.1: la causa puede ser el aviso de local caído; segundos intactos.
+    expect(routes).toContain('error: `Falló tras ${(latencyMs / 1000).toFixed(1)}s: ${localDown || cause}`');
     expect(routes).toContain('sin probar, 0.0s');
     const keys = read('server/providers/registryKeys.ts');
     expect(keys).toContain('e.latencyMs = Date.now() - keyTestStartedAt');

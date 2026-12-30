@@ -373,3 +373,25 @@ export function buildCloudRunBridgeGuidance(providerName = 'LM Studio'): string 
     `(1) ejecuta MINATO localmente en tu PC, o (2) inicia el puente local autenticado ("scripts/minato-lm-bridge.mjs") con un token temporal generado en Proveedores.`
   );
 }
+
+/**
+ * Fase 26.1 · Aviso claro cuando un proveedor local no responde:
+ * no esta abierto o no esta instalado, no es un error de clave ni
+ * de saldo. Devuelve null si no es local o no es fallo de conexion.
+ */
+export function localProviderDownMessage(
+  name: string,
+  providerType: ProviderType | string | undefined,
+  rawUrl: string | undefined,
+  errorText: string
+): string | null {
+  const kind = resolveAuthorizedLocalKind(name, providerType, rawUrl);
+  let host = '';
+  try { host = new URL(String(rawUrl || '')).host; } catch { /* sin host */ }
+  const loopback = host ? isLocalLoopbackUrl(String(rawUrl || '')) : false;
+  if (!kind && !loopback) return null;
+  if (!/econnrefused|connection refused|error de conexi|fetch failed|network|socket|timeout|tiempo de espera/i.test(errorText)) return null;
+  const label = kind === 'ollama' ? 'Ollama' : kind === 'lm_studio' ? 'LM Studio' : 'El proveedor local';
+  const where = host ? ` en ${host}` : '';
+  return `${label} no está abierto o no está instalado en tu máquina (no respondió${where}). Ábrelo y vuelve a probar; no es un problema de clave ni de saldo.`;
+}

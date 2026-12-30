@@ -3,19 +3,52 @@
 // (Fase 14.9) con colores neón pedidos por Josué. Sin dato = honesto:
 // desconocido se trata como paga; velocidad sin medir no se inventa.
 
-export type ModelPricingClass = 'gratis' | 'paga' | 'desconocido' | 'invalido';
+export type ModelPricingClass = 'local' | 'gratis' | 'paga' | 'desconocido' | 'invalido';
 export type ModelSpeedLabel = 'rapido' | 'regular' | 'lento' | 'sin_medir';
 
 export const PRICING_OVERRIDES_KEY = 'minato-model-pricing-overrides';
 export const SPEED_OVERRIDES_KEY = 'minato-model-speed-overrides';
 
+/**
+ * Fase 26.1 · ¿Es un proveedor local? Ollama, LM Studio o cualquier
+ * endpoint loopback/LAN (192.168.x, 10.x, 172.16-31.x, *.local).
+ * Pollinations sin clave NO es local: es nube gratuita.
+ */
+export function isLocalProvider(input: {
+  name?: string;
+  type?: string;
+  url?: string;
+  isLocal?: boolean;
+}): boolean {
+  if (input.isLocal) return true;
+  const type = String(input.type || '').trim().toLowerCase();
+  if (type === 'ollama' || type === 'lm_studio') return true;
+  const name = String(input.name || '').trim().toLowerCase();
+  if (/pollinations/.test(name)) return false;
+  if (/^ollama\b/.test(name) || /lm[\s_-]?studio/.test(name)) return true;
+  try {
+    const host = new URL(String(input.url || '').trim()).hostname.toLowerCase();
+    if (host === 'localhost' || host === '127.0.0.1' || host === '::1' || host.endsWith('.local')) return true;
+    const m = host.match(/^(\d+)\.(\d+)\.(\d+)\.(\d+)$/);
+    if (m) {
+      const [a, b] = [Number(m[1]), Number(m[2])];
+      return a === 10 || (a === 192 && b === 168) || (a === 172 && b >= 16 && b <= 31) || a === 127;
+    }
+  } catch { /* sin URL valida: no es local por endpoint */ }
+  return false;
+}
+
 export function classifyPricing(input: {
   modelId?: string;
   tier?: string;
   freeModeAllowed?: boolean;
-  manualOverride?: 'gratis' | 'paga' | 'invalido' | null;
+  manualOverride?: 'gratis' | 'paga' | 'invalido' | 'local' | null;
+  /** Fase 26.1: local manda sobre precio/clave; nunca paga ni desconocido. */
+  isLocal?: boolean;
 }): ModelPricingClass {
-  if (input.manualOverride) return input.manualOverride;
+  // Un local solo sale de su apartado si Josue lo marca Invalido a mano.
+  if (input.isLocal) return input.manualOverride === 'invalido' ? 'invalido' : 'local';
+  if (input.manualOverride && input.manualOverride !== 'local') return input.manualOverride;
   const id = String(input.modelId || '').toLowerCase();
   if (id.endsWith(':free') || id.endsWith('/free') || id.includes(':free-')) return 'gratis';
   if (id.endsWith('.paid') || id.endsWith(':paid') || id.includes('-paid')) return 'paga';
@@ -49,6 +82,12 @@ export function classifySpeed(input: {
 }
 
 export const PRICING_META: Record<ModelPricingClass, { label: string; badge: string; dot: string; header: string }> = {
+  local: {
+    label: 'Locales · gratis en tu máquina',
+    badge: 'border-teal-300/70 bg-teal-400/15 text-teal-200 shadow-[0_0_8px_rgba(45,212,191,0.45)]',
+    dot: 'bg-teal-300 shadow-[0_0_8px_rgba(45,212,191,0.9)]',
+    header: 'text-teal-200',
+  },
   gratis: {
     label: 'Gratis',
     badge: 'border-emerald-400/70 bg-emerald-400/15 text-emerald-300 shadow-[0_0_8px_rgba(52,255,160,0.45)]',

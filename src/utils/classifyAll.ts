@@ -5,7 +5,7 @@
 // toca: queda pendiente para otra corrida. Si cae a sustituto manda
 // la causa del pedido (Fase 19.5), nunca Gratis por el sustituto.
 
-export type AutoClass = 'gratis' | 'paga' | 'invalido';
+export type AutoClass = 'local' | 'gratis' | 'paga' | 'invalido';
 
 export interface ClassifyTestOutcome {
   /** La prueba respondió (él mismo o un sustituto). */
@@ -23,6 +23,8 @@ export interface ClassifyTestOutcome {
    * de paga responde OK: el precio conocido manda sobre la prueba.
    */
   priceSignal?: 'gratis' | 'paga' | null;
+  /** Fase 26.1: proveedor local; nunca De paga ni Desconocido. */
+  isLocal?: boolean;
 }
 
 /**
@@ -35,6 +37,15 @@ export interface ClassifyTestOutcome {
  * como hasta ahora: 402→Paga, OK→Gratis.
  */
 export function decideAutoClass(model: string, outcome: ClassifyTestOutcome): AutoClass | null {
+  // Fase 26.1: un local que responde el mismo es Local; si no
+  // responde (no abierto/instalado, modelo no descargado) queda
+  // pendiente sin tocar: jamas De paga ni Invalido automatico.
+  if (outcome.isLocal) {
+    const respondedSelf = outcome.ok
+      && String(outcome.resolvedModel || model).trim() === model.trim()
+      && !outcome.substituteKind;
+    return respondedSelf ? 'local' : null;
+  }
   let base: AutoClass | null;
   if (outcome.ok) {
     const resolved = String(outcome.resolvedModel || model).trim();
@@ -67,6 +78,7 @@ function classFromErrorText(raw: string): AutoClass | null {
 export interface ClassifyProgress {
   done: number;
   total: number;
+  local: number;
   gratis: number;
   paga: number;
   invalido: number;
@@ -93,7 +105,7 @@ export async function runClassifyAll(opts: {
   sleep?: (ms: number) => Promise<void>;
 }): Promise<ClassifyProgress> {
   const sleep = opts.sleep || ((ms: number) => new Promise<void>((r) => setTimeout(r, ms)));
-  const progress: ClassifyProgress = { done: 0, total: opts.models.length, gratis: 0, paga: 0, invalido: 0, pendientes: 0, current: '', stopped: false };
+  const progress: ClassifyProgress = { done: 0, total: opts.models.length, local: 0, gratis: 0, paga: 0, invalido: 0, pendientes: 0, current: '', stopped: false };
   for (const model of opts.models) {
     if (opts.shouldStop?.()) { progress.stopped = true; break; }
     progress.current = model;
@@ -128,7 +140,7 @@ export async function runClassifyAll(opts: {
 
 export function classifyProgressLabel(p: ClassifyProgress): string {
   const last = typeof p.lastLatencyMs === 'number' ? ` · último ${p.lastModel || ''} ${(p.lastLatencyMs / 1000).toFixed(1)}s` : '';
-  return `${p.done}/${p.total} · ${p.gratis} gratis · ${p.paga} paga · ${p.invalido} inválido · ${p.pendientes} pendientes${last}`;
+  return `${p.done}/${p.total} · ${p.local ? `${p.local} locales · ` : ''}${p.gratis} gratis · ${p.paga} paga · ${p.invalido} inválido · ${p.pendientes} pendientes${last}`;
 }
 
 // Fase 19.8 — Revalidar clasificados.
@@ -164,6 +176,7 @@ export interface RevalidateProgress {
 }
 
 const AUTO_CLASS_LABEL: Record<AutoClass, string> = {
+  local: 'Local',
   gratis: 'Gratis',
   paga: 'De paga',
   invalido: 'Inválido',

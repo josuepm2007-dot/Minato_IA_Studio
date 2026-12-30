@@ -34,7 +34,7 @@ import type {
 } from '../types';
 import { apiFetch, readJsonResponse } from '../utils/http';
 import { runClassifyAll, classifyProgressLabel, runRevalidate, revalidateSummaryLabel, type ClassifyProgress, type RevalidateProgress } from '../utils/classifyAll';
-import { PRICING_META, PRICING_OVERRIDES_KEY, SPEED_META, SPEED_OVERRIDES_KEY, classifyPricing, speedBadge, readOverrides, writeOverride, modelKey, type ModelSpeedLabel } from '../utils/modelBadges';
+import { PRICING_META, PRICING_OVERRIDES_KEY, SPEED_META, SPEED_OVERRIDES_KEY, classifyPricing, isLocalProvider, speedBadge, readOverrides, writeOverride, modelKey, type ModelSpeedLabel } from '../utils/modelBadges';
 import {
   detectKeyMismatch,
   findEndpointUrlIssue,
@@ -342,10 +342,14 @@ export function ProvidersTab({
     setViewMode('config');
   };
 
+  // Fase 26.1: local = Ollama/LM Studio/loopback/LAN. Pollinations
+  // sin clave es nube gratuita, no local (isKeyOptional lo incluye).
   const isLocalEndpoint = (endpointUrl: string, providerType: ProviderType) =>
-    providerType === 'ollama' ||
-    providerType === 'lm_studio' ||
-    isKeyOptionalProviderUrl(endpointUrl);
+    isLocalProvider({ name, type: providerType, url: endpointUrl });
+  const currentIsLocal = isLocalEndpoint(url, ptype);
+  // Sin clave usable: local o Pollinations (nube gratuita).
+  const isKeylessEndpoint = (endpointUrl: string, providerType: ProviderType) =>
+    isLocalEndpoint(endpointUrl, providerType) || isKeyOptionalProviderUrl(endpointUrl);
 
   const persistCurrentProvider = async (
     cleanKey: string,
@@ -377,7 +381,7 @@ export function ProvidersTab({
     setCurrentName(cleanName);
     if (modelOverride) setModel(resolvedModel);
     const hasUsableKey =
-      Boolean(cleanKey) || keepKey || isLocalEndpoint(url, ptype);
+      Boolean(cleanKey) || keepKey || isKeylessEndpoint(url, ptype);
     setHasStoredKey(Boolean(cleanKey) || keepKey);
     setKeyInput('');
     setShowKey(false);
@@ -427,7 +431,7 @@ export function ProvidersTab({
       return;
     }
     const cleanKey = sanitizeClientApiKey(keyInput);
-    if (endpointOriginChanged && !cleanKey && !isLocalEndpoint(url, ptype)) {
+    if (endpointOriginChanged && !cleanKey && !isKeylessEndpoint(url, ptype)) {
       await onAlert(
         'MINATO Beta',
         'Cambiaste el dominio del endpoint. Por seguridad, la API Key anterior no se reutiliza entre dominios: pega la nueva API Key para este dominio.'
@@ -485,7 +489,7 @@ export function ProvidersTab({
       return;
     }
     const cleanKey = sanitizeClientApiKey(keyInput);
-    if (endpointOriginChanged && !cleanKey && !isLocalEndpoint(url, ptype)) {
+    if (endpointOriginChanged && !cleanKey && !isKeylessEndpoint(url, ptype)) {
       await onAlert(
         'MINATO Beta',
         'El dominio del endpoint cambió. Ingresa una nueva API Key antes de probar la conexión.'
@@ -549,7 +553,7 @@ export function ProvidersTab({
         if (ok) setModel(nextModel); else nextModel = undefined;
       }
       let extraMsg = '';
-      const hasUsableStored = effectiveHasStoredKey || isLocalEndpoint(url, ptype);
+      const hasUsableStored = effectiveHasStoredKey || isKeylessEndpoint(url, ptype);
       if (cleanKey && name.trim()) {
         await persistCurrentProvider(cleanKey, false, nextModel, true);
         extraMsg = '\n\nClave y modelo guardados y activados para Chat IA.';
@@ -590,9 +594,15 @@ export function ProvidersTab({
   // uno con pausa; lo clasificado se guarda al instante (reanudable).
   const handleClassifyAll = async () => {
     const overrides = readOverrides<'gratis' | 'paga' | 'invalido'>(PRICING_OVERRIDES_KEY);
-    const pending = availableModels.filter((m) => classifyPricing({ modelId: m, manualOverride: overrides[modelKey(name, m)] || null }) === 'desconocido');
+    // Fase 26.1: en un local se prueban todos para medir segundos;
+    // quedan Local, nunca De paga ni Desconocido, y no consumen cuota.
+    const pending = currentIsLocal
+      ? availableModels.filter((m) => overrides[modelKey(name, m)] !== 'invalido')
+      : availableModels.filter((m) => classifyPricing({ modelId: m, manualOverride: overrides[modelKey(name, m)] || null }) === 'desconocido');
     if (pending.length === 0) { await onAlert('MINATO Beta', 'No quedan modelos sin clasificar en este proveedor.'); return; }
-    const ok = await onConfirm('MINATO Beta', `Se probarán ${pending.length} modelo(s) sin clasificar, uno por uno con pausa. Cada prueba consume cuota del proveedor. OK = Gratis, saldo/pago (402) = De paga, ya no existe = Inválido; cuota/saturado/timeout quedan pendientes sin tocar. Puedes detener cuando quieras y lo hecho queda guardado. ¿Empezar?`);
+    const ok = await onConfirm('MINATO Beta', currentIsLocal
+      ? `Se probarán ${pending.length} modelo(s) locales, uno por uno con pausa, para medir su tiempo. No consumen cuota ni saldo: quedan en el apartado Locales. Si el programa local no está abierto, quedan pendientes con el aviso claro. ¿Empezar?`
+      : `Se probarán ${pending.length} modelo(s) sin clasificar, uno por uno con pausa. Cada prueba consume cuota del proveedor. OK = Gratis, saldo/pago (402) = De paga, ya no existe = Inválido; cuota/saturado/timeout quedan pendientes sin tocar. Puedes detener cuando quieras y lo hecho queda guardado. ¿Empezar?`);
     if (!ok) return;
     classifyStopRef.current = false;
     const providerKey = name.trim() || 'custom';
@@ -606,20 +616,21 @@ export function ProvidersTab({
         try {
           const res = await apiFetch('/api/providers/test', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: providerKey, type: ptype, url: url.trim(), model: m, key: cleanKey, useStoredKey: effectiveHasStoredKey && !cleanKey }) });
           const data = await readJsonResponse<{ resolvedModel?: string; substituteCause?: { kind: string; detail?: string }; latencyMs?: number }>(res, 'Error de conexión.');
-          return { ok: true, resolvedModel: data.resolvedModel || m, substituteKind: data.substituteCause?.kind, errorMessage: data.substituteCause?.detail, latencyMs: data.latencyMs, priceSignal: modelPricing[modelKey(providerKey, m)] || null };
+          return { ok: true, resolvedModel: data.resolvedModel || m, substituteKind: data.substituteCause?.kind, errorMessage: data.substituteCause?.detail, latencyMs: data.latencyMs, priceSignal: modelPricing[modelKey(providerKey, m)] || null, isLocal: currentIsLocal };
         } catch (err) {
           const d = (err as { data?: { latencyMs?: number } })?.data;
-          return { ok: false, errorMessage: err instanceof Error ? err.message : String(err), latencyMs: d?.latencyMs, priceSignal: modelPricing[modelKey(providerKey, m)] || null };
+          return { ok: false, errorMessage: err instanceof Error ? err.message : String(err), latencyMs: d?.latencyMs, priceSignal: modelPricing[modelKey(providerKey, m)] || null, isLocal: currentIsLocal };
         }
       },
       apply: (m, cls, outcome) => {
-        writeOverride(PRICING_OVERRIDES_KEY, providerKey, m, cls);
+        // Fase 26.1: Local no se guarda como clase manual; manda el endpoint.
+        writeOverride(PRICING_OVERRIDES_KEY, providerKey, m, cls === 'local' ? null : cls);
         void apiFetch('/api/studio/invalid-models', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ providerName: providerKey, modelId: m, invalid: cls === 'invalido' }) }).catch(() => {});
         if (typeof outcome.latencyMs === 'number') {
           if (outcome.ok && !outcome.substituteKind) setLastTestFailed((prev) => { const next = { ...prev }; delete next[modelKey(providerKey, m)]; return next; });
           else setLastTestFailed((prev) => ({ ...prev, [modelKey(providerKey, m)]: outcome.latencyMs! }));
         }
-        if (cls === 'gratis' && typeof outcome.latencyMs === 'number') {
+        if ((cls === 'gratis' || cls === 'local') && typeof outcome.latencyMs === 'number') {
           setModelLatency((prev) => ({ ...prev, [modelKey(providerKey, m)]: { avgLatencyMs: outcome.latencyMs!, lastLatencyMs: outcome.latencyMs!, samples: (prev[modelKey(providerKey, m)]?.samples || 0) + 1 } }));
           writeOverride(SPEED_OVERRIDES_KEY, providerKey, m, null);
         }
@@ -638,10 +649,12 @@ export function ProvidersTab({
   const handleRevalidate = async () => {
     const overrides = readOverrides<'gratis' | 'paga' | 'invalido'>(PRICING_OVERRIDES_KEY);
     const entries = availableModels
-      .map((m) => ({ model: m, previous: classifyPricing({ modelId: m, manualOverride: overrides[modelKey(name, m)] || null }) }))
-      .filter((e): e is { model: string; previous: 'gratis' | 'paga' | 'invalido' } => e.previous !== 'desconocido');
+      .map((m) => ({ model: m, previous: classifyPricing({ modelId: m, isLocal: currentIsLocal, manualOverride: overrides[modelKey(name, m)] || null }) }))
+      .filter((e): e is { model: string; previous: 'local' | 'gratis' | 'paga' | 'invalido' } => e.previous !== 'desconocido');
     if (entries.length === 0) { await onAlert('MINATO Beta', 'No hay modelos clasificados para revalidar en este proveedor.'); return; }
-    const ok = await onConfirm('MINATO Beta', `Se volverán a probar ${entries.length} modelo(s) ya clasificados, uno por uno con pausa. Cada prueba consume cuota del proveedor. Si cambió: Gratis→402 pasa a De paga, Gratis→404/410 pasa a Inválido, y Paga/Inválido que ahora responde él mismo pasa a Gratis. Cuota/saturado/timeout deja la clase anterior intacta. Puedes detener cuando quieras. ¿Empezar?`);
+    const ok = await onConfirm('MINATO Beta', currentIsLocal
+      ? `Se volverán a probar ${entries.length} modelo(s) locales para medir su tiempo. No consumen cuota: siguen en Locales y nunca pasan a De paga. Si el programa local no está abierto, conservan su clase y sale el aviso claro. ¿Empezar?`
+      : `Se volverán a probar ${entries.length} modelo(s) ya clasificados, uno por uno con pausa. Cada prueba consume cuota del proveedor. Si cambió: Gratis→402 pasa a De paga, Gratis→404/410 pasa a Inválido, y Paga/Inválido que ahora responde él mismo pasa a Gratis. Cuota/saturado/timeout deja la clase anterior intacta. Puedes detener cuando quieras. ¿Empezar?`);
     if (!ok) return;
     classifyStopRef.current = false;
     const providerKey = name.trim() || 'custom';
@@ -655,20 +668,21 @@ export function ProvidersTab({
         try {
           const res = await apiFetch('/api/providers/test', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: providerKey, type: ptype, url: url.trim(), model: m, key: cleanKey, useStoredKey: effectiveHasStoredKey && !cleanKey }) });
           const data = await readJsonResponse<{ resolvedModel?: string; substituteCause?: { kind: string; detail?: string }; latencyMs?: number }>(res, 'Error de conexión.');
-          return { ok: true, resolvedModel: data.resolvedModel || m, substituteKind: data.substituteCause?.kind, errorMessage: data.substituteCause?.detail, latencyMs: data.latencyMs, priceSignal: modelPricing[modelKey(providerKey, m)] || null };
+          return { ok: true, resolvedModel: data.resolvedModel || m, substituteKind: data.substituteCause?.kind, errorMessage: data.substituteCause?.detail, latencyMs: data.latencyMs, priceSignal: modelPricing[modelKey(providerKey, m)] || null, isLocal: currentIsLocal };
         } catch (err) {
           const d = (err as { data?: { latencyMs?: number } })?.data;
-          return { ok: false, errorMessage: err instanceof Error ? err.message : String(err), latencyMs: d?.latencyMs, priceSignal: modelPricing[modelKey(providerKey, m)] || null };
+          return { ok: false, errorMessage: err instanceof Error ? err.message : String(err), latencyMs: d?.latencyMs, priceSignal: modelPricing[modelKey(providerKey, m)] || null, isLocal: currentIsLocal };
         }
       },
       apply: (m, cls, outcome) => {
-        writeOverride(PRICING_OVERRIDES_KEY, providerKey, m, cls);
+        // Fase 26.1: Local no se guarda como clase manual; manda el endpoint.
+        writeOverride(PRICING_OVERRIDES_KEY, providerKey, m, cls === 'local' ? null : cls);
         void apiFetch('/api/studio/invalid-models', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ providerName: providerKey, modelId: m, invalid: cls === 'invalido' }) }).catch(() => {});
         if (typeof outcome.latencyMs === 'number') {
           if (outcome.ok && !outcome.substituteKind) setLastTestFailed((prev) => { const next = { ...prev }; delete next[modelKey(providerKey, m)]; return next; });
           else setLastTestFailed((prev) => ({ ...prev, [modelKey(providerKey, m)]: outcome.latencyMs! }));
         }
-        if (cls === 'gratis' && typeof outcome.latencyMs === 'number') {
+        if ((cls === 'gratis' || cls === 'local') && typeof outcome.latencyMs === 'number') {
           setModelLatency((prev) => ({ ...prev, [modelKey(providerKey, m)]: { avgLatencyMs: outcome.latencyMs!, lastLatencyMs: outcome.latencyMs!, samples: (prev[modelKey(providerKey, m)]?.samples || 0) + 1 } }));
           writeOverride(SPEED_OVERRIDES_KEY, providerKey, m, null);
         }
@@ -690,7 +704,7 @@ export function ProvidersTab({
       return;
     }
     const cleanKey = sanitizeClientApiKey(keyInput);
-    if (endpointOriginChanged && !cleanKey && !isLocalEndpoint(url, ptype)) {
+    if (endpointOriginChanged && !cleanKey && !isKeylessEndpoint(url, ptype)) {
       await onAlert(
         'MINATO Beta',
         'Cambiaste el dominio del endpoint. Ingresa la API Key del nuevo dominio antes de consultar modelos.'
@@ -758,7 +772,7 @@ export function ProvidersTab({
       url.trim() &&
       model.trim() &&
       enabled &&
-      (isLocalEndpoint(url, ptype) ||
+      (isKeylessEndpoint(url, ptype) ||
         Boolean(cleanPendingKey) ||
         (effectiveHasStoredKey &&
           !activeProviderRecord?.vaultLocked &&
@@ -797,7 +811,7 @@ export function ProvidersTab({
       return;
     }
     const cleanKey = sanitizeClientApiKey(keyInput);
-    if (endpointOriginChanged && !cleanKey && !isLocalEndpoint(url, ptype)) {
+    if (endpointOriginChanged && !cleanKey && !isKeylessEndpoint(url, ptype)) {
       await onAlert(
         'MINATO Beta',
         'El dominio del endpoint cambió. Ingresa una nueva API Key para este dominio antes de activarlo.'
@@ -1331,8 +1345,11 @@ export function ProvidersTab({
                     if (pm) return pm.tier === 'paid';
                     return p.tier === 'paid' || p.accessTier === 'paid';
                   };
-                  const freeConfigured = providers.filter((p) => !isPaidProvider(p));
-                  const paidConfigured = providers.filter((p) => isPaidProvider(p));
+                  // Fase 26.1: tres apartados, locales primero y aparte.
+                  const isLocalRow = (p: PublicProvider) => isLocalProvider({ name: p.name, type: p.type, url: p.url, isLocal: p.isLocal });
+                  const localConfigured = providers.filter((p) => isLocalRow(p));
+                  const freeConfigured = providers.filter((p) => !isLocalRow(p) && !isPaidProvider(p));
+                  const paidConfigured = providers.filter((p) => !isLocalRow(p) && isPaidProvider(p));
 
                   const renderProviderRow = (p: PublicProvider) => {
                     const selected = currentName === p.name;
@@ -1515,9 +1532,11 @@ export function ProvidersTab({
                               >
                                 {presetMeta?.deprecated
                                   ? 'Retirado'
-                                  : paid
-                                    ? 'Pago'
-                                    : 'Gratis'}
+                                  : isLocalProvider({ name: p.name, type: p.type, url: p.url, isLocal: p.isLocal })
+                                    ? 'Local'
+                                    : paid
+                                      ? 'Pago'
+                                      : 'Gratis'}
                               </span>
                             </>
                           )}
@@ -1536,11 +1555,19 @@ export function ProvidersTab({
 
                   return (
                     <>
+                      {localConfigured.length > 0 && (
+                        <div className="space-y-0.5">
+                          <div className="flex items-center gap-1.5 px-2.5 py-1 text-[11px] font-semibold tracking-wide text-teal-200 uppercase">
+                            <span>Locales · gratis en tu máquina ({localConfigured.length})</span>
+                          </div>
+                          {localConfigured.map(renderProviderRow)}
+                        </div>
+                      )}
                       {freeConfigured.length > 0 && (
                         <div className="space-y-0.5">
                           <div className="flex items-center gap-1.5 px-2.5 py-1 text-[11px] font-semibold tracking-wide text-emerald-400 uppercase">
                             <Gift size={11} />
-                            <span>Gratis / Local ({freeConfigured.length})</span>
+                            <span>Gratis ({freeConfigured.length})</span>
                           </div>
                           {freeConfigured.map(renderProviderRow)}
                         </div>
@@ -1812,10 +1839,10 @@ export function ProvidersTab({
                     const overrides = readOverrides<'gratis' | 'paga' | 'invalido'>(PRICING_OVERRIDES_KEY);
                     const speedOverrides = readOverrides<ModelSpeedLabel>(SPEED_OVERRIDES_KEY);
                     const latency = (m: string) => modelLatency[modelKey(name, m)];
-                    const cls = (m: string) => classifyPricing({ modelId: m, manualOverride: overrides[modelKey(name, m)] || null });
+                    const cls = (m: string) => classifyPricing({ modelId: m, isLocal: currentIsLocal, manualOverride: overrides[modelKey(name, m)] || null });
                     const q = modelSearch.trim().toLowerCase();
                     const shown = availableModels.filter((m) => !q || m.toLowerCase().includes(q));
-                    const groups = (['gratis', 'desconocido', 'paga', 'invalido'] as const).map((g) => ({ g, items: shown.filter((m) => cls(m) === g).sort((a, b) => ((latency(a)?.lastLatencyMs || latency(a)?.avgLatencyMs) ?? Number.MAX_SAFE_INTEGER) - ((latency(b)?.lastLatencyMs || latency(b)?.avgLatencyMs) ?? Number.MAX_SAFE_INTEGER)) }));
+                    const groups = (['local', 'gratis', 'desconocido', 'paga', 'invalido'] as const).map((g) => ({ g, items: shown.filter((m) => cls(m) === g).sort((a, b) => ((latency(a)?.lastLatencyMs || latency(a)?.avgLatencyMs) ?? Number.MAX_SAFE_INTEGER) - ((latency(b)?.lastLatencyMs || latency(b)?.avgLatencyMs) ?? Number.MAX_SAFE_INTEGER)) }));
                     const counts = groups.map(({ g }) => `${g}: ${availableModels.filter((m) => cls(m) === g).length}`).join(' · ');
                     return (
                       <div className="space-y-1.5">
@@ -1849,7 +1876,7 @@ export function ProvidersTab({
                                   <button key={m} type="button" role="option" aria-selected={model === m} onClick={() => setModel(m)} className={`flex w-full items-center gap-2 rounded-md border px-2 py-1.5 text-left font-mono text-[12px] ${model === m ? 'border-sky-400/80 bg-sky-400/15 text-slate-50' : 'border-slate-800 bg-slate-900/60 text-slate-200 hover:border-slate-600'}`}>
                                     <span className={`h-2 w-2 shrink-0 rounded-full ${PRICING_META[g].dot}`} />
                                     <span className="min-w-0 flex-1 truncate">{m}</span>
-                                    <span className={`shrink-0 rounded border px-1.5 py-0.5 text-[10px] font-semibold ${PRICING_META[g].badge}`}>{g === 'gratis' ? 'Gratis' : g === 'paga' ? 'De paga' : g === 'invalido' ? 'Inválido' : 'Desconocido'}</span>
+                                    <span className={`shrink-0 rounded border px-1.5 py-0.5 text-[10px] font-semibold ${PRICING_META[g].badge}`}>{g === 'local' ? 'Local' : g === 'gratis' ? 'Gratis' : g === 'paga' ? 'De paga' : g === 'invalido' ? 'Inválido' : 'Desconocido'}</span>
                                     {(() => { const b = speedBadge({ avgLatencyMs: latency(m)?.avgLatencyMs, lastLatencyMs: latency(m)?.lastLatencyMs, samples: latency(m)?.samples, manualOverride: speedOverrides[modelKey(name, m)] || null, lastTestFailedMs: lastTestFailed[modelKey(name, m)] ?? null }); return <span className={`shrink-0 rounded border px-1.5 py-0.5 text-[10px] font-semibold ${b.badge}`}>{b.label}</span>; })()}
                                   </button>
                                 ))}
@@ -1861,7 +1888,8 @@ export function ProvidersTab({
                           <div className="space-y-2 rounded-lg border border-slate-700/70 bg-slate-950/60 p-2.5 text-[11px]" aria-label="Clasificación y velocidad del modelo">
                             <div className="flex flex-wrap items-center gap-2">
                               <span className="font-semibold text-slate-300">Clasificación manual «{model}»:</span>
-                              {(['gratis', 'paga', 'invalido'] as const).map((g) => <button key={g} type="button" className={`rounded border px-2 py-0.5 font-semibold ${PRICING_META[g].badge}`} onClick={() => { writeOverride(PRICING_OVERRIDES_KEY, name, model, g); apiFetch('/api/studio/invalid-models', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ providerName: name, modelId: model, invalid: g === 'invalido' }) }).catch(() => {}); setModelSearch((v) => v); }}>{g === 'invalido' ? 'Inválido' : g === 'gratis' ? 'Gratis' : 'Paga'}</button>)}
+                              {currentIsLocal && <span className="rounded border border-teal-300/70 bg-teal-400/15 px-2 py-0.5 font-semibold text-teal-200">Local · gratis en tu máquina</span>}
+                              {(currentIsLocal ? (['invalido'] as const) : (['gratis', 'paga', 'invalido'] as const)).map((g) => <button key={g} type="button" className={`rounded border px-2 py-0.5 font-semibold ${PRICING_META[g].badge}`} onClick={() => { writeOverride(PRICING_OVERRIDES_KEY, name, model, g); apiFetch('/api/studio/invalid-models', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ providerName: name, modelId: model, invalid: g === 'invalido' }) }).catch(() => {}); setModelSearch((v) => v); }}>{g === 'invalido' ? 'Inválido' : g === 'gratis' ? 'Gratis' : 'Paga'}</button>)}
                             </div>
                             <hr className="border-slate-700/80" />
                             <div className="flex flex-wrap items-center gap-2">

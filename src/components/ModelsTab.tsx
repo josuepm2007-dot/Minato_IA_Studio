@@ -18,7 +18,7 @@ import type {
   StudioSettings,
 } from '../types';
 import { apiFetch, readJsonResponse } from '../utils/http';
-import { PRICING_META, PRICING_OVERRIDES_KEY, SPEED_OVERRIDES_KEY, classifyPricing, classifySpeed, speedBadge, readOverrides, writeOverride, modelKey, type ModelPricingClass, type ModelSpeedLabel } from '../utils/modelBadges';
+import { PRICING_META, PRICING_OVERRIDES_KEY, SPEED_OVERRIDES_KEY, classifyPricing, classifySpeed, isLocalProvider, speedBadge, readOverrides, writeOverride, modelKey, type ModelPricingClass, type ModelSpeedLabel } from '../utils/modelBadges';
 
 interface ModelsTabProps {
   catalog: ModelCatalogEntry[];
@@ -77,7 +77,11 @@ export function ModelsTab({
   const [speedFilter, setSpeedFilter] = useState<ModelSpeedLabel | 'all'>('all');
   const [modelLatency, setModelLatency] = useState<Record<string, { avgLatencyMs: number; lastLatencyMs?: number; samples: number }>>({});
   useEffect(() => { apiFetch('/api/studio/usage').then((r) => r.json()).then((d) => { const map: Record<string, { avgLatencyMs: number; lastLatencyMs?: number; samples: number }> = {}; for (const m of d?.byModel || []) map[modelKey(m.providerName, m.modelId)] = { avgLatencyMs: m.avgLatencyMs || 0, lastLatencyMs: m.lastLatencyMs || 0, samples: m.requests || 0 }; setModelLatency(map); }).catch(() => {}); }, []);
-  const pricingOf = useCallback((e: ModelCatalogEntry) => classifyPricing({ modelId: e.id, tier: e.tier, freeModeAllowed: e.freeModeAllowed, manualOverride: readOverrides<'gratis' | 'paga' | 'invalido'>(PRICING_OVERRIDES_KEY)[`${e.providerName}::${e.id}`] || null }), []);
+  const pricingOf = useCallback((e: ModelCatalogEntry) => {
+    const rec = providers.find((p) => p.name === e.providerName);
+    const local = isLocalProvider({ name: e.providerName, type: rec?.type, url: rec?.url, isLocal: rec?.isLocal });
+    return classifyPricing({ modelId: e.id, tier: e.tier, freeModeAllowed: e.freeModeAllowed, isLocal: local, manualOverride: readOverrides<'gratis' | 'paga' | 'invalido'>(PRICING_OVERRIDES_KEY)[`${e.providerName}::${e.id}`] || null });
+  }, [providers]);
   const speedOf = useCallback((e: ModelCatalogEntry) => classifySpeed({ avgLatencyMs: modelLatency[modelKey(e.providerName, e.id)]?.avgLatencyMs, lastLatencyMs: modelLatency[modelKey(e.providerName, e.id)]?.lastLatencyMs, samples: modelLatency[modelKey(e.providerName, e.id)]?.samples, manualOverride: readOverrides<ModelSpeedLabel>(SPEED_OVERRIDES_KEY)[modelKey(e.providerName, e.id)] || null }), [modelLatency]);
 
   const favoriteSet = useMemo(
@@ -169,7 +173,7 @@ export function ModelsTab({
               Catálogo Unificado de Modelos
             </h2>
             <p className="text-[12px] text-slate-400">
-              {filtered.length} modelo(s) visibles · 🟢 {catalog.filter((e) => pricingOf(e) === 'gratis').length} gratis · 🟠 {catalog.filter((e) => pricingOf(e) === 'desconocido').length} desconocido · 🔴 {catalog.filter((e) => pricingOf(e) === 'paga').length} de paga
+              {filtered.length} modelo(s) visibles · 🩵 {catalog.filter((e) => pricingOf(e) === 'local').length} locales · 🟢 {catalog.filter((e) => pricingOf(e) === 'gratis').length} gratis · 🟠 {catalog.filter((e) => pricingOf(e) === 'desconocido').length} desconocido · 🔴 {catalog.filter((e) => pricingOf(e) === 'paga').length} de paga
             </p>
           </div>
         </div>
@@ -264,7 +268,8 @@ export function ModelsTab({
         </select>
 
         <select value={pricingFilter} onChange={(e) => setPricingFilter(e.target.value as ModelPricingClass | 'all')} aria-label="Filtrar por clase" className="field-input py-1.5 text-[12px]">
-          <option value="all">Gratis / Desconocido / De paga</option>
+          <option value="all">Locales / Gratis / Desconocido / De paga</option>
+          <option value="local">🩵 Locales · gratis en tu máquina</option>
           <option value="gratis">🟢 Gratis</option>
           <option value="desconocido">🟠 Desconocido</option>
           <option value="paga">🔴 De paga</option>
@@ -396,7 +401,7 @@ export function ModelsTab({
                           {CAP_LABELS[cap]}
                         </span>
                       ))}
-                      <span className={`rounded border px-1.5 py-0.5 text-[10.5px] font-semibold ${PRICING_META[pricingOf(entry)].badge}`}>{pricingOf(entry) === 'gratis' ? 'Gratis' : pricingOf(entry) === 'paga' ? 'De paga' : pricingOf(entry) === 'invalido' ? 'Inválido' : 'Desconocido'}</span>
+                      <span className={`rounded border px-1.5 py-0.5 text-[10.5px] font-semibold ${PRICING_META[pricingOf(entry)].badge}`}>{pricingOf(entry) === 'local' ? 'Local' : pricingOf(entry) === 'gratis' ? 'Gratis' : pricingOf(entry) === 'paga' ? 'De paga' : pricingOf(entry) === 'invalido' ? 'Inválido' : 'Desconocido'}</span>
                       {(() => { const lat = modelLatency[modelKey(entry.providerName, entry.id)]; const b = speedBadge({ avgLatencyMs: lat?.avgLatencyMs, lastLatencyMs: lat?.lastLatencyMs, samples: lat?.samples, manualOverride: readOverrides<ModelSpeedLabel>(SPEED_OVERRIDES_KEY)[modelKey(entry.providerName, entry.id)] || null }); return <span className={`rounded border px-1.5 py-0.5 text-[10.5px] font-semibold ${b.badge}`}>{b.label}</span>; })()}
                       {configuredProvider?.isolatedKind && <span className="rounded border border-rose-500/70 bg-rose-500/15 px-1.5 py-0.5 text-[10.5px] font-semibold text-rose-300">⛔ Aislado ({configuredProvider.isolatedKind === 'clave_invalida' ? 'clave inválida' : configuredProvider.isolatedKind})</span>}
                       {entry.contextWindow && (

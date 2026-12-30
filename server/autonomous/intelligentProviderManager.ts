@@ -624,6 +624,13 @@ export class IntelligentProviderManager {
       return 'DISABLED';
     }
 
+    // Fase 26.1: local caido no se promete en automatico. Sin una
+    // verificacion exitosa posterior queda UNAVAILABLE, no RECOVERING
+    // al expirar el circuito ni CONFIGURED por estar configurado.
+    if (rec.isLocal && rec.unavailableReason && !rec.verification.verified) {
+      return 'UNAVAILABLE';
+    }
+
     if (rec.authFailed) {
       return 'AUTH_REQUIRED';
     }
@@ -744,6 +751,9 @@ export class IntelligentProviderManager {
     const includeRecovering = options?.includeRecovering !== false;
     return this.listProviders(ownerUid).filter((entry) => {
       if (options?.freeOnly && !entry.isFree && !entry.isLocal) return false;
+      // Fase 26.1: un local solo entra al automatico verificado
+      // (AVAILABLE); configurado o recuperandose no basta.
+      if (entry.isLocal && entry.state !== 'AVAILABLE') return false;
       if (entry.state === 'AVAILABLE') {
         // valid
       } else if (entry.state === 'RECOVERING' && includeRecovering) {

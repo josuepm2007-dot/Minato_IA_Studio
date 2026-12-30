@@ -324,7 +324,7 @@ Generado por `node scripts/route-inventory.mjs` (Fase 3, 2026-12-27). No editar 
 | DELETE | `/api/providers/local-bridge/session` | autenticada | server/localBridge.ts:558 |
 | POST | `/api/providers/local-bridge/session` | autenticada | server/localBridge.ts:542 |
 | GET | `/api/providers/local-bridge/status` | autenticada | server/localBridge.ts:537 |
-| POST | `/api/providers/models` | autenticada | server/routes/providers.ts:853 |
+| POST | `/api/providers/models` | autenticada | server/routes/providers.ts:859 |
 | GET | `/api/providers/resilience` | autenticada | server/routes/providers.ts:382 |
 | PATCH | `/api/providers/resilience/budget` | autenticada | server/routes/providers.ts:454 |
 | POST | `/api/providers/rotate-key` | autenticada | server/routes/providers.ts:664 |
