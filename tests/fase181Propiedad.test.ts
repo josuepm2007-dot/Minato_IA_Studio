@@ -215,7 +215,10 @@ describe('Fase 18.1 · corrección de propiedad', () => {
     const runner = src('server/capabilities/previewBackendRunner.ts');
     expect(runner).toContain('listening');
     expect(runner).toContain("inst.state === 'running' && !inst.listening ? 'starting'");
-    const routes = src('server/routes/liveStudio.ts');
+    // Fase 41: el proxy vive en previewApiProxy.ts; la ruta lo delega.
+    const routes =
+      src('server/routes/liveStudio.ts') +
+      src('server/capabilities/previewApiProxy.ts');
     expect(routes).toContain('backend_starting');
     expect(routes).toContain('retryable: true');
     expect(routes).toContain('todavía está arrancando');

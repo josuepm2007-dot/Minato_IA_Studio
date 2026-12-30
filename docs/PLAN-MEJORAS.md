@@ -1113,3 +1113,9 @@ Tokens únicos (acento violeta, semánticos, foco violeta), grises AA 4.5:1, tip
 - Panel en vivo en Chat Global desde `GlobalAgentExecution` + `toolLogs`: estado, ola, modelo/proveedor, archivo actual, última acción y tiempo por agente; sin dato = «sin dato» declarado.
 - Validación por paso estilo TaskRunner: `passed`/`failed`/`skipped`/`not_configured` visibles y en `validationSummary.stepVerdicts`; solo `passed` verifica, guardas y certificación sin debilitar, sin promesa de OK garantizado.
 - Ruta nueva: 406. Pruebas `tests/fase40Doctor.test.ts` (9). Limitación: sin sonda en vivo a modelos ni saldo; clasificación solo del modelo principal; preview solo del proyecto activo y sin arranque automático.
+
+## Fase 41 · Preview que no muere (local, sin publicar, 2026-12-30)
+
+- Proxy de preview (`server/capabilities/previewApiProxy.ts`) que se reconecta solo si el backend aislado cambia de puerto o se reinicia: espera puerto si está arrancando, re-resuelve el puerto en cada intento, aborto corto en lecturas (8 s), hasta 5 intentos / 30 s; ECONNREFUSED reintenta cualquier método con cuerpo bufferizado (tope 10 MB), reset/timeout solo lecturas.
+- Fallo final declarado reintentable (`X-Minato-Preview-Retryable`, `Retry-After`) y puente de preview que reintenta fetch GET/HEAD hasta 8 veces sin refrescar; POST nunca se repite en el puente.
+- Sin rutas nuevas (406), sin tocar agentes. Pruebas `tests/fase41Preview.test.ts` (9). Limitación: lectura legítima >8 s por intento puede salir 504 reintentable; XHR no reintenta; cuerpo >10 MB en un solo intento.

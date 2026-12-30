@@ -34,6 +34,7 @@ import {
 } from '../capabilities/livePreviewValidator.ts';
 import { detectProjectArchitecture } from '../capabilities/previewArchitectureDetector.ts';
 import { previewBackendRunner } from '../capabilities/previewBackendRunner.ts';
+import { forwardPreviewApiRequest } from '../capabilities/previewApiProxy.ts';
 import {
   liveStudioExecSchema,
   liveStudioResolveConflictSchema,
@@ -357,15 +358,47 @@ export function buildPreviewBridgeScript(bridgeNonce: string, tokenPrefix = ''):
   }
   if (MINATO_TOKEN_PREFIX && typeof window.fetch === 'function') {
     var origFetch = window.fetch;
+    // Fase 41: si el backend aislado se reinicia o cambia de puerto, la
+    // lectura se reintenta sola (aborto/reintento en el puente de MINATO, no
+    // en cada proyecto generado) en vez de dejar el 504 pegado. Solo
+    // GET/HEAD: un POST jamás se repite aquí para no duplicar efectos.
+    var minatoPreviewRetry = function (doFetch, method, signal) {
+      var attempt = 0;
+      var maxAttempts = 8;
+      var run = function () {
+        attempt += 1;
+        return doFetch().then(function (res) {
+          var retryable =
+            res &&
+            (res.status === 502 || res.status === 503 || res.status === 504) &&
+            res.headers &&
+            typeof res.headers.get === 'function' &&
+            res.headers.get('x-minato-preview-retryable') === '1';
+          if (!retryable || attempt >= maxAttempts || (signal && signal.aborted)) return res;
+          try { if (res.body && res.body.cancel) res.body.cancel(); } catch (_e) {}
+          return new Promise(function (resolve) { setTimeout(resolve, 1500); }).then(run);
+        }, function (err) {
+          if (attempt >= maxAttempts || (signal && signal.aborted)) throw err;
+          return new Promise(function (resolve) { setTimeout(resolve, 1500); }).then(run);
+        });
+      };
+      if (method !== 'GET' && method !== 'HEAD') return doFetch();
+      return run();
+    };
     window.fetch = function (input, init) {
       try {
         var rawUrl = typeof input === 'string' ? input : (input && input.url ? input.url : '');
         var proxied = minatoRewriteApiUrl(rawUrl);
         if (proxied !== rawUrl) {
-          if (typeof input !== 'string' && input && typeof Request === 'function') {
-            return origFetch.call(this, new Request(proxied, input), init);
-          }
-          return origFetch.call(this, proxied, init);
+          var method = String((init && init.method) || (input && input.method) || 'GET').toUpperCase();
+          var signal = (init && init.signal) || (input && input.signal) || null;
+          var self = this;
+          return minatoPreviewRetry(function () {
+            if (typeof input !== 'string' && input && typeof Request === 'function') {
+              return origFetch.call(self, new Request(proxied, input), init);
+            }
+            return origFetch.call(self, proxied, init);
+          }, method, signal);
         }
       } catch (_e) {}
       return origFetch.apply(this, arguments);
@@ -3029,24 +3062,6 @@ export function createLivePreviewMiddleware(
         res.setHeader('Access-Control-Allow-Origin', 'null');
         res.setHeader('Vary', 'Origin');
       }
-      const targetPort = previewBackendRunner.getRunningPort(previewOwnerUid, activeRoot);
-      if (!targetPort) {
-        // Fase 18.1: arrancando ≠ detenido; mensaje reintentable.
-        const starting =
-          previewBackendRunner.getStatus(previewOwnerUid, activeRoot).state === 'starting';
-        if (starting) res.setHeader('Retry-After', '2');
-        res.status(503).json({
-          error: starting
-            ? 'El backend aislado todavía está arrancando; reintenta en unos segundos o refresca la preview.'
-            : 'Backend detenido en vista previa.',
-          category: starting ? 'backend_starting' : 'backend_connection_error',
-          retryable: starting,
-          suggestion: starting
-            ? 'Espera a que diga «Backend activo» y refresca la preview.'
-            : 'Inicia el backend aislado del proyecto desde Live Studio.',
-        });
-        return;
-      }
       const apiTail = previewSubPath.slice('/__api'.length) || '/';
       const rawQuery = req.originalUrl.includes('?') ? req.originalUrl.slice(req.originalUrl.indexOf('?')) : '';
       const upstreamPath = `/api${apiTail.startsWith('/') ? apiTail : `/${apiTail}`}${rawQuery}`;
@@ -3059,76 +3074,30 @@ export function createLivePreviewMiddleware(
         }
         fwdHeaders[hk] = hv;
       }
-      fwdHeaders.host = `127.0.0.1:${targetPort}`;
-      const proxyReq = http.request(
+      // Fase 41: el proxy se reconecta solo si el backend aislado cambia de
+      // puerto o se reinicia (reintentos con aborto corto, puerto re-resuelto
+      // en cada intento); el 504 ya no queda pegado en la preview.
+      void forwardPreviewApiRequest(
         {
-          host: '127.0.0.1',
-          port: targetPort,
           method: req.method,
-          path: upstreamPath,
+          upstreamPath,
           headers: fwdHeaders,
-          timeout: 15_000,
+          body: req,
+          extraResponseHeaders:
+            reqOrigin === 'null'
+              ? { 'Access-Control-Allow-Origin': 'null' }
+              : {},
         },
-        (proxyRes) => {
-          res.status(proxyRes.statusCode || 502);
-          for (const [rk, rv] of Object.entries(proxyRes.headers)) {
-            if (!rv) continue;
-            const low = rk.toLowerCase();
-            if (low === 'set-cookie' || low === 'transfer-encoding') continue;
-            res.setHeader(rk, rv);
-          }
-          if (reqOrigin === 'null') {
-            res.setHeader('Access-Control-Allow-Origin', 'null');
-          }
-          proxyRes.pipe(res);
+        res,
+        {
+          getPort: () =>
+            previewBackendRunner.getRunningPort(previewOwnerUid, activeRoot),
+          getState: () =>
+            previewBackendRunner.getStatus(previewOwnerUid, activeRoot).state,
+          getCause: () =>
+            previewBackendRunner.getLastErrorCause(previewOwnerUid, activeRoot),
         }
       );
-      proxyReq.on('error', (err) => {
-        if (!res.headersSent) {
-          // Fase 18.1: 502 transitorio mientras el backend arranca o se
-          // reinicia no es una caída: 503 reintentable con mensaje claro.
-          const backendState = previewBackendRunner.getStatus(
-            previewOwnerUid,
-            activeRoot
-          ).state;
-          const code = (err as NodeJS.ErrnoException).code || '';
-          if (
-            (code === 'ECONNREFUSED' || code === 'ECONNRESET') &&
-            (backendState === 'starting' || backendState === 'running')
-          ) {
-            res.setHeader('Retry-After', '2');
-            res.status(503).json({
-              error:
-                'El backend aislado todavía está arrancando; reintenta en unos segundos o refresca la preview.',
-              category: 'backend_starting',
-              retryable: true,
-            });
-            return;
-          }
-          // Fase 14.8: causa real de la caída si los logs la traen
-          // (p. ej. falta DATABASE_URL), no solo «socket hang up».
-          const cause = previewBackendRunner.getLastErrorCause(
-            previewOwnerUid,
-            activeRoot
-          );
-          res.status(502).json({
-            error: cause
-              ? `El backend aislado se cayó al pedir ${upstreamPath}: ${cause}`
-              : `No se pudo conectar con el backend aislado al pedir ${upstreamPath}: ${err.message}`,
-            category: 'backend_connection_error',
-          });
-        }
-      });
-      proxyReq.on('timeout', () => {
-        proxyReq.destroy();
-        if (!res.headersSent) {
-          res.status(504).json({
-            error: 'Tiempo de espera agotado conectando con el backend aislado.',
-            category: 'backend_connection_error',
-          });
-        }
-      });
-      req.pipe(proxyReq);
       return;
     }
 
