@@ -57,14 +57,19 @@ export function normalizeRepoScope(raw: unknown): RepoScope | null {
  */
 export function repoScopeMatches(
   scope: RepoScope | undefined | null,
-  currentRepoId?: string | null,
+  currentRepoId?: string | string[] | null,
   options?: { legacyAbsentIsGlobal?: boolean }
 ): boolean {
   if (!scope) return Boolean(options?.legacyAbsentIsGlobal);
   if (scope.kind === 'global') return true;
-  const current = normalizeRepoId(currentRepoId);
-  if (!current) return false;
-  return normalizeRepoId(scope.repoId) === current;
+  // Fase 43: el repo actual puede traer alias (identidad Git + ruta del
+  // clon); el alcance aplica si coincide con cualquiera. Sin alias sigue
+  // fallando cerrado.
+  const currents = (Array.isArray(currentRepoId) ? currentRepoId : [currentRepoId])
+    .map((id) => normalizeRepoId(id))
+    .filter(Boolean);
+  if (currents.length === 0) return false;
+  return currents.includes(normalizeRepoId(scope.repoId));
 }
 
 export function describeRepoScope(scope: RepoScope | undefined | null): string {
@@ -242,7 +247,7 @@ export function buildLessonPromptBlock(
   entries: LearningEntry[],
   options: {
     ownerUid?: string;
-    repoId?: string | null;
+    repoId?: string | string[] | null;
     maxChars?: number;
     maxCount?: number;
   }
@@ -250,7 +255,7 @@ export function buildLessonPromptBlock(
   const maxChars = Math.max(200, options.maxChars ?? MAX_LESSON_PROMPT_CHARS);
   const maxCount = Math.max(1, options.maxCount ?? MAX_LESSONS_PER_RUN);
   const ownerUid = options.ownerUid?.trim();
-  const currentRepo = normalizeRepoId(options.repoId);
+  const currentRepo = options.repoId;
 
   const eligible = entries
     .filter((entry) => entry.state === 'Approved')

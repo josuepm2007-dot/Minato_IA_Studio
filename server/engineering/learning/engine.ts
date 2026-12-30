@@ -12,6 +12,7 @@ import {
   type LessonPromptBlock,
 } from '../provenance.ts';
 import type { LearningEntry, LearningState, Provenance, RepoScope } from '../types.ts';
+import { migrateRepoScope, resolveRepoIdentity } from '../repoIdentity.ts';
 
 const STORE_NAME = 'learnings';
 
@@ -79,7 +80,8 @@ function similarity(a: Set<string>, b: Set<string>): number {
 
 /** Fase 38: lecciones heredadas ganan alcance/procedencia sin inventar origen. */
 function normalizeLoadedLesson(entry: LearningEntry): LearningEntry {
-  const repoScope = effectiveLessonRepoScope(entry) || undefined;
+  // Fase 43: alcance por ruta de un clon con remote migra a identidad Git.
+  const repoScope = migrateRepoScope(effectiveLessonRepoScope(entry)) || undefined;
   return {
     ...entry,
     ...(repoScope ? { repoScope } : {}),
@@ -576,7 +578,10 @@ export class ContinuousLearningEngine {
     maxCount?: number;
     recordReuse?: boolean;
   }): LessonPromptBlock {
-    const block = buildLessonPromptBlock(this.entries, options);
+    const block = buildLessonPromptBlock(this.entries, {
+      ...options,
+      repoId: options.repoId ? resolveRepoIdentity(options.repoId).aliases : options.repoId,
+    });
     if (options.recordReuse !== false && block.includedIds.length > 0) {
       const now = new Date().toISOString();
       for (const entry of this.entries) {

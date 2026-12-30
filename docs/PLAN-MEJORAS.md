@@ -1120,6 +1120,10 @@ Tokens únicos (acento violeta, semánticos, foco violeta), grises AA 4.5:1, tip
 - Fallo final declarado reintentable (`X-Minato-Preview-Retryable`, `Retry-After`) y puente de preview que reintenta fetch GET/HEAD hasta 8 veces sin refrescar; POST nunca se repite en el puente.
 - Sin rutas nuevas (406), sin tocar agentes. Pruebas `tests/fase41Preview.test.ts` (9). Limitación: lectura legítima >8 s por intento puede salir 504 reintentable; XHR no reintenta; cuerpo >10 MB en un solo intento.
 
+## Fase 43 · Identidad de repo real (local, sin publicar, 2026-12-30)
+
+Remote `origin` normalizado como identidad canónica del `repo_scope` de lecciones/skills (compartida entre clones), alias con la ruta y migración de alcances por ruta al cargar. Detalle en CHANGELOG.
+
 ## Fase 42 · Seguridad de credenciales (local, sin publicar, 2026-12-30)
 
 - `MINATO_API_TOKEN` separado del admin: rol `api`, alcance mínimo `api:workspace` (workspace local, sin UID); no pasa operaciones admin ni como cabecera, no acuña sesión admin, no reclama UID ajeno. Única credencial admin: `MINATO_ADMIN_SECRET`.

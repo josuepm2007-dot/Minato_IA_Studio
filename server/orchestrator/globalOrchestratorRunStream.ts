@@ -24,6 +24,7 @@ import type { ConsensusProposalInput, EngineeringPhase, EvidenceClassificationKi
 import { RunChronometer, stageLabelFor } from '../telemetry/chronometry.ts';
 import { buildMultiWaveExecutionDag, buildStructuredExecutionPlan, evaluateMidRunAdaptation, extractNamedInstructionPaths, formatStructuredPlanSummary, matchesDomainPathPattern, ownerPatternsForRole, parseExplicitAgentCountRequest } from './autonomousDirector.ts';
 import { checkAgentBudgetExceeded, validateAgentActionPermission } from '../engineering/agents/catalog.ts';
+import { repoScopeForProject } from '../engineering/repoIdentity.ts';
 import { compactMessagesForBudget, resolveModelContextSpec } from '../contextBudgetManager.ts';
 import { classifyAiError, UsageTracker } from '../usageTracker.ts';
 import { isManagedHaltedError } from '../providerExecutionBridge.ts';
@@ -8819,9 +8820,7 @@ REGLA DE HONESTIDAD: NUNCA afirmes que "los archivos fueron creados" o "guardado
               ownerUid,
               scope: ownerUid && ownerUid !== 'system' ? 'private' : 'shared',
               projectPath,
-              repoScope: projectPath
-                ? { kind: 'repo', repoId: projectPath }
-                : { kind: 'global' },
+              repoScope: repoScopeForProject(projectPath),
               provenance: {
                 source: `run:${runId}`,
                 sourceKind: 'run',

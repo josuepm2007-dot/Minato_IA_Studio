@@ -5,6 +5,7 @@ import { createTwoFilesPatch } from 'diff';
 import { AgentTools, CodingAgent } from './agent.ts';
 import { compactMessagesForBudget } from './contextBudgetManager.ts';
 import { redactSecrets } from './cryptoVault.ts';
+import { repoScopeForProject } from './engineering/repoIdentity.ts';
 import { ConsensusEngine } from './engineering/consensus/engine.ts';
 import {
   checkAffectedModuleDependencies,
@@ -1834,9 +1835,7 @@ Si el error es externo (API Key, cuota, red) y no requiere editar código del pr
         ownerUid,
         scope: ownerUid && ownerUid !== 'system' ? 'private' : 'shared',
         projectPath: projectRoot,
-        repoScope: projectRoot
-          ? { kind: 'repo', repoId: projectRoot }
-          : { kind: 'global' },
+        repoScope: repoScopeForProject(projectRoot),
         provenance: {
           source: `incident:${incident.id}`,
           sourceKind: 'correction',

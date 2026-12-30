@@ -9,6 +9,7 @@ import {
   repoScopeMatches,
   splitTriggers,
 } from '../provenance.ts';
+import { migrateRepoScope, resolveRepoIdentity } from '../repoIdentity.ts';
 import type {
   EngineeringSkill,
   RepoScope,
@@ -620,7 +621,8 @@ export function normalizeLoadedSkill(skill: EngineeringSkill): EngineeringSkill 
     ...skill,
     triggers: positive.length > 0 ? positive : skill.triggers,
     negativeTriggers: negative.length > 0 ? negative : SEED_NEGATIVE_TRIGGERS[skill.id] || [],
-    repoScope: normalizeRepoScope(skill.repoScope) || { kind: 'global' },
+    // Fase 43: alcance por ruta de un clon con remote migra a identidad Git.
+    repoScope: migrateRepoScope(normalizeRepoScope(skill.repoScope)) || { kind: 'global' },
     provenance: normalizeProvenance(skill.provenance, {
       source: 'legacy-store:skills',
       sourceKind: 'legacy',
@@ -844,7 +846,7 @@ export class SkillRegistry {
     options: { instruction?: string; repoId?: string | null }
   ): boolean {
     if (skill.status !== 'active') return false;
-    if (!repoScopeMatches(skill.repoScope, options.repoId, { legacyAbsentIsGlobal: true })) {
+    if (!repoScopeMatches(skill.repoScope, options.repoId ? resolveRepoIdentity(options.repoId).aliases : options.repoId, { legacyAbsentIsGlobal: true })) {
       return false;
     }
     if (options.instruction) {
@@ -902,7 +904,7 @@ export class SkillRegistry {
         // Solo activas: una propuesta staged nunca se selecciona.
         if (s.status !== 'active') return false;
         // Fase 38 fail-closed: skill de un repo solo en ese repo.
-        if (!repoScopeMatches(s.repoScope, options.repoId, { legacyAbsentIsGlobal: true })) {
+        if (!repoScopeMatches(s.repoScope, options.repoId ? resolveRepoIdentity(options.repoId).aliases : options.repoId, { legacyAbsentIsGlobal: true })) {
           return false;
         }
         if (excluded.has(s.id) || seenIds.has(s.id)) return false;
