@@ -1216,4 +1216,7 @@ Remote `origin` normalizado como identidad canónica del `repo_scope` de leccion
 
 - [x] Notas `docs/RELEASE-5.3.0-DRAFT.md`: versión propuesta 5.3.0 (funciones nuevas desde `v5.2.0`, Fases 8–59; sigue beta), cambios en lenguaje de usuario y limitaciones honestas. `package.json` sigue en 5.2.0: preparar no es publicar.
 - [x] Checklist 5.3.0 en `docs/RELEASE-CHECKLIST.md` y enlace en `docs/README.md`. Pruebas 4 (`tests/fase60Release.test.ts`), sin rutas nuevas (412).
-- [ ] Pendiente de Josué: aprobar versión y notas, commit de release con la subida de versión, CI verde de ese commit, tag `v5.3.0` y release, anuncio con capturas reales.
+- [x] Josué aprobó publicar la release 5.3.0 el 2026-12-31: commit de
+  release con la versión subida a 5.3.0 en todo el repo, tag `v5.3.0` y
+  release con las notas honestas. Pendiente solo el anuncio con
+  capturas reales y texto aprobado.

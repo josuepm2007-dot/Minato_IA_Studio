@@ -410,9 +410,9 @@ describe('MINATO 4.8.0 Surgical Repair — Defect 6: Live Preview NOT_RUN vs NOT
 });
 
 describe('MINATO 4.8.0 Surgical Repair — Defect 7: Direct vite & esbuild declarations + real lockfile', () => {
-  it('declares vite and esbuild directly in root package.json, keeps official version 5.2.0, and has a valid lockfile', () => {
+  it('declares vite and esbuild directly in root package.json, keeps official version 5.3.0, and has a valid lockfile', () => {
     const pkg = JSON.parse(fs.readFileSync(path.resolve(process.cwd(), 'package.json'), 'utf-8'));
-    expect(pkg.version).toBe('5.2.0');
+    expect(pkg.version).toBe('5.3.0');
     const allDeps = { ...(pkg.dependencies || {}), ...(pkg.devDependencies || {}) };
     expect(typeof allDeps.vite).toBe('string');
     expect(typeof allDeps.esbuild).toBe('string');

@@ -1,6 +1,6 @@
-// Fase 60 · Preparar release nueva: el borrador 5.3.0 existe, es
-// honesto (beta, sin publicar, limitaciones) y la versión real sigue
-// en 5.2.0 hasta que Josué apruebe publicar. Solo documentación.
+// Fase 60 · Preparar release nueva + release 5.3.0: las notas 5.3.0
+// existen, son honestas (beta, limitaciones) y la versión real es
+// 5.3.0 tras la aprobación explícita de Josué el 2026-12-31.
 import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
@@ -14,10 +14,10 @@ const docsIndex = read('docs/README.md');
 const pkg = JSON.parse(read('package.json')) as { version: string };
 
 describe('Fase 60 · preparación de release', () => {
-  it('propone 5.3.0 sin publicarla y la versión real sigue 5.2.0', () => {
+  it('publica 5.3.0 con aprobación y la versión real es 5.3.0', () => {
     expect(draft).toContain('5.3.0');
-    expect(draft).toContain('Sin publicar, sin tag');
-    expect(pkg.version).toBe('5.2.0');
+    expect(draft).toContain('aprobación explícita de Josué');
+    expect(pkg.version).toBe('5.3.0');
   });
 
   it('resume lo nuevo desde 5.2.0 sin exagerar', () => {
@@ -33,9 +33,9 @@ describe('Fase 60 · preparación de release', () => {
     expect(draft).toContain('npm run verify');
   });
 
-  it('el checklist 5.3.0 deja la publicación pendiente de aprobación', () => {
+  it('el checklist 5.3.0 registra la aprobación de Josué', () => {
     expect(checklist).toContain('5.3.0');
-    expect(checklist).toContain('aprobación explícita de Josué');
+    expect(checklist).toContain('Josué aprobó publicar la release 5.3.0');
     expect(docsIndex).toContain('RELEASE-5.3.0-DRAFT.md');
   });
 });

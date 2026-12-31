@@ -1,11 +1,9 @@
-# MINATO Beta 5.3.0 — borrador de notas de release (sin publicar)
+# MINATO Beta 5.3.0 — notas de release
 
-> **Propuesta preparada el 2026-12-31 (Fase 60). Sin publicar, sin tag
-> y sin fecha.** La versión propuesta es **5.3.0** porque desde el tag
-> `v5.2.0` entraron funciones nuevas de producto (Fases 8–59), no solo
-> arreglos; sigue siendo **beta**. La versión en `package.json` sigue
-> en 5.2.0 hasta que Josué apruebe la release: este documento no la
-> cambia ni la publica.
+> **Publicada el 2026-12-31 con la aprobación explícita de Josué**
+> (preparada en la Fase 60). La versión es **5.3.0** porque desde el tag
+> `v5.2.0` entraron funciones nuevas de producto (Fases 8–60), no solo
+> arreglos; sigue siendo **beta**.
 
 MINATO es un entorno web multi-agente de IA auto-hospedado: corre en tu
 máquina, orquesta agentes con tus proveedores, crea y repara proyectos
@@ -78,9 +76,7 @@ npm run dev   # http://127.0.0.1:3000
 Verificación: `npm run verify` (lint, tipado, rutas, secretos, suite,
 build y bundle).
 
-## Antes de publicar (para Josué)
+## Registro
 
-Ver la sección 5.3.0 de [`RELEASE-CHECKLIST.md`](RELEASE-CHECKLIST.md):
-aprobar la versión 5.3.0, subir la versión en el commit de release,
-CI en verde de ese commit, tag `v5.3.0` y release con estas notas,
-solo con su aprobación explícita.
+Ver la sección 5.3.0 de [`RELEASE-CHECKLIST.md`](RELEASE-CHECKLIST.md)
+para el estado del commit de release, CI, tag `v5.3.0` y release.

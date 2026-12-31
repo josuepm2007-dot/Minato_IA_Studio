@@ -5,6 +5,20 @@
 > en el README y en los informes del repositorio; no consta una fecha de
 > publicación verificable para cada una, por lo que no se les asigna fecha.
 
+## Release 5.3.0 (2026-12-31)
+
+- **MINATO Beta 5.3.0 publicada** con la aprobación explícita de Josué
+  (2026-12-31): versión subida de 5.2.0 a 5.3.0 en `package.json`,
+  `package-lock.json`, `shared/version.ts`, `metadata.json`,
+  `index.html` y README; notas honestas de beta en
+  `docs/RELEASE-5.3.0-DRAFT.md` (Fases 8–60 desde `v5.2.0`, 17
+  módulos, clasificación con segundos, rescate gratis/Ollama, agentes
+  estrictos y síntesis honesta, Doctor/actualizador, credenciales
+  cifradas, métricas por corrida, guía de instalación) y limitaciones
+  declaradas. Pruebas que fijaban la versión anterior actualizadas a
+  5.3.0 con esta razón. Tag `v5.3.0` y release en GitHub con estas
+  notas.
+
 ## Fase 60 · Preparar release nueva (2026-12-31)
 
 - **Fase 60 (local, sin publicar; versión 5.2.0)**: preparación de la próxima release, sin publicar release ni tag y sin subir la versión. Nuevo `docs/RELEASE-5.3.0-DRAFT.md`: versión propuesta **5.3.0** (funciones nuevas desde el tag `v5.2.0`, Fases 8–59; sigue beta), notas en lenguaje de usuario (17 módulos, clasificación con segundos, rescate gratis/Ollama, agentes estrictos y síntesis honesta, Doctor/actualizador, credenciales cifradas, métricas por corrida, guía de instalación), limitaciones honestas y requisitos. Sección 5.3.0 en `docs/RELEASE-CHECKLIST.md` con lo pendiente de la aprobación explícita de Josué (versión, commit de release, CI verde, tag `v5.3.0`, anuncio). Enlazado desde `docs/README.md`. Pruebas `tests/fase60Release.test.ts` (4). Ningún código tocado; sin rutas nuevas (412).

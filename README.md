@@ -1,10 +1,10 @@
-# MINATO Beta (v5.2.0)
+# MINATO Beta (v5.3.0)
 
 Entorno web multi-proveedor y multi-agente en **TypeScript, React, Vite, Express y motor nativo opcional en Rust puro (`native/`)** para orquestar equipos de agentes de IA en paralelo, gestionar **Proyectos** persistentes, editar y previsualizar código en tiempo real desde **Live Studio**, obtener **Información Universal** en vivo y ejecutar **Real Autonomous Execution** integrado directamente en Chat Global con garantías estrictas de aislamiento multiusuario, verificación real y cero falsos positivos.
 
 ## Estado del proyecto
 
-MINATO Beta v5.2.0 está en un plan de mejora por fases
+MINATO Beta v5.3.0 está en un plan de mejora por fases
 ([`docs/PLAN-MEJORAS.md`](docs/PLAN-MEJORAS.md)), ejecutado localmente y
 con aprobación explícita por fase antes de publicar:
 
