@@ -765,8 +765,13 @@ export class StagedPatchManager {
     const key = this.leaseKey(relPath, resolvedRoot);
     const existing = this.activeReservationsByKey.get(key);
     if (existing && existing.status === 'active') {
+      // Fase 59: reutilizar es solo dentro de la MISMA corrida. El
+      // mismo agente del catálogo en otra corrida concurrente es
+      // otro escritor: antes heredaba la reserva viva y ambas
+      // corridas escribían el mismo archivo a la vez.
       const sameOwner =
         existing.agentId === input.agentId &&
+        existing.runId === input.runId &&
         (input.allowSameAgentReuse !== false || existing.taskId === input.taskId);
       if (!sameOwner) {
         return {

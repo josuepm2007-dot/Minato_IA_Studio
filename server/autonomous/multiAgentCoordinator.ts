@@ -40,6 +40,49 @@ function estimateTokens(text: string): number {
   return Math.ceil(String(text || '').length / 4);
 }
 
+/**
+ * Fase 59: clave canónica de una ruta exclusiva. Antes el lock era
+ * texto exacto: «shared/out.md», «./shared/out.md», «shared//out.md»,
+ * «shared/sub/../out.md» y «shared\out.md» corrían en la misma ola
+ * escribiendo el mismo archivo a la vez. La raíz («.») queda como
+ * cadena vacía y cruza con todo.
+ */
+export function normalizeExclusivePath(raw: string): string {
+  const clean = String(raw || '').trim().replace(/\\/g, '/');
+  if (!clean) return '';
+  const normalized = clean
+    .split('/')
+    .reduce<string[]>((parts, part) => {
+      if (!part || part === '.') return parts;
+      if (part === '..') {
+        if (parts.length && parts[parts.length - 1] !== '..') parts.pop();
+        else parts.push(part);
+        return parts;
+      }
+      parts.push(part);
+      return parts;
+    }, [])
+    .join('/');
+  return normalized;
+}
+
+/** Dos zonas exclusivas se cruzan si son la misma o una contiene a la otra. */
+export function exclusivePathsConflict(a: string, b: string): boolean {
+  if (!a || !b) return true;
+  return a === b || a.startsWith(`${b}/`) || b.startsWith(`${a}/`);
+}
+
+function normalizedExclusivePaths(spec: AgentSubtaskSpec): string[] {
+  return Array.from(
+    new Set(
+      (spec.exclusivePaths || [])
+        .map((p) => String(p || '').trim())
+        .filter(Boolean)
+        .map(normalizeExclusivePath)
+    )
+  );
+}
+
 function pushPhase(
   trace: AgentPhaseTrace[],
   phase: AgentPhaseTrace['phase'],
@@ -883,10 +926,22 @@ export class MultiAgentCoordinator {
       const claimedInWave = new Map<string, string>();
       for (const spec of ready) {
         if (batch.length >= maxConcurrency) break;
-        const paths = (spec.exclusivePaths || []).map((p) => p.trim()).filter(Boolean);
-        const conflictPath = paths.find((p) => claimedInWave.has(p) || activeLocks.has(p));
-        if (conflictPath) {
-          const holder = claimedInWave.get(conflictPath) || activeLocks.get(conflictPath);
+        // Fase 59: claves canónicas y cruce por contención (carpeta
+        // contra archivo dentro), no texto exacto.
+        const paths = normalizedExclusivePaths(spec);
+        let conflictPath: string | undefined;
+        let holder: string | undefined;
+        for (const p of paths) {
+          for (const [claimed, owner] of [...claimedInWave, ...activeLocks]) {
+            if (exclusivePathsConflict(p, claimed)) {
+              conflictPath = p || claimed || '.';
+              holder = owner;
+              break;
+            }
+          }
+          if (conflictPath !== undefined) break;
+        }
+        if (conflictPath !== undefined) {
           conflictsDetected.push(
             `Conflicto de escritura exclusiva en "${conflictPath}" entre "${holder}" y "${spec.subtaskId}" — diferido respetando el lock.`
           );
@@ -902,8 +957,15 @@ export class MultiAgentCoordinator {
       if (batch.length === 0) {
         // Hard safety invariant: NEVER force execution ignoring an active lock!
         for (const spec of ready) {
-          const paths = (spec.exclusivePaths || []).map((p) => p.trim()).filter(Boolean);
-          const lockedPath = paths.find((p) => activeLocks.has(p)) || paths[0] || 'unknown';
+          const paths = normalizedExclusivePaths(spec);
+          const lockedPath =
+            paths.find((p) =>
+              [...activeLocks.keys()].some((claimed) =>
+                exclusivePathsConflict(p, claimed)
+              )
+            ) ||
+            paths[0] ||
+            'unknown';
           const reason = `Bloqueada por lock exclusivo activo en "${lockedPath}" (sin omitir protección).`;
           conflictsDetected.push(`${spec.subtaskId}: ${reason}`);
           const trace: AgentPhaseTrace[] = [];
@@ -965,7 +1027,7 @@ export class MultiAgentCoordinator {
               .join(', ')}`;
             pushPhase(phaseTrace, 'BLOCKED', blockedReason);
             // Release locks held by this blocked subtask immediately
-            for (const p of spec.exclusivePaths || []) {
+            for (const p of normalizedExclusivePaths(spec)) {
               if (activeLocks.get(p) === spec.subtaskId) activeLocks.delete(p);
             }
             const blkEnv = this.acp.sendEnvelope({
@@ -1760,7 +1822,7 @@ export class MultiAgentCoordinator {
             error = err instanceof Error ? err.message : String(err);
             pushPhase(phaseTrace, 'FAILED', error);
           } finally {
-            for (const p of spec.exclusivePaths || []) {
+            for (const p of normalizedExclusivePaths(spec)) {
               if (activeLocks.get(p) === spec.subtaskId) {
                 activeLocks.delete(p);
               }

@@ -1018,6 +1018,15 @@ export class ProviderRetryManager {
   private readonly taskRetryCounts = new Map<string, number>();
   private attempts: RetryAttemptRecord[] = [];
   private activeConcurrentRetries = 0;
+  // Fase 59: fila FIFO de cupos de reintento. El límite declarado
+  // (maxConcurrentRetries) ordena la espera; antes el agente que
+  // llegaba con los cupos llenos moría al instante aunque el
+  // proveedor de respaldo estuviera sano.
+  private readonly retrySlotWaiters: Array<{
+    grant: () => void;
+    signal?: AbortSignal;
+    onAbort?: () => void;
+  }> = [];
   private readonly stateListeners = new Set<(event: {
     type: 'success' | 'failure' | 'circuit';
     providerId: string;
@@ -1110,6 +1119,54 @@ export class ProviderRetryManager {
 
   getPolicy(): RetryPolicyConfig {
     return { ...this.policy };
+  }
+
+  /**
+   * Fase 59: cupo de reintento concurrente con espera en fila FIFO.
+   * Devuelve false solo si la señal aborta mientras espera; el cupo
+   * se libera siempre en el finally del intento que lo tomó, así la
+   * fila avanza sin cuelgues mientras los intentos terminen.
+   */
+  private acquireRetrySlot(signal?: AbortSignal): Promise<boolean> {
+    if (signal?.aborted) return Promise.resolve(false);
+    if (
+      this.activeConcurrentRetries < this.policy.maxConcurrentRetries &&
+      this.retrySlotWaiters.length === 0
+    ) {
+      this.activeConcurrentRetries += 1;
+      return Promise.resolve(true);
+    }
+    return new Promise<boolean>((resolve) => {
+      const waiter: {
+        grant: () => void;
+        signal?: AbortSignal;
+        onAbort?: () => void;
+      } = {
+        signal,
+        grant: () => resolve(true),
+      };
+      waiter.onAbort = () => {
+        const idx = this.retrySlotWaiters.indexOf(waiter);
+        if (idx < 0) return; // ya recibió el cupo
+        this.retrySlotWaiters.splice(idx, 1);
+        resolve(false);
+      };
+      signal?.addEventListener('abort', waiter.onAbort, { once: true });
+      this.retrySlotWaiters.push(waiter);
+    });
+  }
+
+  private releaseRetrySlot(): void {
+    const next = this.retrySlotWaiters.shift();
+    if (!next) {
+      this.activeConcurrentRetries = Math.max(0, this.activeConcurrentRetries - 1);
+      return;
+    }
+    // El cupo se transfiere al siguiente en la fila sin bajar el conteo.
+    if (next.signal && next.onAbort) {
+      next.signal.removeEventListener('abort', next.onAbort);
+    }
+    next.grant();
   }
 
   updatePolicy(patch: Partial<RetryPolicyConfig>): RetryPolicyConfig {
@@ -2093,13 +2150,20 @@ export class ProviderRetryManager {
       }
 
       const isRetryAttempt = attemptsMade > 0;
+      let retrySlotHeld = false;
       if (isRetryAttempt) {
-        if (this.activeConcurrentRetries >= this.policy.maxConcurrentRetries) {
+        // Fase 59: con los cupos llenos se espera turno en fila FIFO
+        // en vez de bloquear al agente; solo la cancelación lo saca
+        // de la fila sin invocar el respaldo.
+        retrySlotHeld = await this.acquireRetrySlot(options.signal);
+        if (!retrySlotHeld) {
           if (reservationId && this.budgetManager) {
-            this.budgetManager.releaseReservation(reservationId, 'max_concurrent_retries');
+            this.budgetManager.releaseReservation(reservationId, 'cancelled_waiting_retry_slot');
           }
           this.releaseHalfOpenSlot(currentProvider.providerId, currentProvider.modelId, cbCheck.isHalfOpenProbe);
-          lastErrorReason = `Límite de reintentos concurrentes alcanzado (${this.policy.maxConcurrentRetries}).`;
+          haltedByCancellation = true;
+          lastErrorType = 'CANCELLED';
+          lastErrorReason = 'Cancelado mientras esperaba turno de reintento concurrente.';
           const cRec = this.recordAttempt({
             ownerUid: options.ownerUid,
             providerId: currentProvider.providerId,
@@ -2110,14 +2174,14 @@ export class ProviderRetryManager {
             sessionId: options.sessionId,
             taskId: options.taskId,
             attemptNumber: attemptsMade + 1,
-            retryDecision: 'BLOCK_NO_RETRY',
+            errorType: 'CANCELLED',
+            retryDecision: 'ABORT_CANCELLED',
             detail: lastErrorReason,
           });
           attemptsTrace.push(cRec);
           options.onEvent?.(cRec);
           break;
         }
-        this.activeConcurrentRetries += 1;
       }
 
       attemptsMade += 1;
@@ -2572,8 +2636,8 @@ export class ProviderRetryManager {
         options.onEvent?.(failRec);
         break;
       } finally {
-        if (isRetryAttempt) {
-          this.activeConcurrentRetries = Math.max(0, this.activeConcurrentRetries - 1);
+        if (retrySlotHeld) {
+          this.releaseRetrySlot();
         }
       }
     }
