@@ -19,6 +19,7 @@ import { CURATED_CATALOG_MODELS } from './catalog.ts';
 import { extractModelPriceSignal, trustsModelPriceSignal, type ModelPriceSignal } from './modelPricing.ts';
 import { MAX_FREE_RETRY_CANDIDATES, selectFreeRetryCandidates } from '../freeRetryPolicy.ts';
 import { classifyModelPricing } from '../modelClassification.ts';
+import { probeOllamaLocal } from '../ollamaLocal.ts';
 import type { CallTelemetryCapture, GeminiInteractionsOptions } from './gemini.ts';
 
 export class ProviderRegistry extends ProviderRegistryKeysLayer {
@@ -1081,7 +1082,8 @@ export class ProviderRegistry extends ProviderRegistryKeysLayer {
       const provider = target.provider;
       const cfg = this.get(provider, ownerUid);
       if (!cfg) continue;
-      const effectiveModel = target.modelOverride?.trim() || cfg.model;
+      // Fase 53: mutable — la sonda Ollama puede cambiarlo al modelo instalado real.
+      let effectiveModel = target.modelOverride?.trim() || cfg.model;
 
       const permGone = this.usageTracker?.getPermanentGone(provider, effectiveModel, ownerUid);
       if (permGone) {
@@ -1166,7 +1168,20 @@ export class ProviderRegistry extends ProviderRegistryKeysLayer {
         !runtimeIsRemoteCloud &&
         !(options?.allowProviderFallback && existingLocalCooldown && hasHealthyAlternative)
       ) {
-        const probe = await probeLocalProviderReachable(cfg.url, localKind);
+        // Fase 53: en Ollama la sonda /api/tags manda también sobre el
+        // modelo: listo = se usa un modelo instalado real (nunca el
+        // configurado si no está); apagado/sin modelos = no se finge
+        // rescate y se declara con el mensaje honesto de la sonda.
+        const ollamaProbe =
+          localKind === 'ollama'
+            ? await probeOllamaLocal(cfg.url, { configuredModel: effectiveModel })
+            : null;
+        if (ollamaProbe?.state === 'listo' && ollamaProbe.fallbackModel) {
+          effectiveModel = ollamaProbe.fallbackModel;
+        }
+        const probe = ollamaProbe
+          ? { reachable: ollamaProbe.state === 'listo', reason: ollamaProbe.messageEs }
+          : await probeLocalProviderReachable(cfg.url, localKind);
         if (!probe.reachable) {
           const probeMsg =
             probe.reason || `Proveedor local "${provider}" (${localKind}) no está accesible.`;
@@ -1775,7 +1790,8 @@ export class ProviderRegistry extends ProviderRegistryKeysLayer {
       const provider = target.provider;
       const cfg = this.get(provider, ownerUid);
       if (!cfg) continue;
-      const effectiveModel = target.modelOverride?.trim() || cfg.model;
+      // Fase 53: mutable — la sonda Ollama puede cambiarlo al modelo instalado real.
+      let effectiveModel = target.modelOverride?.trim() || cfg.model;
 
       const permGone = this.usageTracker?.getPermanentGone(provider, effectiveModel, ownerUid);
       if (permGone) {
@@ -1863,7 +1879,20 @@ export class ProviderRegistry extends ProviderRegistryKeysLayer {
         !runtimeIsRemoteCloud &&
         !(options?.allowProviderFallback && existingLocalCooldown && hasHealthyAlternative)
       ) {
-        const probe = await probeLocalProviderReachable(cfg.url, localKind);
+        // Fase 53: en Ollama la sonda /api/tags manda también sobre el
+        // modelo: listo = se usa un modelo instalado real (nunca el
+        // configurado si no está); apagado/sin modelos = no se finge
+        // rescate y se declara con el mensaje honesto de la sonda.
+        const ollamaProbe =
+          localKind === 'ollama'
+            ? await probeOllamaLocal(cfg.url, { configuredModel: effectiveModel })
+            : null;
+        if (ollamaProbe?.state === 'listo' && ollamaProbe.fallbackModel) {
+          effectiveModel = ollamaProbe.fallbackModel;
+        }
+        const probe = ollamaProbe
+          ? { reachable: ollamaProbe.state === 'listo', reason: ollamaProbe.messageEs }
+          : await probeLocalProviderReachable(cfg.url, localKind);
         if (!probe.reachable) {
           const probeMsg =
             probe.reason || `Proveedor local "${provider}" (${localKind}) no está accesible.`;

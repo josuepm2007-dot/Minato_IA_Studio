@@ -508,15 +508,25 @@ export class ProviderExecutionBridge {
     // (GET /api/tags, sin claves ni cuota) antes de elegir respaldos;
     // si responde con modelo instalado entra verificado con ese modelo,
     // si no responde queda fuera y se declara en el reporte Fase 31.
+    // Fase 53: la sonda manda SIEMPRE, también si un hint/registro viejo
+    // decía «verificado»: un Ollama apagado después, sin modelos o con
+    // el modelo configurado ya no instalado no rescata ni se inventa.
+    // La clase manual paga/inválido no se pisa: ese local nunca entra.
     for (const c of raw) {
-      if (!c.isLocal || c.localVerified || c.isolated) continue;
+      if (!c.isLocal || c.isolated) continue;
       const cfg = this.providers.get(c.providerName, params.ownerUid);
       if (!cfg || cfg.type !== 'ollama') continue;
       const probe = await probeOllamaLocal(cfg.url, { configuredModel: c.modelId });
       if (probe.state === 'listo' && probe.fallbackModel) {
-        c.localVerified = true;
         c.modelId = probe.fallbackModel;
-        c.pricingClass = 'local';
+        if (c.pricingClass !== 'paga' && c.pricingClass !== 'invalido') {
+          c.localVerified = true;
+          c.pricingClass = 'local';
+        } else {
+          c.localVerified = false;
+        }
+      } else {
+        c.localVerified = false;
       }
     }
 

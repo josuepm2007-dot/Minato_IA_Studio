@@ -60,8 +60,9 @@ export interface FreeRetryAttempt {
  * - otro proveedor distinto al que cayó (y un candidato por proveedor);
  * - solo `gratis` confirmado, o `local` con verificación real;
  * - nunca paga, desconocido, inválido ni aislado (410/404/sin respuesta);
- * - rápidos confirmados primero; probatorios (sin historial, no lentos)
- *   solo entran si no hay ningún rápido confirmado; lentos nunca;
+ * - rápidos confirmados primero; el local verificado rescata después
+ *   llenando los huecos hasta el tope (Fase 53); probatorios de nube
+ *   (sin historial, no lentos) solo si no hay rápido confirmado;
  * - tope declarado MAX_FREE_RETRY_CANDIDATES, sin repetir proveedor/modelo.
  */
 export function selectFreeRetryCandidates(
@@ -91,14 +92,33 @@ export function selectFreeRetryCandidates(
     if (triedKeys.has(`${provider.toLowerCase()}::${model.toLowerCase()}`)) return false;
     if (c.isolated) return false;
     if (c.speedClass === 'isolated_slow' || c.speedClass === 'paid_untouchable') return false;
+    // Fase 53: paga/desconocido/inválido jamás entran, tampoco disfrazados
+    // de local verificado (la clase manual manda sobre el rescate local).
+    if (
+      c.pricingClass === 'paga' ||
+      c.pricingClass === 'desconocido' ||
+      c.pricingClass === 'invalido'
+    ) {
+      return false;
+    }
     if (c.pricingClass === 'local' || c.isLocal) return Boolean(c.localVerified);
     return c.pricingClass === 'gratis';
   });
-  const fast = eligible.filter((c) => c.speedClass === 'fast');
-  const pool = fast.length > 0 ? fast : eligible;
-  const speedRank = (c: FreeRetryCandidate) => (c.speedClass === 'fast' ? 0 : 1);
+  // Fase 53: orden de rescate — rápidos gratis primero, después el local
+  // verificado (respondió en la sonda, sin claves) llenando los huecos que
+  // queden hasta el tope, y probatorios de nube solo si no hay rápido.
+  // Antes, con un solo rápido el local en probatoria quedaba fuera y si
+  // ese rápido también caía nadie rescataba la llamada.
+  const isVerifiedLocal = (c: FreeRetryCandidate) =>
+    (c.pricingClass === 'local' || c.isLocal) && Boolean(c.localVerified);
+  const hasFast = eligible.some((c) => c.speedClass === 'fast' && !isVerifiedLocal(c));
+  const pool = eligible.filter(
+    (c) => isVerifiedLocal(c) || c.speedClass === 'fast' || !hasFast
+  );
+  const rank = (c: FreeRetryCandidate) =>
+    isVerifiedLocal(c) ? 1 : c.speedClass === 'fast' ? 0 : 2;
   const ordered = [...pool].sort(
-    (a, b) => speedRank(a) - speedRank(b) || (b.score ?? 0) - (a.score ?? 0)
+    (a, b) => rank(a) - rank(b) || (b.score ?? 0) - (a.score ?? 0)
   );
   const out: FreeRetryCandidate[] = [];
   const seenProviders = new Set<string>();

@@ -1175,3 +1175,8 @@ Remote `origin` normalizado como identidad canónica del `repo_scope` de leccion
 ## Fase 52 · CI verde 43 a 50 (local, sin publicar, 2026-12-30)
 
 - Verificación documentada, sin cambios de código ni de workflow: los runs de GitHub Actions (workflow `CI`) de los commits publicados de las Fases 43 a 50 están todos en verde (`completed`/`success`, intento 1): 43 `40fb85d` run 62, 44 `537f897` run 63, 45 `9bff5dd` run 64, 46 `def20da` run 65, 47 `335aca9` run 66, 48 `c607502` run 67, 49 `877c4dd` run 68, 50 `00f05e1` run 69. Revisado contra la API pública de Actions el 2026-12-30 (noche America/Guayaquil); sin re-ejecutar runs ni revisar logs de runs verdes.
+
+## Fase 53 · Corrida real con fallback local (local, sin publicar, 2026-12-30)
+
+- Corrida controlada con servidor Ollama mock real en loopback y gratis que caen 429/503: el local verificado rescata sin claves; apagado/sin modelos no rescata ni finge; modelo no instalado nunca se inventa.
+- Huecos reales arreglados mínimo en el archivo dueño: local verificado llena los huecos tras los rápidos gratis hasta el tope de 3 y paga/desconocido/inválido local jamás entra (`server/freeRetryPolicy.ts`); la sonda Ollama manda siempre en el puente, sin fiarse de un «verificado» viejo ni pisar clase manual paga/inválido (`server/providerExecutionBridge.ts`); el camino directo `ask`/`askStream` usa el modelo instalado real según `/api/tags` y declara apagado/sin modelos (`server/providers/registryAsk.ts`). Pruebas 6 (`tests/fase53FallbackLocal.test.ts`), sin rutas nuevas (412), versión 5.2.0. Limitación: sin Ollama real en la laptop de Josué ni claves reales.
