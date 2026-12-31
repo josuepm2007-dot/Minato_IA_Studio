@@ -5,6 +5,10 @@
 > en el README y en los informes del repositorio; no consta una fecha de
 > publicación verificable para cada una, por lo que no se les asigna fecha.
 
+## Fase 56 · CI verde 51 a 55 (2026-12-31)
+
+- **Fase 56 (local, sin publicar; versión 5.2.0)**: verificación documentada, sin cambios de código. Se revisó el estado real de GitHub Actions (workflow `CI`, `.github/workflows/ci.yml`) de los commits publicados de las Fases 51 a 55 y **los 5 están en verde** (`status: completed`, `conclusion: success`, evento `push` a `main`): Fase 51 `21b0aa8` run 70, Fase 52 `52c9989` run 71, Fase 53 `82e12bd` run 72, Fase 54 `a69040c` run 73 y Fase 55 `2f29c8b` run 74. Sin rojos que arreglar: no se tocó código ni el workflow. Limitación: la verificación es del estado que reporta la API pública de Actions al momento de revisar (2026-12-31, America/Guayaquil); no se re-ejecutó ningún run ni se revisaron logs de runs verdes.
+
 ## Fase 55 · Doctor completo (2026-12-30)
 
 - **Fase 55 (local, sin publicar; versión 5.2.0)**: un clic del Doctor revisa proveedores, **Ollama local real**, **historial**, bóveda y preview con semáforo honesto, sin gastar cuota ni claves. Hueco: el Doctor (Fases 40/44) no sondaba Ollama ni miraba el historial, así que el rescate local podía estar apagado sin que el semáforo lo dijera. Ahora `GET /api/intelligence/doctor` sonda Ollama con `probeOllamaLocal` (Fase 50, `GET /api/tags` loopback con latencia y modelos; listo+activo = ok con segundos y respaldo, responde pero no activo = aviso, apagado/sin modelos = aviso honesto «no es problema de clave», URL no loopback = error sin sondar fuera) y lee conteos del historial del dueño (total, fallidas/bloqueadas pasadas como aviso declarado, retención N/1500 y expulsiones; vacío = aviso). Sin sonda/historial en la pasada = «no probado» declarado sin degradar el general. Sin rutas nuevas (412). Pruebas `tests/fase55DoctorCompleto.test.ts` (7). Limitaciones: la sonda prueba que Ollama responde y qué modelos tiene, no la calidad de generación; bloqueos del historial son registros pasados, no fallo actual; no probado aún en la laptop de Josué.
