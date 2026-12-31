@@ -8,7 +8,7 @@ import { buildCloudRunBridgeGuidance, canProviderUseLoopback, detectRuntimeEnvir
 import { isAnyEncryptedSecret } from '../credentialService.ts';
 import { classifyDetailedAiError, computeBackoffWithJitterMs, NO_KEYS_FOR_MODEL_MESSAGE, normalizeHeadersRecord } from '../resilience/keyEngine.ts';
 import { classifyAiError, estimateInputTokens, estimateModelCostUsd, estimateTokensFromText } from '../usageTracker.ts';
-import { clampCompletionTokens, compactMessagesForBudget, estimateMessagesTokens, isContextOverflowError, resolveModelContextSpec } from '../contextBudgetManager.ts';
+import { clampCompletionTokens, compactMessagesForBudget, estimateMessagesTokens, isContextOverflowError, resolveContextRetryBudget, resolveModelContextSpec } from '../contextBudgetManager.ts';
 import { ProviderRegistryKeysLayer } from './registryKeys.ts';
 import { assertProviderEndpointActive, createGeminiClient, isRetiredGitHubModelsUrl, migrateDeprecatedProviderModel, migrateDeprecatedProviderUrl, readUpstreamJson } from './transport.ts';
 import { PROVIDER_PRESETS, isKeyOptionalRemoteUrl, resolveProviderType, sanitizeApiKey } from './presets.ts';
@@ -1441,10 +1441,8 @@ export class ProviderRegistry extends ProviderRegistryKeysLayer {
                 {
                   level: 'minimal',
                   hasTools: Boolean(options?.geminiOptions?.functionTools?.length),
-                  hardMaxInputTokens: Math.max(
-                    800,
-                    Math.floor(activeEstInput * 0.45)
-                  ),
+                  // Fase 49: recorte con techo del límite declarado (TPM).
+                  hardMaxInputTokens: resolveContextRetryBudget(msg, activeEstInput),
                 }
               );
               if (
@@ -2205,10 +2203,8 @@ export class ProviderRegistry extends ProviderRegistryKeysLayer {
                 {
                   level: 'minimal',
                   hasTools: Boolean(options?.geminiOptions?.functionTools?.length),
-                  hardMaxInputTokens: Math.max(
-                    800,
-                    Math.floor(activeEstInput * 0.45)
-                  ),
+                  // Fase 49: recorte con techo del límite declarado (TPM).
+                  hardMaxInputTokens: resolveContextRetryBudget(msg, activeEstInput),
                 }
               );
               if (

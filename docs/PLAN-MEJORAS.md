@@ -1157,3 +1157,8 @@ Remote `origin` normalizado como identidad canónica del `repo_scope` de leccion
 ## Fase 48 · Limpiar historial (local, sin publicar, 2026-12-30)
 
 - Botón «Limpiar historial» por rango (hora/24 h/semana/todo) con conteo previo y confirmación; borrado real solo del dueño, persistido; excedente sobre el tope de 1500 declarado en pantalla. Pruebas 5.
+
+## Fase 49 · Retirados fuera para siempre (local, sin publicar, 2026-12-30)
+
+- 410/404: Inválido persistente en servidor; reemplazar clave/guardar proveedor ya no revive retirados; solo reactivación manual o revalidación explícita respondiendo él mismo.
+- Contexto demasiado grande: reintento recortado bajo el límite TPM declarado. Saturación 503 enfría el modelo aunque haya claves sanas; salto a otro gratis Fase 31. Clave inválida (frase Pollinations incluida) aísla persistente hasta reemplazo. Pruebas 5.

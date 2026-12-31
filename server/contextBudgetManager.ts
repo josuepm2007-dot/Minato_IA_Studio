@@ -359,6 +359,26 @@ export function parseTpmWindowHint(text: string): TpmWindowHint | null {
   };
 }
 
+/**
+ * Fase 49: presupuesto del reintento tras contexto demasiado grande.
+ * Recorta a ~45% de lo estimado y, si el error declara un límite por
+ * petición (TPM de Groq: Limit 8000), nunca por encima del 75% de ese
+ * límite: antes 45% de 20k = 9k seguía pasando el límite de 8k y el
+ * reintento moría igual. Piso 800 para que quepa instrucción mínima.
+ */
+export function resolveContextRetryBudget(
+  errorText: unknown,
+  estimatedInputTokens: number
+): number {
+  const est = Number.isFinite(estimatedInputTokens) ? estimatedInputTokens : 0;
+  let budget = Math.max(800, Math.floor(est * 0.45));
+  const hint = parseTpmWindowHint(String(errorText || ''));
+  if (hint?.limit && hint.limit > 0) {
+    budget = Math.min(budget, Math.max(800, Math.floor(hint.limit * 0.75)));
+  }
+  return budget;
+}
+
 export function isContextOverflowError(errOrMsg: unknown, httpStatus?: number): boolean {
   const raw =
     errOrMsg instanceof Error

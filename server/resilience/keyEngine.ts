@@ -830,6 +830,10 @@ export function classifyDetailedAiError(
     lower.includes('expired api key') ||
     lower.includes('api key expired') ||
     lower.includes('incorrect api key') ||
+    // Fase 49: Pollinations responde «A valid API key is required» sin 401
+    // claro; es clave inválida/ausente, no cuota ni error genérico.
+    lower.includes('valid api key is required') ||
+    lower.includes('api key is required') ||
     lower.includes('unauthorized') ||
     (lower.includes('autenticación') && lower.includes('401'))
   ) {

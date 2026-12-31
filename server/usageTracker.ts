@@ -116,6 +116,7 @@ export class UsageTracker {
   private cooldowns = new Map<string, CooldownEntry>();
   private connectionFailureStreak = new Map<string, { count: number; lastAt: number }>();
   private invalidKeyProviders = new Set<string>();
+  private invalidKeyPath: string;
   private permanentGoneTargets = new Map<string, { at: string; reason: string; status: number }>();
   private permanentGonePath: string;
   // Fase 31: clasificación manual Gratis/Paga/Inválido también en servidor
@@ -148,6 +149,12 @@ export class UsageTracker {
       if (v === 'gratis' || v === 'paga' || v === 'invalido') {
         this.modelPricingClasses.set(k, v);
       }
+    }
+    // Fase 49: clave inválida aísla hasta reemplazo, también tras reiniciar
+    // (antes vivía solo en memoria y el proveedor volvía a intentarse).
+    this.invalidKeyPath = path.join(dataRoot, 'invalid-key-providers.json');
+    for (const k of readJsonFile<string[]>(this.invalidKeyPath, [])) {
+      if (typeof k === 'string' && k.includes('::')) this.invalidKeyProviders.add(k);
     }
     this.records = readJsonFile<UsageMetricRecord[]>(this.metricsPath, []);
     this.quotas = readJsonFile<Record<string, ProviderQuotaInfo>>(this.quotasPath, {});
@@ -202,11 +209,24 @@ export class UsageTracker {
     }
   }
 
+  private persistInvalidKeys(): void {
+    try {
+      atomicWriteJson(this.invalidKeyPath, Array.from(this.invalidKeyProviders));
+    } catch {
+      // Persistencia best-effort: el aislamiento en memoria sigue vigente.
+    }
+  }
+
   clearInvalidKey(providerName: string, ownerUid?: string): void {
     const scopedProv = this.scopeProviderKey(providerName, ownerUid);
     this.invalidKeyProviders.delete(scopedProv);
     this.cooldowns.delete(`provider:${scopedProv}`);
-    this.clearPermanentGone(providerName, undefined, ownerUid);
+    this.persistInvalidKeys();
+    // Fase 49: reemplazar la clave NO revive modelos retirados/inválidos.
+    // Antes esto borraba todo el permanentGone del proveedor y un 410
+    // volvía a selección/fallbacks con solo guardar el proveedor. Un
+    // retirado solo vuelve por reactivación manual o revalidación
+    // explícita donde responda él mismo (clearPermanentGone por modelo).
   }
 
   markPermanentGone(
@@ -225,6 +245,10 @@ export class UsageTracker {
       status,
     });
     this.persistPermanentGone();
+    // Fase 49: retirado/no existe también queda clase Inválido persistente
+    // en servidor, para que Proveedores/Modelos lo muestren morado y el
+    // reintento gratis lo excluya por clase, no solo por aislamiento.
+    if (modelId) this.setModelPricingClass(providerName, modelId, 'invalido', ownerUid);
   }
 
   private persistPermanentGone(): void {
@@ -239,12 +263,21 @@ export class UsageTracker {
     if (modelId !== undefined) {
       this.permanentGoneTargets.delete(this.scopeModelKey(providerName, modelId, ownerUid));
       this.persistPermanentGone();
+      // Reactivación manual/revalidación explícita: sale también la clase
+      // Inválido que puso el retiro (la ruta puede fijar otra clase después).
+      if (modelId && this.getModelPricingClass(providerName, modelId, ownerUid) === 'invalido') {
+        this.setModelPricingClass(providerName, modelId, null, ownerUid);
+      }
       return;
     }
     const prefix = `${this.normalizeOwner(ownerUid)}::${providerName}::`;
     for (const k of Array.from(this.permanentGoneTargets.keys())) {
       if (k.startsWith(prefix)) {
         this.permanentGoneTargets.delete(k);
+        const goneModel = k.slice(prefix.length);
+        if (goneModel && this.getModelPricingClass(providerName, goneModel, ownerUid) === 'invalido') {
+          this.setModelPricingClass(providerName, goneModel, null, ownerUid);
+        }
       }
     }
     this.persistPermanentGone();
@@ -280,6 +313,27 @@ export class UsageTracker {
   ): void {
     if (category === 'user_cancelled' || category === 'internal_abort') return;
     if (category === 'context_too_large') return;
+    // Fase 49: saturación 503 (high demand/overloaded) es del modelo, no de
+    // la clave: enfría ese modelo aunque queden claves sanas del proveedor
+    // (rotar clave contra el mismo modelo saturado solo quema intentos) y
+    // el salto a otro gratis confirmado lo hace el reintento Fase 31.
+    const isSaturation503 =
+      category === 'rate_limit' &&
+      /\b503\b|high demand|saturaci[óo]n|overloaded|service unavailable|service_unavailable/i.test(
+        String(reason || '')
+      );
+    if (isSaturation503 && modelId) {
+      const hintMs =
+        typeof retryAfterMs === 'number' && Number.isFinite(retryAfterMs) && retryAfterMs > 0
+          ? Math.min(300_000, Math.max(30_000, Math.round(retryAfterMs)))
+          : 120_000;
+      this.cooldowns.set(`model:${this.scopeModelKey(providerName, modelId, ownerUid)}`, {
+        until: Date.now() + hintMs,
+        category: 'model_unavailable',
+        reason,
+      });
+      return;
+    }
     if (
       !isDailyLimit &&
       this.healthyKeyChecker &&
@@ -293,6 +347,7 @@ export class UsageTracker {
     const scopedProv = this.scopeProviderKey(providerName, ownerUid);
     if (category === 'invalid_key') {
       this.invalidKeyProviders.add(scopedProv);
+      this.persistInvalidKeys();
       this.cooldowns.set(`provider:${scopedProv}`, {
         until: now + 300_000,
         category,
@@ -569,7 +624,11 @@ export class UsageTracker {
       : inputTokens + outputTokens;
 
     if (entry.ok) {
-      this.invalidKeyProviders.delete(this.scopeProviderKey(entry.providerName, owner));
+      // Respondió de verdad (p. ej. prueba manual tras reemplazar la clave):
+      // sale el aislamiento por clave inválida, también en disco.
+      if (this.invalidKeyProviders.delete(this.scopeProviderKey(entry.providerName, owner))) {
+        this.persistInvalidKeys();
+      }
     }
 
     const record: UsageMetricRecord = {
