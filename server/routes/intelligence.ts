@@ -19,7 +19,13 @@ import {
 } from '../languageDiagnostics.ts';
 import type { MinatoNativeEngine } from '../nativeEngine.ts';
 import type { ProviderRegistry } from '../providers.ts';
-import { hashPayload, resolveOwnerUid, verifyApprovalToken } from '../security.ts';
+import {
+  hashPayload,
+  requireAdminAccess,
+  resolveOwnerUid,
+  verifyApprovalToken,
+} from '../security.ts';
+import { applySelfUpdate, getSelfUpdateStatus } from '../selfUpdate.ts';
 import type { StudioStore } from '../studioStore.ts';
 import type {
   MinatoAutonomousRepairEngine,
@@ -197,6 +203,48 @@ export function createIntelligenceRouter(params: {
       }))
     );
     res.json({ ok: true, plan });
+  });
+
+  // Fase 45 · Actualizador en un clic del propio MINATO. Operación
+  // administrativa (baja código que luego se ejecutará): requireAdminAccess
+  // además de la sesión (el token API de la Fase 42 no pasa). Nunca acepta
+  // rutas del cliente: actúa solo sobre la raíz detectada de MINATO.
+  // «Buscar» declara estado y hace git fetch (solo refs remotas); no toca
+  // la rama ni los archivos. Sin git/remote/red: estado honesto.
+  router.get('/update/status', requireAdminAccess, async (req, res) => {
+    const ownerUid = resolveStrictVaultOwnerUid(req);
+    if (!ownerUid) {
+      res.status(401).json({ error: 'Sesión autenticada requerida.' });
+      return;
+    }
+    const fetchRemote = req.query.fetch !== '0';
+    const status = await getSelfUpdateStatus({ fetchRemote });
+    res.json({ ok: true, status });
+  });
+
+  // «Actualizar ahora»: exige confirmación explícita en el cuerpo y
+  // re-comprueba el estado fresco antes de tocar nada. Con cambios
+  // locales sin guardar o divergencia bloquea (409) listando la causa;
+  // jamás reset/checkout/stash automático. Solo git pull --ff-only.
+  router.post('/update/apply', requireAdminAccess, async (req, res) => {
+    const ownerUid = resolveStrictVaultOwnerUid(req);
+    if (!ownerUid) {
+      res.status(401).json({ error: 'Sesión autenticada requerida.' });
+      return;
+    }
+    const confirmed =
+      Boolean(req.body) &&
+      typeof req.body === 'object' &&
+      (req.body as { confirm?: unknown }).confirm === true;
+    if (!confirmed) {
+      res.status(400).json({
+        error:
+          'Falta la confirmación explícita (confirm: true): no se tocó nada. Revisa el estado con «Buscar actualizaciones» y confirma si quieres aplicar el fast-forward.',
+      });
+      return;
+    }
+    const result = await applySelfUpdate({ confirmed: true });
+    res.status(result.ok ? 200 : 409).json({ ok: result.ok, result });
   });
 
   router.get('/logs', (req, res) => {

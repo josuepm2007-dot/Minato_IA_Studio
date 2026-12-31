@@ -30,6 +30,7 @@ import type {
 } from '../types';
 import { apiFetch, readJsonResponse, requestServerApproval } from '../utils/http';
 import { DoctorPanel } from './DoctorPanel';
+import { SelfUpdatePanel } from './SelfUpdatePanel';
 import type { SavedProviderRecord } from '../utils/providerStorage';
 
 interface SystemIntelligenceTabProps {
@@ -1266,6 +1267,7 @@ export function SystemIntelligenceTab({
           {subView === 'diagnostics' && (
             <>
             <DoctorPanel activeProjectPath={activeProjectPath} />
+            <SelfUpdatePanel />
             <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
               {/* Multi-language Diagnostics */}
               <section className="surface-panel space-y-3 rounded-xl border p-4">

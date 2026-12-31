@@ -197,7 +197,8 @@ describe('Fase 44 · conexión servidor/UI sin duplicar la prueba', () => {
     expect(intelligence).not.toContain('testConnection');
     const inventory = fs.readFileSync(path.join(root, 'docs/ROUTE-INVENTORY.md'), 'utf8');
     expect(inventory).toContain('/api/intelligence/doctor/real-probe-plan');
-    expect(inventory).toContain('407');
+    // 407 en la Fase 44; 409 desde la Fase 45 (actualizador: status+apply).
+    expect(inventory).toContain('409');
 
     const panel = fs.readFileSync(path.join(root, 'src/components/DoctorPanel.tsx'), 'utf8');
     expect(panel).toContain('Probar modelos reales (opcional)');
