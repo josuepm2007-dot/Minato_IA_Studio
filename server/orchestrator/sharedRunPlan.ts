@@ -857,6 +857,12 @@ export interface SynthesisHonestyInput {
   certified: boolean;
   verifiedFacts: string[];
   agentClaims: string[];
+  /** Fase 54: agentes en error/bloqueados; van primero, nunca bajo un éxito narrado. */
+  failedAgents?: string[];
+  /** Fase 54: veredicto de certificación (BLOCKED/PENDING_VALIDATION bloquean el relato). */
+  certificationVerdict?: string;
+  /** Fase 54: motivos de la barrera de calidad sin reparar/re-auditar. */
+  qualityGateReasons?: string[];
 }
 
 /**
@@ -865,8 +871,16 @@ export interface SynthesisHonestyInput {
  * Distingue hechos verificados de afirmaciones de agentes.
  */
 export function buildHonestSynthesisHeader(input: SynthesisHonestyInput): string {
+  const failedAgents = input.failedAgents || [];
+  const qualityGateReasons = input.qualityGateReasons || [];
+  const verdictBlocked =
+    input.certificationVerdict === 'BLOCKED' ||
+    input.certificationVerdict === 'PENDING_VALIDATION';
   const blocked =
     input.blockedWrites.length > 0 ||
+    failedAgents.length > 0 ||
+    verdictBlocked ||
+    qualityGateReasons.length > 0 ||
     (input.validation?.ran && input.validation.ok === false) ||
     Boolean(input.validation?.pending);
   const lines: string[] = [];
@@ -881,6 +895,13 @@ export function buildHonestSynthesisHeader(input: SynthesisHonestyInput): string
     if (input.validation?.pending) {
       lines.push('La validación sigue pendiente; el resultado no se da por bueno todavía.');
     }
+    if (failedAgents.length) {
+      lines.push('', 'Problemas (van primero, no son afirmaciones):', ...failedAgents.map((f) => `- ${f}`));
+    }
+    if (verdictBlocked) {
+      lines.push(`Veredicto de certificación: ${input.certificationVerdict}; no se presenta como éxito.`);
+    }
+    for (const reason of qualityGateReasons) lines.push(`Barrera de calidad: ${reason}`);
   } else if (input.certified) {
     lines.push('✅ Entrega verificada (sin escrituras bloqueadas y validación en verde).');
   } else {

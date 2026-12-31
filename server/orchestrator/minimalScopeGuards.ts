@@ -1067,6 +1067,18 @@ export function sanitizeSynthesis(input: {
       i++;
       continue;
     }
+    // Fase 54: con entrega bloqueada/en error, la síntesis no narra éxito.
+    // Se retiran líneas de éxito rotundo salvo que la propia línea declare
+    // el bloqueo/error (esas son honestas y se quedan).
+    if (
+      input.deliveryBlocked &&
+      !/(bloquead|error|fall|pendiente|no se|sin certificar|no est[aá])/i.test(line) &&
+      /(✅|✔|🎉|todo (?:qued[oó]|est[aá]) (?:listo|completado|funcionando)|completado (?:correctamente|con [eé]xito)|implementado correctamente|funciona correctamente|resuelto|sin errores|entrega exitosa|proyecto (?:completado|terminado|listo))/i.test(line)
+    ) {
+      removed.push('afirmación de éxito con entrega bloqueada/en error');
+      i++;
+      continue;
+    }
     out.push(line);
     i++;
   }

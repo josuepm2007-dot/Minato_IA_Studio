@@ -9011,22 +9011,28 @@ REGLA DE HONESTIDAD: NUNCA afirmes que "los archivos fueron creados" o "guardado
           ...fase37Gate.reasons,
         ];
       }
+      const fase54FailedAgents = previousRoundExecutions
+        .filter((e) => e.status !== 'completed' || e.completionBlockReason)
+        .map(
+          (e) =>
+            `${e.agentName}: estado ${e.status}${e.completionBlockReason ? ` — ${e.completionBlockReason}` : ''}`
+        );
       const honestHeader = buildHonestSynthesisHeader({
         blockedWrites: fase14BlockedWrites,
         validation: fase14Validation,
         certified: certResult.certification.verdict === 'CERTIFIED',
+        failedAgents: fase54FailedAgents,
+        certificationVerdict: certResult.certification.verdict,
+        qualityGateReasons: fase37Gate.canCertify ? [] : fase37Gate.reasons,
         verifiedFacts: [
           ...(run.touchedFiles?.length
             ? [`Archivos escritos en workspace: ${run.touchedFiles.join(', ')}`]
             : []),
           ...previousRoundExecutions.flatMap((e) => e.completionEvidence || []),
         ].slice(0, 12),
-        agentClaims: previousRoundExecutions
-          .filter((e) => e.status !== 'completed' || e.completionBlockReason)
-          .map(
-            (e) =>
-              `${e.agentName}: estado ${e.status}${e.completionBlockReason ? ` — ${e.completionBlockReason}` : ''}`
-          ),
+        // Fase 54: los agentes caídos son problemas verificados, no
+        // «afirmaciones»; las afirmaciones quedan separadas de los hechos.
+        agentClaims: [],
       });
       // Fase 14.3: la síntesis no puede mostrar archivos no escritos ni
       // tokens de ejemplo; lo retirado queda registrado en la nota final.
@@ -9036,6 +9042,10 @@ REGLA DE HONESTIDAD: NUNCA afirmes que "los archivos fueron creados" o "guardado
           writtenFiles: run.touchedFiles || [],
           deliveryBlocked:
             fase14BlockedWrites.length > 0 ||
+            fase54FailedAgents.length > 0 ||
+            certResult.certification.verdict === 'BLOCKED' ||
+            certResult.certification.verdict === 'PENDING_VALIDATION' ||
+            !fase37Gate.canCertify ||
             (fase14Validation.ran && fase14Validation.ok === false) ||
             Boolean(fase14Validation.pending),
         });
@@ -9075,6 +9085,7 @@ REGLA DE HONESTIDAD: NUNCA afirmes que "los archivos fueron creados" o "guardado
         sharedPlan.deliveryChecklist
           .map((i) => `- ${i.ok ? '✅' : '⛔'} ${i.label}: ${i.detail}`)
           .join('\n');
+      if (!run.finalSynthesis) run.finalSynthesis = honestHeader;
       if (run.finalSynthesis && !run.finalSynthesis.includes('CHECKLIST DE ENTREGA')) {
         run.finalSynthesis = `${run.finalSynthesis}${checklistText}`;
       }

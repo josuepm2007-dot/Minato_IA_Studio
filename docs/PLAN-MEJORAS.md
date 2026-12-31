@@ -1176,6 +1176,10 @@ Remote `origin` normalizado como identidad canónica del `repo_scope` de leccion
 
 - Verificación documentada, sin cambios de código ni de workflow: los runs de GitHub Actions (workflow `CI`) de los commits publicados de las Fases 43 a 50 están todos en verde (`completed`/`success`, intento 1): 43 `40fb85d` run 62, 44 `537f897` run 63, 45 `9bff5dd` run 64, 46 `def20da` run 65, 47 `335aca9` run 66, 48 `c607502` run 67, 49 `877c4dd` run 68, 50 `00f05e1` run 69. Revisado contra la API pública de Actions el 2026-12-30 (noche America/Guayaquil); sin re-ejecutar runs ni revisar logs de runs verdes.
 
+## Fase 54 · Síntesis que no miente (local, sin publicar, 2026-12-30)
+
+- [x] Problemas primero: agente en error/bloqueado, veredicto BLOCKED/PENDING_VALIDATION y barrera de calidad bloquean el encabezado honesto; hechos verificados separados de afirmaciones; éxito narrado retirado con entrega bloqueada. Pruebas 5/5.
+
 ## Fase 53 · Corrida real con fallback local (local, sin publicar, 2026-12-30)
 
 - Corrida controlada con servidor Ollama mock real en loopback y gratis que caen 429/503: el local verificado rescata sin claves; apagado/sin modelos no rescata ni finge; modelo no instalado nunca se inventa.
