@@ -62,6 +62,7 @@ import {
   getStructuredDiagnosisView,
   type ExecutionEntryLike,
 } from '../../shared/executionDiagnostics';
+import { formatRunDuration, summarizeRunMetrics } from '../../shared/runMetrics';
 import { ErrorIntelligenceVault } from './ErrorIntelligenceVault';
 import { MarkdownView } from './MarkdownView';
 import { RollbackTab } from './RollbackTab';
@@ -1603,6 +1604,9 @@ export function HistoryTab({
                 </div>
                 {runGroups.map((grp) => {
                   const open = Boolean(expandedRunGroups[grp.groupKey]);
+                  // Fase 51: métricas de la corrida (tiempo por agente,
+                  // modelo/proveedor y dónde se bloqueó).
+                  const metrics = summarizeRunMetrics(grp.entries);
                   return (
                     <section
                       key={grp.groupKey}
@@ -1636,6 +1640,22 @@ export function HistoryTab({
                               {grp.totalSwitches} fallback(s)
                             </span>
                           )}
+                          <span className="rounded border border-slate-700 bg-slate-900 px-1.5 py-0.5 font-mono text-[11px] text-slate-300">
+                            <Clock size={10} className="mr-1 inline" />
+                            {formatRunDuration(metrics.wallClockMs ?? metrics.totalAgentMs)}
+                            {metrics.wallClockMs === null ? ' (suma agentes)' : ''}
+                          </span>
+                          {metrics.slowest && metrics.agents.length > 1 && (
+                            <span className="rounded border border-amber-500/30 bg-amber-500/10 px-1.5 py-0.5 font-mono text-[11px] text-amber-200">
+                              más lento: {metrics.slowest.agentName} ·{' '}
+                              {formatRunDuration(metrics.slowest.totalMs)}
+                            </span>
+                          )}
+                          {metrics.blockedAgents.length > 0 && (
+                            <span className="rounded border border-rose-500/30 bg-rose-500/10 px-1.5 py-0.5 font-mono text-[11px] text-rose-300">
+                              bloqueado: {metrics.blockedAgents.map((a) => a.agentName).join(', ')}
+                            </span>
+                          )}
                         </div>
                         <div className="flex items-center gap-2 font-mono text-[11px] text-slate-400">
                           <span>{new Date(grp.timestamp).toLocaleString()}</span>
@@ -1644,6 +1664,62 @@ export function HistoryTab({
                       </button>
                       {open && (
                         <div className="mt-3 space-y-2.5">
+                          {/* Fase 51: tabla de métricas por agente de la corrida */}
+                          <div className="overflow-x-auto rounded-lg border border-slate-800">
+                            <table className="w-full text-left text-[12px]">
+                              <thead>
+                                <tr className="border-b border-slate-800 text-slate-400">
+                                  <th className="px-3 py-2 font-semibold">Agente</th>
+                                  <th className="px-3 py-2 font-semibold">Modelo / proveedor</th>
+                                  <th className="px-3 py-2 font-semibold">Tiempo</th>
+                                  <th className="px-3 py-2 font-semibold">Estado</th>
+                                  <th className="px-3 py-2 font-semibold">Dónde se bloqueó</th>
+                                </tr>
+                              </thead>
+                              <tbody>
+                                {metrics.agents.map((agent) => (
+                                  <tr
+                                    key={agent.agentName}
+                                    className="border-b border-slate-800/60 last:border-0"
+                                  >
+                                    <td className="px-3 py-2 font-semibold text-slate-100">
+                                      {agent.agentName}
+                                      {agent.calls > 1 ? ` ×${agent.calls}` : ''}
+                                    </td>
+                                    <td className="px-3 py-2 font-mono text-[11px] text-sky-300">
+                                      {agent.models.join(' · ')}
+                                    </td>
+                                    <td className="px-3 py-2 font-mono text-slate-200">
+                                      {formatRunDuration(agent.totalMs)}
+                                      {agent.retries > 0 ? ` · ${agent.retries} reint.` : ''}
+                                    </td>
+                                    <td className="px-3 py-2">
+                                      <span
+                                        className={
+                                          agent.blocked
+                                            ? 'text-rose-300'
+                                            : agent.worstStatus === 'failed' ||
+                                                agent.worstStatus === 'error'
+                                              ? 'text-amber-300'
+                                              : 'text-emerald-300'
+                                        }
+                                      >
+                                        {agent.worstStatus}
+                                      </span>
+                                    </td>
+                                    <td className="px-3 py-2 text-slate-300">
+                                      {agent.blockedAt || '—'}
+                                      {agent.blockedCause ? (
+                                        <span className="block text-[11px] text-slate-400">
+                                          {agent.blockedCause}
+                                        </span>
+                                      ) : null}
+                                    </td>
+                                  </tr>
+                                ))}
+                              </tbody>
+                            </table>
+                          </div>
                           {grp.entries.map(renderExecutionCard)}
                         </div>
                       )}

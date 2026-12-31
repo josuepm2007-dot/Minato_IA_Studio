@@ -1167,3 +1167,7 @@ Remote `origin` normalizado como identidad canónica del `repo_scope` de leccion
 
 - Sonda real `/api/tags` (loopback validado, latencia, modelos instalados) antes de elegir respaldos Fase 31: Ollama encendido entra verificado sin gastar claves; apagado/no instalado/sin modelos se declara honesto y MINATO no instala nada.
 - Ruta `GET /api/providers/local-status` (412 rutas), estado con segundos en Proveedores → Locales, preset/catálogo ligeros `qwen2.5-coder:3b` para ~7,5 GiB de RAM. Pruebas 6.
+
+## Fase 51 · Métricas por corrida (local, sin publicar, 2026-12-30)
+
+- Historial → vista por corrida: duración total (reloj de pared o suma de agentes declarada), agente más lento y bloqueados en la cabecera; al abrir, tabla por agente con modelo/proveedor, tiempo, estado y dónde se bloqueó con causa corta. Nuevo `shared/runMetrics.ts`, solo lectura del historial ya guardado; no toca lógica de agentes. Pruebas 6.
