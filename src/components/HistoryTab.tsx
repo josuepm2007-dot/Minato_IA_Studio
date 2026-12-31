@@ -274,6 +274,35 @@ export function HistoryTab({
   const [conversationSearch, setConversationSearch] = useState('');
   const [exportingKey, setExportingKey] = useState<string | null>(null);
   const [exportNotice, setExportNotice] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null);
+  // Fase 48: limpiar historial por rango con conteo previo y confirmación.
+  const [clearCounts, setClearCounts] = useState<Record<string, number> | null>(null);
+  const [clearing, setClearing] = useState(false);
+  const loadClearCounts = useCallback(async () => {
+    try {
+      const res = await apiFetch('/api/intelligence/executions/clear-preview');
+      const data = await readJsonResponse<{ counts: Record<string, number> }>(res, 'No se pudo contar el historial.');
+      setClearCounts(data.counts);
+    } catch { setClearCounts(null); }
+  }, []);
+  useEffect(() => { if (subTab === 'executions') void loadClearCounts(); }, [subTab, loadClearCounts]);
+  const clearHistory = async (range: 'hour' | 'day' | 'week' | 'all', label: string) => {
+    const n = clearCounts?.[range] ?? 0;
+    if (n === 0) return;
+    const ok = await onConfirm('Limpiar historial', `Se borrarán ${n} registro(s) de ${label}, solo de tu cuenta. No se puede deshacer.`, 'danger');
+    if (!ok) return;
+    setClearing(true);
+    try {
+      const res = await apiFetch('/api/intelligence/executions/clear', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ range, confirm: true }),
+      });
+      const data = await readJsonResponse<{ deleted: number; remaining: number }>(res, 'No se pudo limpiar el historial.');
+      await onAlert('Historial limpio', `Borrados ${data.deleted} registro(s). Quedan ${data.remaining}.`);
+      await loadClearCounts(); await loadExecutions();
+    } catch (err) {
+      await onAlert('No se pudo limpiar', err instanceof Error ? err.message : 'Error desconocido.');
+    } finally { setClearing(false); }
+  };
 
   const effectiveOutcomeFilter =
     execView === 'good'
@@ -1128,6 +1157,24 @@ export function HistoryTab({
                     : ''}
                 </span>
               )}
+            </div>
+
+            {/* Fase 48: limpiar historial por rango */}
+            <div className="flex flex-wrap items-center gap-2 rounded-xl border border-rose-500/30 bg-rose-500/5 px-3 py-2 text-[12px]">
+              <span className="font-semibold text-rose-200">Limpiar historial</span>
+              {clearCounts && clearCounts.overCap > 0 && (
+                <span className="text-amber-200">Hay {clearCounts.total} registros, {clearCounts.overCap} sobre el tope de {clearCounts.cap}.</span>
+              )}
+              {([
+                ['hour', 'Última hora'], ['day', 'Últimas 24 horas'], ['week', 'Última semana'], ['all', 'Todo'],
+              ] as const).map(([range, label]) => (
+                <button key={range} type="button" disabled={clearing || !clearCounts || (clearCounts[range] ?? 0) === 0}
+                  onClick={() => void clearHistory(range, label.toLowerCase())}
+                  className="rounded-lg border border-rose-500/40 px-2.5 py-1 font-medium text-rose-200 disabled:opacity-40">
+                  {label} ({clearCounts?.[range] ?? '…'})
+                </button>
+              ))}
+              <span className="text-slate-400">Solo tus registros, con confirmación. No se puede deshacer.</span>
             </div>
 
             {/* 5 Execution Views + Live Stream Indicator */}

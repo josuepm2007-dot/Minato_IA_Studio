@@ -1153,3 +1153,7 @@ Remote `origin` normalizado como identidad canónica del `repo_scope` de leccion
 ## Fase 47 · Presupuesto de archivos (local, sin publicar, 2026-12-30)
 
 - Techo de archivos/carpetas nuevos por complejidad y tipo, declarado en el plan antes de escribir; guarda avisa/bloquea dispersión; editar existentes y fundación/contrato/pruebas exentos; escala grande explícita amplía el techo declarado. Pruebas 6.
+
+## Fase 48 · Limpiar historial (local, sin publicar, 2026-12-30)
+
+- Botón «Limpiar historial» por rango (hora/24 h/semana/todo) con conteo previo y confirmación; borrado real solo del dueño, persistido; excedente sobre el tope de 1500 declarado en pantalla. Pruebas 5.

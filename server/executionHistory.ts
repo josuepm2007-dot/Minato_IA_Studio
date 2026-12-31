@@ -35,6 +35,14 @@ import type {
 /** Fase 28: tope POR DUEÑO (antes 1500 global: un dueño expulsaba a otro). */
 export const MAX_HISTORY_ENTRIES_PER_OWNER = 1500;
 export const MAX_TIMELINE_EVENTS = 25;
+/** Fase 48: rangos de limpieza manual del historial (solo registros del dueño). */
+export type HistoryClearRange = 'hour' | 'day' | 'week' | 'all';
+export const HISTORY_CLEAR_RANGES: HistoryClearRange[] = ['hour', 'day', 'week', 'all'];
+const CLEAR_RANGE_MS: Record<Exclude<HistoryClearRange, 'all'>, number> = {
+  hour: 60 * 60 * 1000,
+  day: 24 * 60 * 60 * 1000,
+  week: 7 * 24 * 60 * 60 * 1000,
+};
 
 export const ALL_EXECUTION_STATUSES: ExecutionStatus[] = [
   'pending',
@@ -547,6 +555,42 @@ export class ExecutionHistoryStore {
       evictedCount: meta?.evictedCount ?? 0,
       lastEvictedAt: meta?.lastEvictedAt ?? null,
     };
+  }
+
+  /** Fase 48: conteo previo por rango, solo del dueño, sin borrar nada. */
+  clearPreview(ownerUid: string): Record<HistoryClearRange, number> & { total: number; cap: number; overCap: number } {
+    const owner = ownerUid.trim();
+    const now = Date.now();
+    const counts = { hour: 0, day: 0, week: 0, all: 0, total: 0, cap: MAX_HISTORY_ENTRIES_PER_OWNER, overCap: 0 };
+    for (const e of this.entries) {
+      if (!owner || e.ownerUid?.trim() !== owner) continue;
+      counts.total += 1; counts.all += 1;
+      const t = Date.parse(e.timestamp);
+      if (!Number.isFinite(t)) continue;
+      const age = now - t;
+      if (age <= CLEAR_RANGE_MS.hour) counts.hour += 1;
+      if (age <= CLEAR_RANGE_MS.day) counts.day += 1;
+      if (age <= CLEAR_RANGE_MS.week) counts.week += 1;
+    }
+    counts.overCap = Math.max(0, counts.total - counts.cap);
+    return counts;
+  }
+
+  /** Fase 48: borrado real por rango, solo del dueño; persiste y declara. */
+  clearRange(ownerUid: string, range: HistoryClearRange): { deleted: number; remaining: number } {
+    const owner = ownerUid.trim();
+    if (!owner) return { deleted: 0, remaining: 0 };
+    const cutoff = range === 'all' ? null : Date.now() - CLEAR_RANGE_MS[range];
+    const before = this.entries.length;
+    this.entries = this.entries.filter((e) => {
+      if (e.ownerUid?.trim() !== owner) return true;
+      if (cutoff === null) return false;
+      const t = Date.parse(e.timestamp);
+      return !Number.isFinite(t) || t < cutoff;
+    });
+    const deleted = before - this.entries.length;
+    if (deleted > 0) this.saveToDisk();
+    return { deleted, remaining: this.retentionFor(owner).total };
   }
 
   setNativeEngine(engine: ExecutionHistoryTelemetryHook | undefined): void {

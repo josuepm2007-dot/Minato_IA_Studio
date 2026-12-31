@@ -10,7 +10,9 @@ import {
   ALL_EXECUTION_SEVERITIES,
   ALL_EXECUTION_SOURCES,
   ALL_EXECUTION_STATUSES,
+  HISTORY_CLEAR_RANGES,
   type ExecutionHistoryStore,
+  type HistoryClearRange,
 } from '../executionHistory.ts';
 import {
   getAllToolchainStatuses,
@@ -389,6 +391,28 @@ export function createIntelligenceRouter(params: {
       pageSize: paged.pageSize,
       summary,
     });
+  });
+
+  // Fase 48: limpiar historial por rango, conteo previo y confirmación.
+  router.get('/executions/clear-preview', (req, res) => {
+    const ownerUid = resolveOwnerUid(req);
+    if (!executionHistory || !ownerUid) { res.status(503).json({ error: 'Historial no disponible.' }); return; }
+    res.json({ ok: true, counts: executionHistory.clearPreview(ownerUid) });
+  });
+
+  router.post('/executions/clear', (req, res) => {
+    const ownerUid = resolveOwnerUid(req);
+    if (!executionHistory || !ownerUid) { res.status(503).json({ error: 'Historial no disponible.' }); return; }
+    const range = (req.body as { range?: unknown })?.range;
+    const confirm = (req.body as { confirm?: unknown })?.confirm;
+    if (!HISTORY_CLEAR_RANGES.includes(range as HistoryClearRange)) {
+      res.status(400).json({ error: 'Rango inválido: hour, day, week o all.' }); return;
+    }
+    if (confirm !== true) {
+      res.status(400).json({ error: 'Falta confirmación explícita para borrar historial.' }); return;
+    }
+    const result = executionHistory.clearRange(ownerUid, range as HistoryClearRange);
+    res.json({ ok: true, range, ...result, retention: executionHistory.retentionFor(ownerUid) });
   });
 
   router.get('/executions/export', (req, res) => {
