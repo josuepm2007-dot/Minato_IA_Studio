@@ -20,7 +20,7 @@ export type DoctorCheckStatus = 'ok' | 'warning' | 'error' | 'not_tested';
 
 export interface DoctorCheck {
   id: string;
-  area: 'providers' | 'vault' | 'preview' | 'general';
+  area: 'providers' | 'vault' | 'preview' | 'local' | 'history' | 'general';
   title: string;
   status: DoctorCheckStatus;
   /** Resumen visible con la causa cuando no es ok. */
@@ -79,6 +79,34 @@ export interface DoctorPreviewInput {
   missingSecretHints?: string[];
 }
 
+// Fase 55 · Doctor completo: Ollama local real + historial.
+// La sonda Ollama (Fase 50) es GET /api/tags en loopback: cero cuota,
+// cero claves. El historial es solo lectura de conteos del dueño.
+export interface DoctorOllamaInput {
+  state: 'listo' | 'sin_modelos' | 'apagado' | 'url_invalida' | string;
+  reachable?: boolean;
+  latencyMs?: number;
+  modelNames?: string[];
+  fallbackModel?: string | null;
+  recommendedModel?: string;
+  messageEs?: string;
+  /** Proveedor Ollama configurado/activo en Proveedores. */
+  configured?: boolean;
+  enabled?: boolean;
+}
+
+export interface DoctorHistoryInput {
+  total: number;
+  success?: number;
+  failed?: number;
+  blocked?: number;
+  cancelled?: number;
+  active?: number;
+  retentionCap?: number;
+  retentionTotal?: number;
+  evictedCount?: number;
+}
+
 export interface DoctorInput {
   providers?: DoctorProviderInput[];
   availableProviders?: string[];
@@ -86,6 +114,10 @@ export interface DoctorInput {
   preview?: DoctorPreviewInput | null;
   /** Causa declarada cuando no hay estado de preview que revisar. */
   previewNotTestedReason?: string;
+  /** Fase 55: sonda Ollama real; ausente = no probado declarado. */
+  ollama?: DoctorOllamaInput | null;
+  /** Fase 55: conteos del historial del dueño; ausente = no probado. */
+  history?: DoctorHistoryInput | null;
   generatedAt?: string;
 }
 
@@ -401,6 +433,122 @@ export function buildDoctorReport(input: DoctorInput): DoctorReport {
         'fallarán hasta arrancarlo desde Live Studio. El Doctor no lo arranca.',
       checked: ['estado registrado del backend aislado'],
       notChecked: ['si arrancaría bien ahora', 'puerto que usaría (se asigna al arrancar)'],
+    });
+  }
+
+  // --- Fase 55 · Ollama local real (sonda /api/tags, cero cuota) ----------
+  const ollama = input.ollama;
+  if (!ollama) {
+    checks.push({
+      id: 'local.ollama',
+      area: 'local',
+      title: 'Ollama local',
+      status: 'not_tested',
+      optional: true,
+      detail: 'No se sondó Ollama en esta pasada; no se afirma que esté encendido ni apagado.',
+      checked: [],
+      notChecked: ['respuesta de Ollama en loopback', 'modelos instalados'],
+    });
+  } else if (ollama.state === 'listo') {
+    const secs = ((ollama.latencyMs ?? 0) / 1000).toFixed(1);
+    const models = (ollama.modelNames ?? []).filter(Boolean);
+    const notEnabled = ollama.configured === false || ollama.enabled === false;
+    checks.push({
+      id: 'local.ollama',
+      area: 'local',
+      title: 'Ollama local',
+      status: notEnabled ? 'warning' : 'ok',
+      detail: redactDoctorText(
+        `Ollama responde en tu máquina (${secs}s) con ${models.length} modelo(s)` +
+          `${models.length ? `: ${models.slice(0, 4).join(', ')}` : ''}` +
+          `${ollama.fallbackModel ? `; respaldo ${ollama.fallbackModel} sin gastar claves` : ''}.` +
+          (notEnabled
+            ? ' Pero el proveedor Ollama no está configurado/activo en Proveedores, así que el rescate local no entrará hasta activarlo.'
+            : '')
+      ),
+      checked: ['sonda real GET /api/tags en loopback con latencia', 'modelos instalados'],
+      notChecked: ['calidad de generación del modelo (eso lo mide el uso real con sus segundos)'],
+    });
+  } else if (ollama.state === 'sin_modelos') {
+    checks.push({
+      id: 'local.ollama',
+      area: 'local',
+      title: 'Ollama local',
+      status: 'warning',
+      detail: redactDoctorText(
+        ollama.messageEs ||
+          `Ollama está encendido pero sin modelos instalados; el ligero sugerido es ${ollama.recommendedModel || 'qwen2.5-coder:3b'}. MINATO no lo descarga solo.`
+      ),
+      checked: ['sonda real GET /api/tags en loopback con latencia'],
+      notChecked: ['generación local (sin modelo no hay rescate local)'],
+    });
+  } else if (ollama.state === 'url_invalida') {
+    checks.push({
+      id: 'local.ollama',
+      area: 'local',
+      title: 'Ollama local',
+      status: 'error',
+      detail: redactDoctorText(
+        ollama.messageEs || 'La URL de Ollama no es loopback válida; no se sondó fuera de tu máquina.'
+      ),
+      checked: ['validación loopback de la URL configurada'],
+      notChecked: ['respuesta de Ollama (URL rechazada antes de sondar)'],
+    });
+  } else {
+    checks.push({
+      id: 'local.ollama',
+      area: 'local',
+      title: 'Ollama local',
+      status: 'warning',
+      detail: redactDoctorText(
+        ollama.messageEs ||
+          'Ollama no responde: apagado o no instalado. No es problema de clave ni de saldo; el rescate local no estará disponible hasta encenderlo.'
+      ),
+      checked: ['sonda real GET /api/tags en loopback con latencia'],
+      notChecked: ['modelos instalados (sin respuesta no constan)'],
+    });
+  }
+
+  // --- Fase 55 · Historial de ejecuciones (solo conteos del dueño) --------
+  const history = input.history;
+  if (!history) {
+    checks.push({
+      id: 'history.execution',
+      area: 'history',
+      title: 'Historial de ejecuciones',
+      status: 'not_tested',
+      optional: true,
+      detail: 'No se leyó el historial en esta pasada; no se afirma su estado.',
+      checked: [],
+      notChecked: ['conteos de ejecuciones', 'retención por dueño'],
+    });
+  } else {
+    const failed = history.failed ?? 0;
+    const blocked = history.blocked ?? 0;
+    const cap = history.retentionCap ?? 0;
+    const retained = history.retentionTotal ?? history.total;
+    const nearCap = cap > 0 && retained >= Math.floor(cap * 0.9);
+    const evicted = history.evictedCount ?? 0;
+    const problems: string[] = [];
+    if (history.total === 0) problems.push('historial vacío: aún no hay ejecuciones registradas');
+    if (blocked > 0) problems.push(`${blocked} bloqueada(s) en el historial`);
+    if (failed > 0) problems.push(`${failed} fallida(s) en el historial`);
+    if (nearCap) problems.push(`retención ${retained}/${cap}: cerca del tope, lo más viejo saldrá`);
+    checks.push({
+      id: 'history.execution',
+      area: 'history',
+      title: 'Historial de ejecuciones',
+      status: problems.length > 0 ? 'warning' : 'ok',
+      detail: redactDoctorText(
+        `${history.total} ejecución(es) registrada(s)` +
+          `${cap > 0 ? `, retención ${retained}/${cap}` : ''}` +
+          `${evicted > 0 ? `, ${evicted} expulsada(s) por retención` : ''}.` +
+          (problems.length > 0
+            ? ` Aviso: ${problems.join('; ')}. Son registros pasados, no un fallo actual del Doctor.`
+            : ' Sin bloqueos ni fallos registrados.')
+      ),
+      checked: ['conteos del historial del dueño', 'retención y expulsiones declaradas'],
+      notChecked: ['causa de cada bloqueo pasado (eso se ve en Historial, vista por corrida)'],
     });
   }
 

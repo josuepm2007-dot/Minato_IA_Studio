@@ -61,6 +61,7 @@ import {
   buildDoctorReport,
 } from '../../shared/doctorExecution.ts';
 import { previewBackendRunner } from '../capabilities/previewBackendRunner.ts';
+import { DEFAULT_OLLAMA_URL, probeOllamaLocal } from '../ollamaLocal.ts';
 import { getCredentialSystemStatus } from '../credentialService.ts';
 import { getZkVaultSessionState } from '../zeroKnowledgeVault.ts';
 
@@ -104,7 +105,9 @@ export function createIntelligenceRouter(params: {
   // Fase 40 · Doctor: autodiagnóstico en un clic, determinista en código.
   // No llama a modelos ni gasta cuota; no desbloquea la bóveda ni arranca
   // backends. Lo no probado se declara «not_tested» con su causa.
-  router.get('/doctor', (req, res) => {
+  // Fase 55 · Doctor completo: además de proveedores/bóveda/preview,
+  // sonda Ollama real (loopback, cero cuota) y conteos del historial.
+  router.get('/doctor', async (req, res) => {
     const ownerUid = resolveStrictVaultOwnerUid(req);
     if (!ownerUid) {
       res.status(401).json({ error: 'Sesión autenticada requerida.' });
@@ -133,7 +136,37 @@ export function createIntelligenceRouter(params: {
       preview = previewBackendRunner.getStatus(ownerUid, activePath);
     }
 
+    const ollamaCfg = providers.get('Ollama', ownerUid);
+    const ollamaProbe = await probeOllamaLocal(ollamaCfg?.url || DEFAULT_OLLAMA_URL, {
+      configuredModel: ollamaCfg?.model,
+    });
+    const historySummary = executionHistory ? executionHistory.getSummary(ownerUid) : null;
+
     const report = buildDoctorReport({
+      ollama: {
+        state: ollamaProbe.state,
+        reachable: ollamaProbe.reachable,
+        latencyMs: ollamaProbe.latencyMs,
+        modelNames: ollamaProbe.models.map((m) => m.name),
+        fallbackModel: ollamaProbe.fallbackModel,
+        recommendedModel: ollamaProbe.recommendedModel,
+        messageEs: ollamaProbe.messageEs,
+        configured: Boolean(ollamaCfg),
+        enabled: Boolean(ollamaCfg?.enabled),
+      },
+      history: historySummary
+        ? {
+            total: historySummary.total,
+            success: historySummary.success,
+            failed: historySummary.failed,
+            blocked: historySummary.blocked ?? 0,
+            cancelled: historySummary.cancelled,
+            active: historySummary.active ?? 0,
+            retentionCap: historySummary.retention?.cap,
+            retentionTotal: historySummary.retention?.total,
+            evictedCount: historySummary.retention?.evictedCount,
+          }
+        : null,
       providers: publicProviders.map((p) => ({
         name: p.name,
         model: p.model,

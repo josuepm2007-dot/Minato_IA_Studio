@@ -17,6 +17,8 @@ import {
   writeOverride,
 } from '../utils/modelBadges';
 
+// Fase 55 · Doctor completo: suma Ollama local real e historial al
+// semáforo de la Fase 40, sin gastar cuota ni claves.
 // Fase 40 · Doctor en un clic: autodiagnóstico determinista sin gastar
 // cuota. Solo corre cuando Josué pulsa el botón; lo no probado se declara.
 // Fase 44 · Prueba real opcional: botón aparte que primero muestra el
@@ -192,7 +194,7 @@ export function DoctorPanel({ activeProjectPath }: { activeProjectPath: string }
             Doctor · autodiagnóstico en un clic
           </h3>
           <p className="text-[12px] text-slate-400">
-            Proveedores, bóveda y preview sin gastar cuota: cero llamadas a modelos. Lo que no
+            Proveedores, Ollama local, historial, bóveda y preview sin gastar cuota: cero llamadas a modelos. Lo que no
             prueba, lo declara «no probado».
           </p>
         </div>
