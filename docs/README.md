@@ -7,6 +7,7 @@ mencionar la raíz del repo, que era su ubicación original.
 ## Proyecto y mejora
 
 - [README principal](../README.md) — qué es MINATO Beta, cómo correrlo y arquitectura.
+- [Guía de instalación](INSTALACION.md) — paso a paso para otra persona: requisitos (Node.js ≥ 20), clon, `npm ci`, arranque en `127.0.0.1:3000`, primer uso en sesión local, proveedores (clave gratis, de pago u Ollama/LM Studio local), actualización y problemas comunes; honesta sobre la beta.
 - [Plan de mejoras por fases](PLAN-MEJORAS.md) — fases 0 a 7, reglas de trabajo y estado.
 - [Decisión de producto](DECISION-PRODUCTO.md) — Fase 7 sin decidir: opciones personal / beta pública / ambos, recomendación razonada y decisiones concretas de Josué (licencia, nombre, descripción, versión, visibilidad, publicar).
 - [Checklist de release](RELEASE-CHECKLIST.md) — estado honesto hecho / pendiente / bloqueado, commits propuestos, workflow de CI y estreno de CI.

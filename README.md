@@ -44,6 +44,10 @@ de Firestore sin pruebas de emulador activadas y un chunk
 
 ## Cómo correrlo
 
+¿Primera vez? La [guía de instalación](docs/INSTALACION.md) lleva paso a
+paso: requisitos, clon, instalación, arranque, primer uso, conectar un
+proveedor (clave gratis, de pago u Ollama local) y problemas comunes.
+
 Requiere Node.js ≥ 20.
 
 ```bash
@@ -62,6 +66,8 @@ build y presupuesto de bundle). Piezas sueltas: `npm run lint`,
 
 ## Documentación
 
+- [Guía de instalación](docs/INSTALACION.md) — instalar y arrancar MINATO
+  desde cero, conectar proveedores y resolver problemas comunes.
 - [Índice de documentación](docs/README.md) — informes históricos M-001 a
   M-008, informes maestros y sistema autónomo en
   [`docs/reports/`](docs/reports/).
