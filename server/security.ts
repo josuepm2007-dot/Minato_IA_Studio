@@ -1057,6 +1057,33 @@ export function isApiTokenSession(
   );
 }
 
+/**
+ * Fase 57 · Alcance de limpieza al cerrar sesión.
+ *
+ * `POST /api/auth/logout` es público e idempotente (revoca la sesión
+ * presentada, si existe), pero la limpieza de credenciales en memoria
+ * debe limitarse a la sesión válida presentada:
+ * - sesión Firebase (con UID): solo ese usuario;
+ * - sesión local de navegador (workspace/admin sin UID): solo el
+ *   alcance local, jamás los tokens Firebase de otros usuarios;
+ * - sin sesión válida o token API estático: nada. Antes, un logout
+ *   sin autenticar limpiaba los tokens Firebase de TODOS los usuarios
+ *   y los proveedores locales en memoria (denegación de servicio sin
+ *   credenciales contra sesiones ajenas).
+ */
+export type LogoutCleanupScope =
+  | { scope: 'user'; uid: string }
+  | { scope: 'local' }
+  | { scope: 'none' };
+
+export function resolveLogoutCleanup(
+  session: SessionRecord | undefined | null
+): LogoutCleanupScope {
+  if (!session || isApiTokenSession(session)) return { scope: 'none' };
+  if (session.uid) return { scope: 'user', uid: session.uid };
+  return { scope: 'local' };
+}
+
 export function issuePreviewToken(
   projectPath: string,
   sid = 'session',

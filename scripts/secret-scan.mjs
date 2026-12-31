@@ -21,6 +21,14 @@
  *   escaneando para claves privadas y tokens de proveedores.
  * - Este propio script: contiene los patrones como texto.
  *
+ * Fase 57: además de patrones, se marca la PRESENCIA en el repo de
+ * archivos de credenciales/sesión en tiempo de ejecución
+ * (.providers-master.key, providers.enc.json, providers.json legado
+ * en claro, .minato-signing-key, revoked-sessions.json). Viven en el
+ * directorio de datos, nunca en el repo; si MINATO_DATA_DIR apuntara
+ * dentro del repo, el escaneo falla para moverlo antes de commitear.
+ * Fuera de tests/**, docs/reports/** y .minato-audit-baseline/**.
+ *
  * Uso: node scripts/secret-scan.mjs   (exit 1 si hay hallazgos)
  */
 import fs from 'node:fs';
@@ -53,6 +61,16 @@ const PATTERNS = [
   },
 ];
 
+// Fase 57: nombres de archivo que jamás deben vivir en el repo.
+const FORBIDDEN_FILENAMES = new Set([
+  '.providers-master.key',
+  'providers.enc.json',
+  'providers.json',
+  '.minato-signing-key',
+  'revoked-sessions.json',
+]);
+const FORBIDDEN_EXCLUDE = [/^tests\//, /^docs\/reports\//, /^\.minato-audit-baseline\//];
+
 const findings = [];
 let scanned = 0;
 
@@ -65,6 +83,12 @@ function walk(dir) {
     if (!entry.isFile()) continue;
     const full = path.join(dir, entry.name);
     const rel = path.relative(root, full).split(path.sep).join('/');
+    if (
+      FORBIDDEN_FILENAMES.has(entry.name) &&
+      !FORBIDDEN_EXCLUDE.some((x) => x.test(rel))
+    ) {
+      findings.push({ rel, line: 0, type: 'archivo-de-credenciales-en-repo' });
+    }
     if (BINARY_EXT.has(path.extname(entry.name).toLowerCase())) continue;
     let text;
     try {

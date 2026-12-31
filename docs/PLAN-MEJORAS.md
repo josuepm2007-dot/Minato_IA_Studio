@@ -1192,3 +1192,11 @@ Remote `origin` normalizado como identidad canónica del `repo_scope` de leccion
 ## Fase 56 · CI verde 51 a 55 (local, sin publicar, 2026-12-31)
 
 - Verificación documentada, sin cambios de código ni de workflow: los runs de GitHub Actions (workflow `CI`) de los commits publicados de las Fases 51 a 55 están todos en verde (`completed`/`success`, evento `push` a `main`): 51 `21b0aa8` run 70, 52 `52c9989` run 71, 53 `82e12bd` run 72, 54 `a69040c` run 73, 55 `2f29c8b` run 74. Revisado contra la API pública de Actions el 2026-12-31 (America/Guayaquil), sin depender de la laptop de Josué; sin re-ejecutar runs ni revisar logs de runs verdes.
+
+## Fase 57 · Auditoría de seguridad (local, sin publicar, 2026-12-31)
+
+- [x] Secretos: escaneo propio 0 hallazgos, sin claves duras en código, `.env.example` sin valores y `firebase-applet-config.json` clasificado como config pública de cliente Firebase (protección: reglas Firestore default deny), sin borrarlo.
+- [x] Rutas: inventario de 412 sin mutantes públicas fuera de las 3 de auth documentadas (398 autenticadas, 2 admin, 3 token del puente local, 9 públicas documentadas); CSRF/origen/host y aislamiento por UID revisados.
+- [x] Arreglos mínimos: logout público ya no limpia tokens Firebase de todos ni proveedores locales sin sesión válida (`resolveLogoutCleanup` en `server/security.ts`, uso en `server.ts`); archivos de credenciales/sesión en `.gitignore` y detectados por presencia en `scripts/secret-scan.mjs`; límite propio de 30/min solo para POST de login. Pruebas 9 (`tests/fase57Seguridad.test.ts`), sin rutas nuevas (412).
+- [ ] Dependencias: `npm audit` bloqueado en este entorno (403 `policy_denied` del registro); el CI corre `npm audit --audit-level=high` y la Fase 56 consta en verde. Revisar majors desactualizados cuando la auditoría esté disponible; no actualizar a ciegas.
+- [ ] Pendientes sin forzar: `requireAdminAccess` pasa la sesión local sin `MINATO_ADMIN_SECRET` (diseño local; configurar secreto en externo/cloud), `approvals/confirm` acuña para sesión autenticada del mismo origen (no barrera contra sesión comprometida), rutas del servidor en `GET /api/status` para autenticados (UI de Ajustes las usa), preflight OPTIONS de `/live-preview` con ACAO `*` sin credenciales (la petición real exige token).

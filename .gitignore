@@ -12,3 +12,11 @@ logs/
 /*.zip
 .vitest/
 coverage/
+# Fase 57: archivos de credenciales/sesión en tiempo de ejecución.
+# Viven en el directorio de datos (~/.minato o MINATO_DATA_DIR); si ese
+# directorio apuntara dentro del repo, jamás deben commitearse.
+.providers-master.key
+providers.enc.json
+providers.json
+.minato-signing-key
+revoked-sessions.json

@@ -77,6 +77,7 @@ import {
   issueSessionToken,
   parseCookies,
   requireApiSession,
+  resolveLogoutCleanup,
   resolveOwnerUid,
   resolveTrustProxyConfig,
   revokeSessionToken,
@@ -254,6 +255,22 @@ const globalChatLimiter = rateLimit({
   },
 });
 
+// Fase 57: los POST de login (desafío de arranque / secreto admin /
+// token Firebase) tienen un límite propio más estricto que el general
+// de /api (240/min), para frenar fuerza bruta contra MINATO_ADMIN_SECRET
+// sin afectar la consulta de sesión (GET, omitida) ni el uso normal:
+// un arranque de página hace como mucho un POST de login.
+const authLoginLimiter = rateLimit({
+  windowMs: 60 * 1000,
+  max: 30,
+  standardHeaders: true,
+  legacyHeaders: false,
+  skip: (req) => req.method !== 'POST',
+  message: {
+    error: 'Demasiados intentos de inicio de sesión. Espera un minuto.',
+  },
+});
+
 const conversations = new ConversationStore();
 const usageTracker = new UsageTracker();
 const localLmBridge = new LocalLmBridgeManager();
@@ -403,6 +420,7 @@ app.use('/api', (_req, res, next) => {
   next();
 });
 app.use('/api', apiLimiter);
+app.use(['/api/auth/session', '/api/auth/firebase'], authLoginLimiter);
 
 app.get('/api/health', (_req, res) => {
   res.json({
@@ -568,12 +586,17 @@ app.post('/api/auth/logout', (req, res) => {
   if (token) {
     revokeSessionToken(token);
   }
-  if (existingSession?.uid) {
-    lockZkVault(existingSession.uid);
-    clearActiveFirebaseIdToken(existingSession.uid);
-    providers.clearUserSessionCredentials(existingSession.uid);
-  } else {
-    clearActiveFirebaseIdToken();
+  // Fase 57: la limpieza se limita a la sesión válida presentada.
+  // Un logout sin autenticar (o con token API) no limpia credenciales
+  // de otros usuarios ni los proveedores locales en memoria; el
+  // logout sigue siendo idempotente (revoca lo presentado y borra
+  // las cookies del llamante).
+  const cleanup = resolveLogoutCleanup(existingSession);
+  if (cleanup.scope === 'user') {
+    lockZkVault(cleanup.uid);
+    clearActiveFirebaseIdToken(cleanup.uid);
+    providers.clearUserSessionCredentials(cleanup.uid);
+  } else if (cleanup.scope === 'local') {
     providers.clearUserSessionCredentials();
   }
   res.setHeader('Set-Cookie', [
