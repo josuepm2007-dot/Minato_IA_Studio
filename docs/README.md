@@ -11,6 +11,7 @@ mencionar la raíz del repo, que era su ubicación original.
 - [Plan de mejoras por fases](PLAN-MEJORAS.md) — fases 0 a 7, reglas de trabajo y estado.
 - [Decisión de producto](DECISION-PRODUCTO.md) — Fase 7 sin decidir: opciones personal / beta pública / ambos, recomendación razonada y decisiones concretas de Josué (licencia, nombre, descripción, versión, visibilidad, publicar).
 - [Checklist de release](RELEASE-CHECKLIST.md) — estado honesto hecho / pendiente / bloqueado, commits propuestos, workflow de CI y estreno de CI.
+- [Borrador de notas de release 5.3.0](RELEASE-5.3.0-DRAFT.md) — propuesta sin publicar (Fase 60): cambios desde 5.2.0, limitaciones y pasos antes de publicar.
 - [Borrador de notas de release](RELEASE-DRAFT.md) — propuesta 5.2.0 sin publicar: cambios de las Fases 0–6 en lenguaje de usuario, limitaciones, requisitos y verificación.
 - [Borrador de privacidad](PRIVACY-DRAFT.md) — borrador sin publicar basado en lo que el código hace; requiere revisión de Josué.
 - [Guía de arquitectura](ARCHITECTURE.md) — mapa de módulos tras las Fases 4–5, flujo de petición/chat, límites de seguridad, cómo añadir módulo/ruta/pestaña, verificación (`npm run verify`), cobertura y salvedades conocidas.

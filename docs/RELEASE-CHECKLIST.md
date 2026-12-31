@@ -109,3 +109,21 @@
   `~/.minato`. Temporal borrado y repo intacto.
 - `npm run verify` final y respaldo de la Fase 7: se ejecutan al cierre
   de la fase y se registran en el informe a Josué.
+
+## Release 5.3.0 propuesta (Fase 60, 2026-12-31, sin publicar)
+
+> Preparación solamente: notas en
+> [`RELEASE-5.3.0-DRAFT.md`](RELEASE-5.3.0-DRAFT.md). Nada de esto se
+> publica sin la aprobación explícita de Josué.
+
+- [x] Notas de release 5.3.0 redactadas desde el CHANGELOG
+  (Fases 8–59), con limitaciones honestas de beta.
+- [x] Versión propuesta 5.3.0 (funciones nuevas desde el tag
+  `v5.2.0`); `package.json` sigue en 5.2.0 a propósito.
+- [ ] Josué aprueba la versión 5.3.0 y el texto de las notas.
+- [ ] Commit de release que suba la versión a 5.3.0 en
+  `package.json`, README y CHANGELOG, publicado con su aprobación.
+- [ ] CI en verde del commit de release (incluye `npm audit`).
+- [ ] Tag `v5.3.0` y release en GitHub con las notas aprobadas.
+- [ ] Anuncio (Instagram/LinkedIn) solo con capturas reales y texto
+  aprobado por Josué, sin exagerar: beta en mejora.

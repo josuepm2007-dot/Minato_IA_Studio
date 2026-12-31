@@ -1211,3 +1211,9 @@ Remote `origin` normalizado como identidad canónica del `repo_scope` de leccion
 - [x] Carga con modelos mock en memoria (latencia, 429/503/timeout), sin claves/cuotas reales ni laptop de Josué: 24 agentes caen a la vez y el respaldo sano rescata a todos; si todo falla, bloqueo honesto con los 3 probados y causas (Fase 31).
 - [x] Huecos reales arreglados mínimo en el archivo dueño: cupos de reintento concurrente con fila FIFO en vez de bloqueo al instante, cancelación en la fila sin invocar respaldo (`server/autonomous/providerRetryManager.ts`); lock de ruta exclusiva canónico con cruce carpeta/archivo (`server/autonomous/multiAgentCoordinator.ts`); reserva de archivo reutilizable solo dentro de la misma corrida, no por agente entre corridas concurrentes (`server/engineering/coordination/integration.ts`).
 - [x] Sin hueco: propiedad Fase 35 con escrituras en desorden sin pisadas ni duplicados, un solo dueño entre 20 agentes disputando un archivo, historial 60 registros concurrentes de dos dueños íntegro en disco, cola autónoma con tres procesadores ejecutando cada encargo una vez. Pruebas 9 (`tests/fase59Carga.test.ts`), sin rutas nuevas (412), versión 5.2.0. Limitación: mock ≠ proveedores reales; sin probar en la laptop de Josué.
+
+## Fase 60 · Preparar release nueva (local, sin publicar, 2026-12-31)
+
+- [x] Notas `docs/RELEASE-5.3.0-DRAFT.md`: versión propuesta 5.3.0 (funciones nuevas desde `v5.2.0`, Fases 8–59; sigue beta), cambios en lenguaje de usuario y limitaciones honestas. `package.json` sigue en 5.2.0: preparar no es publicar.
+- [x] Checklist 5.3.0 en `docs/RELEASE-CHECKLIST.md` y enlace en `docs/README.md`. Pruebas 4 (`tests/fase60Release.test.ts`), sin rutas nuevas (412).
+- [ ] Pendiente de Josué: aprobar versión y notas, commit de release con la subida de versión, CI verde de ese commit, tag `v5.3.0` y release, anuncio con capturas reales.
