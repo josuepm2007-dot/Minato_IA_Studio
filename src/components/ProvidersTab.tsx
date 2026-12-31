@@ -228,6 +228,9 @@ export function ProvidersTab({
   const loadModelLatency = useCallback(async () => { try { const r = await apiFetch('/api/studio/usage'); const d = await r.json(); const map: Record<string, { avgLatencyMs: number; lastLatencyMs?: number; samples: number }> = {}; for (const m of d?.byModel || []) map[modelKey(m.providerName, m.modelId)] = { avgLatencyMs: m.avgLatencyMs || 0, lastLatencyMs: m.lastLatencyMs || 0, samples: m.requests || 0 }; setModelLatency((prev) => ({ ...prev, ...map })); } catch { /* sin medición visible */ } }, []);
   useEffect(() => { void loadModelLatency(); }, [loadModelLatency]);
   const [showKey, setShowKey] = useState(false);
+  // Fase 50: estado real de Ollama (sonda del servidor, con segundos).
+  const [ollamaStatus, setOllamaStatus] = useState<{ state: string; latencyMs: number; messageEs: string; fallbackModel: string | null } | null>(null);
+  useEffect(() => { let alive = true; apiFetch('/api/providers/local-status').then((r) => r.json()).then((d) => { if (alive && d?.ollama) setOllamaStatus(d.ollama); }).catch(() => {}); return () => { alive = false; }; }, []);
   const [backupLabel, setBackupLabel] = useState('');
   const [backupKeyInput, setBackupKeyInput] = useState('');
   const [showBackupKey, setShowBackupKey] = useState(false);
@@ -1563,6 +1566,11 @@ export function ProvidersTab({
                           <div className="flex items-center gap-1.5 px-2.5 py-1 text-[11px] font-semibold tracking-wide text-teal-200 uppercase">
                             <span>Locales · gratis en tu máquina ({localConfigured.length})</span>
                           </div>
+                          {ollamaStatus && (
+                            <div className={`px-2.5 pb-1 text-[11px] ${ollamaStatus.state === 'listo' ? 'text-emerald-300' : 'text-amber-300'}`} title={ollamaStatus.messageEs}>
+                              Ollama: {ollamaStatus.state === 'listo' ? `listo · ${(ollamaStatus.latencyMs / 1000).toFixed(1)}s · respaldo ${ollamaStatus.fallbackModel}` : ollamaStatus.messageEs}
+                            </div>
+                          )}
                           {localConfigured.map(renderProviderRow)}
                         </div>
                       )}

@@ -22,6 +22,7 @@ import {
   type FreeRetrySpeedClass,
 } from './freeRetryPolicy.ts';
 import { classifyModelPricing } from './modelClassification.ts';
+import { probeOllamaLocal } from './ollamaLocal.ts';
 import { estimateMessagesTokens, compactMessagesForBudget } from './contextBudgetManager.ts';
 import type {
   ProviderRegistry,
@@ -359,7 +360,7 @@ export class ProviderExecutionBridge {
     return Boolean(this.providers.hasHealthyKey?.(providerId, ownerUid));
   }
 
-  private buildCandidateSpecs(params: {
+  private async buildCandidateSpecs(params: {
     primaryProvider: string;
     primaryModel?: string;
     ownerUid: string;
@@ -376,7 +377,7 @@ export class ProviderExecutionBridge {
       localVerified?: boolean;
     }>;
     requiredCapabilities: ProviderCapability[];
-  }): { initial: ProviderCandidateSpec; fallbacks: ProviderCandidateSpec[] } {
+  }): Promise<{ initial: ProviderCandidateSpec; fallbacks: ProviderCandidateSpec[] }> {
     const primaryCfg = this.providers.get(params.primaryProvider, params.ownerUid);
     const resolvedPrimaryModel =
       params.primaryModel?.trim() || primaryCfg?.model || 'default';
@@ -501,6 +502,22 @@ export class ProviderExecutionBridge {
     }
     for (const p of available) {
       consider(p);
+    }
+
+    // Fase 50: un Ollama recién encendido se verifica de verdad
+    // (GET /api/tags, sin claves ni cuota) antes de elegir respaldos;
+    // si responde con modelo instalado entra verificado con ese modelo,
+    // si no responde queda fuera y se declara en el reporte Fase 31.
+    for (const c of raw) {
+      if (!c.isLocal || c.localVerified || c.isolated) continue;
+      const cfg = this.providers.get(c.providerName, params.ownerUid);
+      if (!cfg || cfg.type !== 'ollama') continue;
+      const probe = await probeOllamaLocal(cfg.url, { configuredModel: c.modelId });
+      if (probe.state === 'listo' && probe.fallbackModel) {
+        c.localVerified = true;
+        c.modelId = probe.fallbackModel;
+        c.pricingClass = 'local';
+      }
     }
 
     const fallbacks: ProviderCandidateSpec[] = selectFreeRetryCandidates(raw, {
@@ -690,7 +707,7 @@ export class ProviderExecutionBridge {
       }
     }
 
-    const { initial, fallbacks } = this.buildCandidateSpecs({
+    const { initial, fallbacks } = await this.buildCandidateSpecs({
       primaryProvider: preferred,
       primaryModel: options.modelOverride,
       ownerUid,
@@ -967,7 +984,7 @@ export class ProviderExecutionBridge {
       return;
     }
 
-    const { initial, fallbacks } = this.buildCandidateSpecs({
+    const { initial, fallbacks } = await this.buildCandidateSpecs({
       primaryProvider: preferred,
       primaryModel: options.modelOverride,
       ownerUid,

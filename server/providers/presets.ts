@@ -145,11 +145,11 @@ export const PROVIDER_PRESETS: Record<string, ProviderPresetInfo> = {
   Ollama: {
     type: 'ollama',
     url: 'http://127.0.0.1:11434/api/chat',
-    model: 'qwen3:8b',
+    model: 'qwen2.5-coder:3b',
     tier: 'free',
     accessTier: 'free_keyless',
     capabilities: ['chat', 'code', 'reasoning', 'vision'],
-    billingNote: '100% gratis y local en tu PC · sin API Key ni límites de red',
+    billingNote: '100% gratis y local en tu PC · sin API Key ni límites de red · modelo ligero sugerido qwen2.5-coder:3b para equipos con ~7,5 GiB de RAM',
     keyUrl: 'https://ollama.com/download',
     keyLabel: 'Descargar Ollama gratis',
   },

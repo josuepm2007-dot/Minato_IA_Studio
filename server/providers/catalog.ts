@@ -192,12 +192,12 @@ export const CURATED_CATALOG_MODELS: Array<{
     description: 'Generación gratuita y rápida de imágenes con modelo Turbo.',
   },
   {
-    id: 'qwen3:8b',
+    id: 'qwen2.5-coder:3b',
     providerName: 'Ollama',
-    displayName: 'Qwen 3 8B (Local)',
+    displayName: 'Qwen 2.5 Coder 3B (Local ligero)',
     capabilities: ['chat', 'code', 'reasoning'],
     tier: 'free_keyless',
-    description: 'Ejecución 100% local en tu equipo sin costes ni límites.',
+    description: 'Ejecución 100% local sin costes ni límites; ligero para equipos con ~7,5 GiB de RAM.',
   },
   {
     id: 'local-model',

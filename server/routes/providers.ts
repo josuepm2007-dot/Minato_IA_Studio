@@ -14,6 +14,7 @@ import { createLocalBridgeUserRouter, type LocalLmBridgeManager } from '../local
 import { LiveCatalogStore, liveCatalogFilePath } from '../liveCatalog.ts';
 import { classifyModelSpeedLabel } from '../modelClassification.ts';
 import { detectRuntimeEnvironment, localProviderDownMessage } from '../localProviderPolicy.ts';
+import { DEFAULT_OLLAMA_URL, probeOllamaLocal } from '../ollamaLocal.ts';
 import { normalizeProviderOrigin } from '../netGuard.ts';
 import {
   detectProviderConfigIssue,
@@ -379,6 +380,17 @@ export function createProvidersRouter(
       providerPersistence: providers.getProviderPersistenceStatus(),
       runtimeEnvironment: detectRuntimeEnvironment(),
     });
+  });
+
+  // Fase 50: estado real de Ollama local (sonda /api/tags con latencia
+  // y modelos instalados; sin claves ni cuota, no instala nada).
+  router.get('/local-status', async (req, res) => {
+    const ownerUid = resolveOwnerUid(req);
+    const cfg = providers.get('Ollama', ownerUid);
+    const ollama = await probeOllamaLocal(cfg?.url || DEFAULT_OLLAMA_URL, {
+      configuredModel: cfg?.model,
+    });
+    res.json({ ok: true, configured: Boolean(cfg), enabled: Boolean(cfg?.enabled), ollama });
   });
 
   router.get('/resilience', (req, res) => {

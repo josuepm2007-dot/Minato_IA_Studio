@@ -4,9 +4,9 @@ Generado por `node scripts/route-inventory.mjs` (Fase 3, 2026-12-27). No editar 
 
 ## Resumen
 
-- Rutas declaradas: **411** (DELETE 21, GET 148, PATCH 9, POST 230, PUT 3).
+- Rutas declaradas: **412** (DELETE 21, GET 149, PATCH 9, POST 230, PUT 3).
 - admin: **2**
-- autenticada: **397**
+- autenticada: **398**
 - pública: **9**
 - token: **3**
 - Middleware con token propio fuera del conteo: `ALL /live-preview/*` (token de vista previa firmado, TTL 2 h, aislamiento por proyecto; `createLivePreviewMiddleware` en `server/routes/liveStudio.ts`).
@@ -141,9 +141,9 @@ Generado por `node scripts/route-inventory.mjs` (Fase 3, 2026-12-27). No editar 
 | GET | `/api/conversations/:id/messages` | autenticada | server/routes/chat.ts:249 |
 | POST | `/api/conversations/:id/restore` | autenticada | server/routes/chat.ts:217 |
 | POST | `/api/conversations/:id/trash` | autenticada | server/routes/chat.ts:201 |
-| GET | `/api/credentials/audit` | autenticada | server/routes/providers.ts:69 |
-| POST | `/api/credentials/seal` | autenticada | server/routes/providers.ts:83 |
-| GET | `/api/credentials/status` | autenticada | server/routes/providers.ts:46 |
+| GET | `/api/credentials/audit` | autenticada | server/routes/providers.ts:70 |
+| POST | `/api/credentials/seal` | autenticada | server/routes/providers.ts:84 |
+| GET | `/api/credentials/status` | autenticada | server/routes/providers.ts:47 |
 | GET | `/api/documents` | autenticada | server/routes/studio.ts:158 |
 | POST | `/api/documents` | autenticada | server/routes/studio.ts:167 |
 | DELETE | `/api/documents/:id` | autenticada | server/routes/studio.ts:382 |
@@ -319,29 +319,30 @@ Generado por `node scripts/route-inventory.mjs` (Fase 3, 2026-12-27). No editar 
 | DELETE | `/api/memory/:id` | autenticada | server/routes/studio.ts:485 |
 | PATCH | `/api/memory/:id` | autenticada | server/routes/studio.ts:468 |
 | GET | `/api/memory/search` | autenticada | server/routes/studio.ts:422 |
-| GET | `/api/providers` | autenticada | server/routes/providers.ts:370 |
-| POST | `/api/providers` | autenticada | server/routes/providers.ts:583 |
-| DELETE | `/api/providers/:name` | autenticada | server/routes/providers.ts:795 |
-| POST | `/api/providers/:name/keys` | autenticada | server/routes/providers.ts:696 |
-| DELETE | `/api/providers/:name/keys/:keyId` | autenticada | server/routes/providers.ts:748 |
-| PATCH | `/api/providers/:name/keys/:keyId` | autenticada | server/routes/providers.ts:724 |
-| POST | `/api/providers/:name/keys/:keyId/test` | autenticada | server/routes/providers.ts:770 |
-| POST | `/api/providers/:name/reset-health` | autenticada | server/routes/providers.ts:389 |
-| GET | `/api/providers/catalog` | autenticada | server/routes/providers.ts:473 |
-| POST | `/api/providers/discover` | autenticada | server/routes/providers.ts:561 |
-| POST | `/api/providers/health-check` | autenticada | server/routes/providers.ts:407 |
-| GET | `/api/providers/live-catalog` | autenticada | server/routes/providers.ts:495 |
-| POST | `/api/providers/live-catalog/approve` | autenticada | server/routes/providers.ts:510 |
-| POST | `/api/providers/live-catalog/dismiss` | autenticada | server/routes/providers.ts:549 |
+| GET | `/api/providers` | autenticada | server/routes/providers.ts:371 |
+| POST | `/api/providers` | autenticada | server/routes/providers.ts:595 |
+| DELETE | `/api/providers/:name` | autenticada | server/routes/providers.ts:807 |
+| POST | `/api/providers/:name/keys` | autenticada | server/routes/providers.ts:708 |
+| DELETE | `/api/providers/:name/keys/:keyId` | autenticada | server/routes/providers.ts:760 |
+| PATCH | `/api/providers/:name/keys/:keyId` | autenticada | server/routes/providers.ts:736 |
+| POST | `/api/providers/:name/keys/:keyId/test` | autenticada | server/routes/providers.ts:782 |
+| POST | `/api/providers/:name/reset-health` | autenticada | server/routes/providers.ts:401 |
+| GET | `/api/providers/catalog` | autenticada | server/routes/providers.ts:485 |
+| POST | `/api/providers/discover` | autenticada | server/routes/providers.ts:573 |
+| POST | `/api/providers/health-check` | autenticada | server/routes/providers.ts:419 |
+| GET | `/api/providers/live-catalog` | autenticada | server/routes/providers.ts:507 |
+| POST | `/api/providers/live-catalog/approve` | autenticada | server/routes/providers.ts:522 |
+| POST | `/api/providers/live-catalog/dismiss` | autenticada | server/routes/providers.ts:561 |
 | DELETE | `/api/providers/local-bridge/session` | autenticada | server/localBridge.ts:558 |
 | POST | `/api/providers/local-bridge/session` | autenticada | server/localBridge.ts:542 |
 | GET | `/api/providers/local-bridge/status` | autenticada | server/localBridge.ts:537 |
-| POST | `/api/providers/models` | autenticada | server/routes/providers.ts:861 |
-| GET | `/api/providers/resilience` | autenticada | server/routes/providers.ts:384 |
-| PATCH | `/api/providers/resilience/budget` | autenticada | server/routes/providers.ts:456 |
-| POST | `/api/providers/rotate-key` | autenticada | server/routes/providers.ts:666 |
-| POST | `/api/providers/sync` | autenticada | server/routes/providers.ts:623 |
-| POST | `/api/providers/test` | autenticada | server/routes/providers.ts:808 |
+| GET | `/api/providers/local-status` | autenticada | server/routes/providers.ts:387 |
+| POST | `/api/providers/models` | autenticada | server/routes/providers.ts:873 |
+| GET | `/api/providers/resilience` | autenticada | server/routes/providers.ts:396 |
+| PATCH | `/api/providers/resilience/budget` | autenticada | server/routes/providers.ts:468 |
+| POST | `/api/providers/rotate-key` | autenticada | server/routes/providers.ts:678 |
+| POST | `/api/providers/sync` | autenticada | server/routes/providers.ts:635 |
+| POST | `/api/providers/test` | autenticada | server/routes/providers.ts:820 |
 | GET | `/api/repos` | autenticada | server/routes/repos.ts:40 |
 | DELETE | `/api/repos/:id` | autenticada | server/routes/repos.ts:418 |
 | POST | `/api/repos/activate` | autenticada | server/routes/repos.ts:374 |
@@ -376,9 +377,9 @@ Generado por `node scripts/route-inventory.mjs` (Fase 3, 2026-12-27). No editar 
 | POST | `/api/tasks/:id/reassign` | autenticada | server/routes/studio.ts:685 |
 | POST | `/api/tasks/:id/resume` | autenticada | server/routes/studio.ts:578 |
 | POST | `/api/tasks/:id/retry` | autenticada | server/routes/studio.ts:614 |
-| GET | `/api/vault/audit` | autenticada | server/routes/providers.ts:69 |
-| POST | `/api/vault/seal` | autenticada | server/routes/providers.ts:83 |
-| GET | `/api/vault/status` | autenticada | server/routes/providers.ts:46 |
+| GET | `/api/vault/audit` | autenticada | server/routes/providers.ts:70 |
+| POST | `/api/vault/seal` | autenticada | server/routes/providers.ts:84 |
+| GET | `/api/vault/status` | autenticada | server/routes/providers.ts:47 |
 | POST | `/api/vault/zk/cancel` | autenticada | server/routes/zkVault.ts:221 |
 | POST | `/api/vault/zk/change-passphrase` | autenticada | server/routes/zkVault.ts:313 |
 | POST | `/api/vault/zk/confirm` | autenticada | server/routes/zkVault.ts:181 |

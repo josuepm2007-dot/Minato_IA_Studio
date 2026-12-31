@@ -1162,3 +1162,8 @@ Remote `origin` normalizado como identidad canónica del `repo_scope` de leccion
 
 - 410/404: Inválido persistente en servidor; reemplazar clave/guardar proveedor ya no revive retirados; solo reactivación manual o revalidación explícita respondiendo él mismo.
 - Contexto demasiado grande: reintento recortado bajo el límite TPM declarado. Saturación 503 enfría el modelo aunque haya claves sanas; salto a otro gratis Fase 31. Clave inválida (frase Pollinations incluida) aísla persistente hasta reemplazo. Pruebas 5.
+
+## Fase 50 · Ollama local de verdad (local, sin publicar, 2026-12-30)
+
+- Sonda real `/api/tags` (loopback validado, latencia, modelos instalados) antes de elegir respaldos Fase 31: Ollama encendido entra verificado sin gastar claves; apagado/no instalado/sin modelos se declara honesto y MINATO no instala nada.
+- Ruta `GET /api/providers/local-status` (412 rutas), estado con segundos en Proveedores → Locales, preset/catálogo ligeros `qwen2.5-coder:3b` para ~7,5 GiB de RAM. Pruebas 6.
