@@ -5,6 +5,10 @@
 > en el README y en los informes del repositorio; no consta una fecha de
 > publicación verificable para cada una, por lo que no se les asigna fecha.
 
+## Fase 47 · Presupuesto de archivos (2026-12-30)
+
+- **Fase 47 (local, sin publicar; versión 5.2.0)**: Chat Global declara antes de escribir un presupuesto de archivos nuevos según complejidad y tipo de petición (página ≤10, 3D ≤8, fullstack 24, enterprise 48; techo duro 1,5× y techo de carpetas nuevas), en el plan compartido que lee cada agente, con la regla de pocos archivos sólidos y comentados (cabecera por archivo, helpers/tipos/subcomponentes en el archivo que los usa). La guarda `file_budget_guard` avisa sobre el techo blando y bloquea crear otro archivo sobre el duro o dispersar carpetas con el presupuesto superado, pidiendo fusionar en un archivo existente. Editar existentes nunca cuenta; fundación, contrato congelado y pruebas están exentos. Un proyecto grande legítimo no queda atrapado: si el objetivo pide escala grande o un número de archivos, el techo se amplía y queda declarado en el plan. Pruebas `tests/fase47PresupuestoArchivos.test.ts` (6). Limitaciones: el conteo reserva el archivo al pasar la guarda (si otra guarda posterior lo bloquea, igual contó); el presupuesto es por corrida, no por proyecto acumulado; no fusiona automáticamente archivos ya dispersos de proyectos viejos.
+
 ## Fase 46 · Puente, proyectos y warnings (2026-12-30)
 
 - **Fase 46 (local, sin publicar; versión 5.2.0)**: el parser JSON global ya no consume el cuerpo de `/live-preview` (llegaba vacío al backend del proyecto; TaskFlow veía `title`/`priority` undefined), Proyectos re-escanea carpetas al listar sin reiniciar, y warnings conocidos de Node (`ExperimentalWarning` SQLite, deprecaciones) se clasifican como aviso y no como causa de error. Pruebas `tests/fase46PuenteProyectos.test.ts` (4).

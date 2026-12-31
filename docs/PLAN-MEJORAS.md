@@ -1149,3 +1149,7 @@ Remote `origin` normalizado como identidad canónica del `repo_scope` de leccion
 ## Fase 46 · Puente, proyectos y warnings (local, sin publicar, 2026-12-30)
 
 - Puente preview sin perder JSON, re-escaneo de Proyectos al listar, warnings conocidos como aviso. Pruebas 4.
+
+## Fase 47 · Presupuesto de archivos (local, sin publicar, 2026-12-30)
+
+- Techo de archivos/carpetas nuevos por complejidad y tipo, declarado en el plan antes de escribir; guarda avisa/bloquea dispersión; editar existentes y fundación/contrato/pruebas exentos; escala grande explícita amplía el techo declarado. Pruebas 6.

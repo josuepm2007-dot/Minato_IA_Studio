@@ -31,6 +31,7 @@ import {
   parseFrozenContract,
   parseFrozenContractBlock,
 } from './frozenContract.ts';
+import { computeFileBudget, formatFileBudgetSection } from './fileBudget.ts';
 
 export const SHARED_FILE_OWNER_CANDIDATES = [
   'package.json',
@@ -54,6 +55,9 @@ export function buildSharedRunPlan(input: {
   members: AutonomousTeamMemberPlan[];
   /** Nombre legible por agentId; si falta se usa el del member plan. */
   agentNames?: Record<string, string>;
+  /** Fase 47: complejidad/tipo para el presupuesto de archivos. */
+  complexity?: 'simple' | 'moderate' | 'complex';
+  requestKind?: string;
 }): SharedRunPlan {
   const nameOf = (m: AutonomousTeamMemberPlan) =>
     input.agentNames?.[m.agentId] || m.agentName || m.agentId;
@@ -242,6 +246,12 @@ export function buildSharedRunPlan(input: {
         : []),
     ],
     frozenContract,
+    // Fase 47: techo de archivos declarado antes de escribir.
+    fileBudget: computeFileBudget({
+      objective: input.objective,
+      complexity: input.complexity,
+      requestKind: input.requestKind,
+    }),
   };
 }
 
@@ -253,6 +263,18 @@ export function formatSharedRunPlanForAgent(plan: SharedRunPlan, selfAgentId: st
     ...(plan.topology ? [`Topología (Fase 17): ${plan.topology}${plan.foundationAgentIds?.length ? ` · fundación primero: ${plan.foundationAgentIds.join(', ')}` : ''}`] : []),
     ...((plan.planReviewIssues || []).map((i) => `Revisión de plan: ${i.detail}`)),
     ...formatFrozenContractSection(plan, selfAgentId),
+    ...(plan.fileBudget
+      ? formatFileBudgetSection(
+          plan.fileBudget,
+          Array.from(
+            new Set(
+              plan.tasks.flatMap((t) =>
+                t.ownedPaths.filter((p) => !p.includes('*'))
+              )
+            )
+          )
+        )
+      : []),
     '',
     'TAREAS, DUEÑOS Y ESTADO:',
   ];

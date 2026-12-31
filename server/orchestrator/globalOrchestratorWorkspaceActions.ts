@@ -36,6 +36,7 @@ import {
 } from './minimalScopeGuards.ts';
 import { extractNamedInstructionPaths } from './autonomousDirector.ts';
 import { decideStagedMerge, hashContent } from './coordinationPhysical.ts';
+import { evaluateNewFileAgainstBudget } from './fileBudget.ts';
 
 export abstract class GlobalOrchestratorWorkspaceActionsLayer extends GlobalOrchestratorToolchainsLayer {
   protected applyWorkspaceActionsForAgent(
@@ -436,6 +437,47 @@ export abstract class GlobalOrchestratorWorkspaceActionsLayer extends GlobalOrch
               summary: ownership.reason || `Archivo de otro dueño bloqueado: ${normItemPath}`,
             });
             continue;
+          }
+        }
+        // Fase 47: presupuesto de archivos. Crear archivos nuevos más
+        // allá del techo duro se bloquea con motivo (fusionar en un
+        // archivo existente comentado); editar existentes nunca cuenta
+        // y un proyecto grande explícito ya trae el techo ampliado.
+        if (incrementalOpts?.sharedPlan?.fileBudget && fileItem.action !== 'delete') {
+          const budget = incrementalOpts.sharedPlan.fileBudget;
+          const isExisting = fs.existsSync(path.join(projectPath, ...normItemPath.split('/')));
+          const decision = evaluateNewFileAgainstBudget({
+            budget,
+            candidatePath: normItemPath,
+            isExisting,
+          });
+          if (decision.decision === 'block') {
+            logs.push({
+              id: `tool-${crypto.randomUUID().slice(0, 8)}`,
+              timestamp: new Date().toISOString(),
+              agentId: agent.id,
+              agentName: agent.name,
+              tool: 'file_budget_guard',
+              target: fileItem.path,
+              status: 'blocked',
+              summary: decision.reason,
+            });
+            continue;
+          }
+          if (!isExisting && !budget.reservedNewFiles.includes(normItemPath)) {
+            budget.reservedNewFiles.push(normItemPath);
+          }
+          if (decision.decision === 'warn') {
+            logs.push({
+              id: `tool-${crypto.randomUUID().slice(0, 8)}`,
+              timestamp: new Date().toISOString(),
+              agentId: agent.id,
+              agentName: agent.name,
+              tool: 'file_budget_guard',
+              target: fileItem.path,
+              status: 'ok',
+              summary: decision.reason,
+            });
           }
         }
         // Fase 14.9: en modo Arreglar con archivos nombrados, nada de

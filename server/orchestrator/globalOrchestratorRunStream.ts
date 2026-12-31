@@ -1761,6 +1761,8 @@ export abstract class GlobalOrchestratorRunStreamLayer extends GlobalOrchestrato
         runId,
         objective: input.instruction,
         members: structuredPlan.participatingAgents,
+        complexity: structuredPlan.complexityLevel,
+        requestKind: structuredPlan.requestKind,
       });
       structuredPlan.sharedPlan = sharedPlan;
       // Fase 35 · integración determinista de la ronda final: las

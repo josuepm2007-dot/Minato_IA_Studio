@@ -1421,6 +1421,18 @@ export interface SharedRunPlan {
    * validado con Zod, firmado por Arquitecto/API). `sin_firmante` =
    * hay consumidores pero ningún Arquitecto/API en el equipo: no se
    * inventa un firmante y queda declarado en el plan. */
+  /** Fase 47: presupuesto de archivos nuevos de la corrida (pocos
+   * archivos sólidos y comentados); la guarda de escritura lo cumple. */
+  fileBudget?: {
+    complexity: 'simple' | 'moderate' | 'complex';
+    requestKind?: string;
+    maxNewFiles: number;
+    hardMaxNewFiles: number;
+    maxNewFolders: number;
+    explicitLarge: boolean;
+    rationale: string;
+    reservedNewFiles: string[];
+  };
   frozenContract?: {
     artifactPath: string;
     status: 'pendiente' | 'congelado' | 'sin_firmante';
