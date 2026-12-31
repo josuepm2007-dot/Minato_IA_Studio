@@ -1171,3 +1171,7 @@ Remote `origin` normalizado como identidad canónica del `repo_scope` de leccion
 ## Fase 51 · Métricas por corrida (local, sin publicar, 2026-12-30)
 
 - Historial → vista por corrida: duración total (reloj de pared o suma de agentes declarada), agente más lento y bloqueados en la cabecera; al abrir, tabla por agente con modelo/proveedor, tiempo, estado y dónde se bloqueó con causa corta. Nuevo `shared/runMetrics.ts`, solo lectura del historial ya guardado; no toca lógica de agentes. Pruebas 6.
+
+## Fase 52 · CI verde 43 a 50 (local, sin publicar, 2026-12-30)
+
+- Verificación documentada, sin cambios de código ni de workflow: los runs de GitHub Actions (workflow `CI`) de los commits publicados de las Fases 43 a 50 están todos en verde (`completed`/`success`, intento 1): 43 `40fb85d` run 62, 44 `537f897` run 63, 45 `9bff5dd` run 64, 46 `def20da` run 65, 47 `335aca9` run 66, 48 `c607502` run 67, 49 `877c4dd` run 68, 50 `00f05e1` run 69. Revisado contra la API pública de Actions el 2026-12-30 (noche America/Guayaquil); sin re-ejecutar runs ni revisar logs de runs verdes.

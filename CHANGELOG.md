@@ -5,6 +5,10 @@
 > en el README y en los informes del repositorio; no consta una fecha de
 > publicación verificable para cada una, por lo que no se les asigna fecha.
 
+## Fase 52 · CI verde 43 a 50 (2026-12-30)
+
+- **Fase 52 (local, sin publicar; versión 5.2.0)**: verificación documentada, sin cambios de código. Se revisó el estado real de GitHub Actions (workflow `CI`, `.github/workflows/ci.yml`) de los commits publicados de las Fases 43 a 50 y **los 8 están en verde** (`status: completed`, `conclusion: success`, intento 1): Fase 43 `40fb85d` run 62, Fase 44 `537f897` run 63, Fase 45 `9bff5dd` run 64, Fase 46 `def20da` run 65, Fase 47 `335aca9` run 66, Fase 48 `c607502` run 67, Fase 49 `877c4dd` run 68 y Fase 50 `00f05e1` run 69. Sin rojos que arreglar: no se tocó código ni el workflow. Limitación: la verificación es del estado que reporta la API pública de Actions al momento de revisar (2026-12-30, noche America/Guayaquil); no se re-ejecutó ningún run ni se revisaron logs de runs verdes.
+
 ## Fase 51 · Métricas por corrida (2026-12-30)
 
 - **Fase 51 (local, sin publicar; versión 5.2.0)**: Historial → vista por corrida muestra cuánto tardó cada agente, qué modelo/proveedor usó y dónde se bloqueó. Cabecera de cada corrida: duración total (reloj de pared primer inicio → último fin; si las fechas no constan, suma de agentes declarada como tal), agente más lento con su tiempo y agentes bloqueados por nombre. Al abrir la corrida, tabla por agente (ordenada del más lento al más rápido) con modelo/proveedor usados sin duplicar, tiempo total y reintentos, peor estado y «dónde se bloqueó» (etapa · archivo + causa corta de una línea). Nuevo `shared/runMetrics.ts` (`summarizeRunMetrics`, `formatRunDuration` siempre con unidad: ms, s o min). Solo lectura de los registros que el historial ya guardaba; **no toca la lógica de agentes** ni añade rutas (412). Pruebas `tests/fase51MetricasCorrida.test.ts` (6). Limitaciones: las métricas salen de los registros cargados en pantalla (tope de grupo declarado en la vista); un agente sin registro en la corrida no aparece; la causa es la primera línea del error guardado, acotada.
