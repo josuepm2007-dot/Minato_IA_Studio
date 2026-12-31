@@ -689,6 +689,9 @@ export abstract class WorkspaceManagerProjectsLayer extends WorkspaceManagerCore
     }
   ): ProjectRecord[] {
     const state = this.getOrCreateOwnerState(ownerUid);
+    // Fase 46: re-escanear carpetas al listar; un proyecto creado por
+    // fuera con MINATO corriendo aparece sin reiniciar.
+    this.discoverSandboxProjectsForState(state);
     let items = state.projects.map((p) => {
       let localExists = false;
       try {

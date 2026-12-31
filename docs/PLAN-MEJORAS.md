@@ -1145,3 +1145,7 @@ Remote `origin` normalizado como identidad canónica del `repo_scope` de leccion
 - «Actualizar ahora» solo con confirmación explícita que declara qué pasará (`confirm: true`) y re-comprobación fresca en el servidor. Con cambios locales sin guardar bloquea listándolos (nunca pull encima ni reset/checkout/stash automático); solo `git pull --ff-only`, divergencia bloquea; sin git/clon/remote/upstream/red, estado honesto sin fingir.
 - Solo la raíz detectada de MINATO (package.json + toplevel git), nunca proyectos del usuario ni rutas del cliente; `execFile` sin shell, argumentos fijos, timeouts. Tras el ff declara commits/archivos/dependencias y el reinicio manual exacto (Ctrl+C + `npm run dev` + recargar); no se finge reinicio automático.
 - Pruebas `tests/fase45Actualizador.test.ts` (12, repos git temporales reales). Limitación: solo `origin` y rama actual; untracked bloquea aunque el pull no lo tocara; credenciales interactivas del remoto se resuelven en terminal; el código nuevo corre tras el reinicio manual.
+
+## Fase 46 · Puente, proyectos y warnings (local, sin publicar, 2026-12-30)
+
+- Puente preview sin perder JSON, re-escaneo de Proyectos al listar, warnings conocidos como aviso. Pruebas 4.

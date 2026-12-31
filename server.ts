@@ -192,7 +192,14 @@ app.use('/api', (req, res, next) => {
   next();
 });
 
-app.use(express.json({ limit: '5mb' }));
+// Fase 46: el parser global no debe consumir el cuerpo de /live-preview;
+// el puente reenvía el stream al backend del proyecto y un JSON ya
+// parseado aquí llegaba vacío (TaskFlow: Zod veía title undefined).
+const jsonBodyParser = express.json({ limit: '5mb' });
+app.use((req, res, next) => {
+  if (req.path.startsWith('/live-preview')) { next(); return; }
+  jsonBodyParser(req, res, next);
+});
 
 // Normalize malformed JSON payload errors cleanly to HTTP 400
 app.use(

@@ -31,6 +31,16 @@ export interface BackendErrorCause {
     | 'generic';
 }
 
+/** Fase 46: warnings conocidos de Node, aviso y no error. */
+export const KNOWN_WARNING_RX =
+  /ExperimentalWarning|DeprecationWarning|--trace-warnings|SQLite is an experimental feature/i;
+export function isKnownWarningLine(line: string): boolean {
+  return KNOWN_WARNING_RX.test(String(line || ''));
+}
+export function stripKnownWarnings(raw: string): string {
+  return String(raw || '').split(/\r?\n/).filter((l) => !isKnownWarningLine(l)).join('\n');
+}
+
 const STACK_TAIL_RX =
   /^\s*at\s|onImport\.tracePromise|asyncRunEntryPointWithESMLoader|^Node\.js v\d|^\s*\^+\s*$|ModuleJob\.run|node:internal\//;
 
@@ -77,7 +87,7 @@ export function formatBackendStartError(
   rawError: string,
   opts?: { projectRoot?: string; fallback?: string }
 ): BackendErrorCause {
-  const lines = cleanLines(rawError);
+  const lines = cleanLines(stripKnownWarnings(rawError));
   const useful = lines.filter((l) => !STACK_TAIL_RX.test(l));
   const location = extractLocation(lines, opts?.projectRoot);
   const text = lines.join('\n');
