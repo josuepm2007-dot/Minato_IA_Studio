@@ -4,9 +4,9 @@ Generado por `node scripts/route-inventory.mjs` (Fase 3, 2026-12-27). No editar 
 
 ## Resumen
 
-- Rutas declaradas: **412** (DELETE 21, GET 149, PATCH 9, POST 230, PUT 3).
+- Rutas declaradas: **414** (DELETE 21, GET 150, PATCH 9, POST 231, PUT 3).
 - admin: **2**
-- autenticada: **398**
+- autenticada: **400**
 - pública: **9**
 - token: **3**
 - Middleware con token propio fuera del conteo: `ALL /live-preview/*` (token de vista previa firmado, TTL 2 h, aislamiento por proyecto; `createLivePreviewMiddleware` en `server/routes/liveStudio.ts`).
@@ -235,34 +235,36 @@ Generado por `node scripts/route-inventory.mjs` (Fase 3, 2026-12-27). No editar 
 | POST | `/api/global-sessions` | autenticada | server/routes/globalChat.ts:333 |
 | DELETE | `/api/global-sessions/:id` | autenticada | server/routes/globalChat.ts:346 |
 | GET | `/api/health` | pública | server.ts:425 |
-| GET | `/api/intelligence/checkpoints` | autenticada | server/routes/intelligence.ts:1213 |
-| POST | `/api/intelligence/client-error` | autenticada | server/routes/intelligence.ts:677 |
-| POST | `/api/intelligence/db/design` | autenticada | server/routes/intelligence.ts:1260 |
+| GET | `/api/intelligence/checkpoints` | autenticada | server/routes/intelligence.ts:1232 |
+| POST | `/api/intelligence/client-error` | autenticada | server/routes/intelligence.ts:696 |
+| POST | `/api/intelligence/db/design` | autenticada | server/routes/intelligence.ts:1279 |
 | GET | `/api/intelligence/doctor` | autenticada | server/routes/intelligence.ts:110 |
 | GET | `/api/intelligence/doctor/real-probe-plan` | autenticada | server/routes/intelligence.ts:220 |
-| GET | `/api/intelligence/error-vault` | autenticada | server/routes/intelligence.ts:802 |
-| POST | `/api/intelligence/error-vault` | autenticada | server/routes/intelligence.ts:956 |
-| GET | `/api/intelligence/error-vault/:id` | autenticada | server/routes/intelligence.ts:883 |
-| PATCH | `/api/intelligence/error-vault/:id` | autenticada | server/routes/intelligence.ts:901 |
-| GET | `/api/intelligence/error-vault/export` | autenticada | server/routes/intelligence.ts:847 |
-| GET | `/api/intelligence/executions` | autenticada | server/routes/intelligence.ts:336 |
-| POST | `/api/intelligence/executions/clear` | autenticada | server/routes/intelligence.ts:436 |
-| GET | `/api/intelligence/executions/clear-preview` | autenticada | server/routes/intelligence.ts:430 |
-| POST | `/api/intelligence/executions/event` | autenticada | server/routes/intelligence.ts:523 |
-| GET | `/api/intelligence/executions/export` | autenticada | server/routes/intelligence.ts:451 |
-| GET | `/api/intelligence/executions/stream` | autenticada | server/routes/intelligence.ts:585 |
-| GET | `/api/intelligence/export` | autenticada | server/routes/intelligence.ts:1104 |
-| GET | `/api/intelligence/gemini-package` | autenticada | server/routes/intelligence.ts:1156 |
-| POST | `/api/intelligence/languages/audit` | autenticada | server/routes/intelligence.ts:1228 |
+| GET | `/api/intelligence/error-vault` | autenticada | server/routes/intelligence.ts:821 |
+| POST | `/api/intelligence/error-vault` | autenticada | server/routes/intelligence.ts:975 |
+| GET | `/api/intelligence/error-vault/:id` | autenticada | server/routes/intelligence.ts:902 |
+| PATCH | `/api/intelligence/error-vault/:id` | autenticada | server/routes/intelligence.ts:920 |
+| GET | `/api/intelligence/error-vault/export` | autenticada | server/routes/intelligence.ts:866 |
+| GET | `/api/intelligence/executions` | autenticada | server/routes/intelligence.ts:355 |
+| POST | `/api/intelligence/executions/clear` | autenticada | server/routes/intelligence.ts:455 |
+| GET | `/api/intelligence/executions/clear-preview` | autenticada | server/routes/intelligence.ts:449 |
+| POST | `/api/intelligence/executions/event` | autenticada | server/routes/intelligence.ts:542 |
+| GET | `/api/intelligence/executions/export` | autenticada | server/routes/intelligence.ts:470 |
+| GET | `/api/intelligence/executions/stream` | autenticada | server/routes/intelligence.ts:604 |
+| GET | `/api/intelligence/export` | autenticada | server/routes/intelligence.ts:1123 |
+| GET | `/api/intelligence/gemini-package` | autenticada | server/routes/intelligence.ts:1175 |
+| POST | `/api/intelligence/languages/audit` | autenticada | server/routes/intelligence.ts:1247 |
 | GET | `/api/intelligence/logs` | autenticada | server/routes/intelligence.ts:285 |
-| GET | `/api/intelligence/logs/:id` | autenticada | server/routes/intelligence.ts:663 |
-| GET | `/api/intelligence/logs/stream` | autenticada | server/routes/intelligence.ts:628 |
-| GET | `/api/intelligence/native-engine` | autenticada | server/routes/intelligence.ts:1365 |
-| POST | `/api/intelligence/native-engine/batch-hash` | autenticada | server/routes/intelligence.ts:1388 |
-| POST | `/api/intelligence/native-engine/json-diff` | autenticada | server/routes/intelligence.ts:1430 |
-| POST | `/api/intelligence/native-engine/probe` | autenticada | server/routes/intelligence.ts:1373 |
-| POST | `/api/intelligence/repair` | autenticada | server/routes/intelligence.ts:1034 |
-| POST | `/api/intelligence/repair/preview` | autenticada | server/routes/intelligence.ts:1009 |
+| GET | `/api/intelligence/logs/:id` | autenticada | server/routes/intelligence.ts:682 |
+| POST | `/api/intelligence/logs/clear-old` | autenticada | server/routes/intelligence.ts:344 |
+| GET | `/api/intelligence/logs/clear-preview` | autenticada | server/routes/intelligence.ts:338 |
+| GET | `/api/intelligence/logs/stream` | autenticada | server/routes/intelligence.ts:647 |
+| GET | `/api/intelligence/native-engine` | autenticada | server/routes/intelligence.ts:1384 |
+| POST | `/api/intelligence/native-engine/batch-hash` | autenticada | server/routes/intelligence.ts:1407 |
+| POST | `/api/intelligence/native-engine/json-diff` | autenticada | server/routes/intelligence.ts:1449 |
+| POST | `/api/intelligence/native-engine/probe` | autenticada | server/routes/intelligence.ts:1392 |
+| POST | `/api/intelligence/repair` | autenticada | server/routes/intelligence.ts:1053 |
+| POST | `/api/intelligence/repair/preview` | autenticada | server/routes/intelligence.ts:1028 |
 | POST | `/api/intelligence/update/apply` | admin | server/routes/intelligence.ts:264 |
 | GET | `/api/intelligence/update/status` | admin | server/routes/intelligence.ts:249 |
 | POST | `/api/knowledge/index` | autenticada | server/routes/knowledge.ts:42 |

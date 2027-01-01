@@ -333,6 +333,25 @@ export function createIntelligenceRouter(params: {
     });
   });
 
+  // Fase 61: limpiar registros viejos con conteo exacto, confirmación
+  // explícita y respaldo previo en el servidor.
+  router.get('/logs/clear-preview', (req, res) => {
+    const ownerUid = resolveStrictVaultOwnerUid(req);
+    if (!ownerUid) { res.status(401).json({ error: 'Sesión autenticada requerida.' }); return; }
+    res.json({ ok: true, ...supervisor.logs.oldIncidentsPreview(ownerUid) });
+  });
+
+  router.post('/logs/clear-old', (req, res) => {
+    const ownerUid = resolveStrictVaultOwnerUid(req);
+    if (!ownerUid) { res.status(401).json({ error: 'Sesión autenticada requerida.' }); return; }
+    if ((req.body as { confirm?: unknown })?.confirm !== true) {
+      res.status(400).json({ error: 'Falta confirmación explícita para limpiar registros viejos.' });
+      return;
+    }
+    const result = supervisor.logs.clearOldIncidents(ownerUid);
+    res.json({ ok: true, ...result, stats: supervisor.logs.getStatsSummary(ownerUid) });
+  });
+
   router.get('/executions', (req, res) => {
     const ownerUid = resolveOwnerUid(req);
     const rawOutcome = typeof req.query.outcome === 'string' ? req.query.outcome : '';

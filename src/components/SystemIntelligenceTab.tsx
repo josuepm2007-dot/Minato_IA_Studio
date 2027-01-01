@@ -12,6 +12,7 @@ import {
   Search,
   ShieldAlert,
   ShieldCheck,
+  Stethoscope,
   Terminal,
   Wrench,
 } from 'lucide-react';
@@ -29,7 +30,7 @@ import type {
   TaskCheckpointRecord,
 } from '../types';
 import { apiFetch, readJsonResponse, requestServerApproval } from '../utils/http';
-import { DoctorPanel } from './DoctorPanel';
+import { DoctorPanel, DoctorSummaryBar } from './DoctorPanel';
 import { SelfUpdatePanel } from './SelfUpdatePanel';
 import type { SavedProviderRecord } from '../utils/providerStorage';
 
@@ -47,7 +48,7 @@ interface SystemIntelligenceTabProps {
   onStatusMessage: (msg: string) => void;
 }
 
-type SubView = 'logs' | 'reports' | 'diagnostics';
+type SubView = 'doctor' | 'logs' | 'reports' | 'diagnostics';
 
 const SEVERITY_STYLE: Record<IntelligenceSeverity, string> = {
   info: 'border-sky-500/30 bg-sky-500/10 text-sky-300',
@@ -285,6 +286,56 @@ export function SystemIntelligenceTab({
       );
     } finally {
       setRepairBusy(false);
+    }
+  };
+
+  // Fase 61: limpiar registros viejos con conteo exacto antes,
+  // confirmación explícita y respaldo previo en el servidor.
+  const [clearOldBusy, setClearOldBusy] = useState(false);
+  const handleClearOldLogs = async () => {
+    if (clearOldBusy) return;
+    setClearOldBusy(true);
+    try {
+      const previewRes = await apiFetch('/api/intelligence/logs/clear-preview');
+      const preview = await readJsonResponse<{
+        oldCount: number;
+        total: number;
+        kept: number;
+        criterion: string;
+      }>(previewRes, 'No se pudo contar los registros viejos.');
+      if (preview.oldCount === 0) {
+        await onAlert(
+          'Sin registros viejos',
+          `No hay nada que limpiar: ${preview.criterion}. Total actual: ${preview.total}.`
+        );
+        return;
+      }
+      const ok = await onConfirm(
+        'Limpiar registros viejos',
+        `Se borrarán exactamente ${preview.oldCount} registro(s) de ${preview.total}; quedan ${preview.kept}. Criterio: ${preview.criterion}. Antes de borrar se guarda un respaldo/exportación en el servidor. ¿Continuar?`,
+        'warning'
+      );
+      if (!ok) return;
+      const res = await apiFetch('/api/intelligence/logs/clear-old', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ confirm: true }),
+      });
+      const data = await readJsonResponse<{ deleted: number; backupFile: string | null }>(
+        res,
+        'No se pudieron limpiar los registros viejos.'
+      );
+      onStatusMessage(
+        `Registros viejos limpiados: ${data.deleted}. Respaldo previo: ${data.backupFile ?? 'sin respaldo'}.`
+      );
+      await fetchLogs();
+    } catch (err) {
+      await onAlert(
+        'Limpiar registros viejos',
+        err instanceof Error ? err.message : String(err)
+      );
+    } finally {
+      setClearOldBusy(false);
     }
   };
 
@@ -570,12 +621,22 @@ export function SystemIntelligenceTab({
               MINATO SYSTEM INTELLIGENCE
             </h2>
             <p className="text-[12px] text-slate-400">
-              Supervisor Autónomo · Centro de Registros · Autorreparación · Diagnóstico Multilenguaje & DB
+              Doctor · Supervisor Autónomo · Centro de Registros · Autorreparación · Diagnóstico Multilenguaje & DB
             </p>
           </div>
         </div>
 
         <div className="flex flex-wrap items-center gap-2 text-[12px]">
+          <button
+            type="button"
+            onClick={() => setSubView('doctor')}
+            className={`btn-base py-1.5 ${
+              subView === 'doctor' ? 'btn-primary' : 'text-slate-300'
+            }`}
+          >
+            <Stethoscope size={13} />
+            Doctor
+          </button>
           <button
             type="button"
             onClick={() => setSubView('logs')}
@@ -612,6 +673,17 @@ export function SystemIntelligenceTab({
       {/* Body */}
       <div className="min-h-0 flex-1 overflow-y-auto px-5 py-4">
         <div className="mx-auto max-w-[1550px] space-y-4">
+          {subView !== 'doctor' && (
+            <DoctorSummaryBar
+              activeProjectPath={activeProjectPath}
+              onOpen={() => setSubView('doctor')}
+            />
+          )}
+
+          {subView === 'doctor' && (
+            <DoctorPanel activeProjectPath={activeProjectPath} autoRun />
+          )}
+
           {subView === 'logs' && (
             <>
               {/* KPI Strip */}
@@ -752,6 +824,39 @@ export function SystemIntelligenceTab({
                     Monitor en tiempo real (cada 5s)
                   </label>
                   <div className="flex flex-wrap items-center gap-2">
+                    {(() => {
+                      const activeFilters = [
+                        searchFilter,
+                        agentFilter,
+                        providerFilter,
+                        modelFilter,
+                        errorTypeFilter,
+                        severityFilter,
+                        statusFilter,
+                      ].filter((v) => v.trim()).length;
+                      return (
+                        <span
+                          className={`rounded border px-2 py-1 text-[11px] font-semibold ${
+                            activeFilters === 0
+                              ? 'border-emerald-500/35 bg-emerald-500/10 text-emerald-300'
+                              : 'border-amber-500/35 bg-amber-500/10 text-amber-300'
+                          }`}
+                        >
+                          {activeFilters === 0
+                            ? 'Sin filtros activos'
+                            : `${activeFilters} filtro(s) activo(s)`}
+                        </span>
+                      );
+                    })()}
+                    <button
+                      type="button"
+                      disabled={clearOldBusy}
+                      onClick={() => void handleClearOldLogs()}
+                      className="btn-base py-1.5 text-[12px] text-amber-300"
+                    >
+                      {clearOldBusy ? <Loader2 size={12} className="animate-spin" /> : null}
+                      Limpiar registros viejos
+                    </button>
                     <button
                       type="button"
                       onClick={() => {
@@ -1266,7 +1371,6 @@ export function SystemIntelligenceTab({
 
           {subView === 'diagnostics' && (
             <>
-            <DoctorPanel activeProjectPath={activeProjectPath} />
             <SelfUpdatePanel />
             <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
               {/* Multi-language Diagnostics */}

@@ -125,9 +125,9 @@ describe('Fase 57 · Auditoría de seguridad', () => {
     }
   });
 
-  it('inventario: 412 rutas y las únicas mutantes públicas son las de auth documentadas', () => {
+  it('inventario: 414 rutas (Fase 61 sumó 2 autenticadas) y las únicas mutantes públicas son las de auth documentadas', () => {
     const inventory = read('docs/ROUTE-INVENTORY.md');
-    expect(inventory).toContain('Rutas declaradas: **412**');
+    expect(inventory).toContain('Rutas declaradas: **414**');
     const publicMutating = inventory
       .split('\n')
       .filter((line) => /^\| (POST|PUT|PATCH|DELETE) \|/.test(line))

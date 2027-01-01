@@ -5,6 +5,28 @@
 > en el README y en los informes del repositorio; no consta una fecha de
 > publicación verificable para cada una, por lo que no se les asigna fecha.
 
+## Fase 61 · Doctor a la vista (2027-01-01)
+
+- **Fase 61 (local, sin publicar; versión 5.3.0)**: el Doctor deja de
+  estar escondido tras «Multilenguaje y Arquitecto DB» en System
+  Intelligence (Josué no lo encontraba: «boton doctor??»). Botón propio
+  «Doctor» primero en la fila, barra resumen del semáforo visible al
+  entrar (consulta el Doctor determinista al montar, cero cuota y cero
+  claves; declara revisando o el error sin fingir estado) con conteos
+  ok/avisos/errores/no probados, y vista Doctor propia donde el panel
+  completo corre solo al abrirla (`autoRun`), sin segundo clic. La
+  prueba real opcional con cuota sigue aparte y con confirmación.
+  Suma aprobada el mismo día: botón «Limpiar registros viejos» con
+  conteo exacto antes, confirmación explícita y respaldo/exportación
+  previa en el servidor (`backups/intelligence-logs-viejos-*.json`;
+  si el respaldo falla no se borra); criterio declarado: viejo = sin
+  verse hace más de 7 días, hoy y recientes no se tocan, solo registros
+  del dueño. Y «Limpiar filtros» con señal visible «Sin filtros
+  activos» / «N filtro(s) activo(s)». Pruebas
+  `tests/fase61DoctorVista.test.ts` (10). Rutas 412 → 414 (2 nuevas
+  autenticadas de limpieza; prueba de inventario Fase 57 actualizada
+  con esta razón).
+
 ## Release 5.3.0 (2026-12-31)
 
 - **MINATO Beta 5.3.0 publicada** con la aprobación explícita de Josué

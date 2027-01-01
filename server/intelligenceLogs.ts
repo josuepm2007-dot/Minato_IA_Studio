@@ -444,6 +444,52 @@ export class IntelligenceLogCenter {
     return { total, bySeverity, resolved, pending, totalOccurrences, retention: this.getRetention() };
   }
 
+  // Fase 61: «viejo» = sin verse hace más de 7 días (lastSeenAt, o
+  // updatedAt/timestamp si falta). Hoy y recientes nunca se tocan.
+  static readonly OLD_INCIDENT_DAYS = 7;
+
+  private oldIncidents(ownerUid: string, nowMs: number): IntelligenceIncidentRecord[] {
+    const cutoff = nowMs - IntelligenceLogCenter.OLD_INCIDENT_DAYS * 24 * 60 * 60 * 1000;
+    return this.records.filter((r) => {
+      if (!this.matchesOwner(r, ownerUid)) return false;
+      const seen = Date.parse(r.lastSeenAt || r.updatedAt || r.timestamp);
+      return Number.isFinite(seen) && seen < cutoff;
+    });
+  }
+
+  oldIncidentsPreview(ownerUid: string, nowMs = Date.now()) {
+    const total = this.records.filter((r) => this.matchesOwner(r, ownerUid)).length;
+    const oldCount = this.oldIncidents(ownerUid, nowMs).length;
+    return {
+      oldCount,
+      total,
+      kept: total - oldCount,
+      criterion: `viejo = sin verse hace más de ${IntelligenceLogCenter.OLD_INCIDENT_DAYS} días; hoy y recientes no se tocan`,
+      cutoff: new Date(
+        nowMs - IntelligenceLogCenter.OLD_INCIDENT_DAYS * 24 * 60 * 60 * 1000
+      ).toISOString(),
+    };
+  }
+
+  clearOldIncidents(ownerUid: string, nowMs = Date.now()) {
+    const old = this.oldIncidents(ownerUid, nowMs);
+    if (old.length === 0) return { deleted: 0, backupFile: null as string | null };
+    // Respaldo/exportación previa: si no se puede respaldar, no se borra.
+    const stamp = new Date(nowMs).toISOString().replace(/[:.]/g, '-').slice(0, 19);
+    const backupFile = `intelligence-logs-viejos-${stamp}.json`;
+    atomicWriteJson(path.join(path.dirname(this.jsonPath), 'backups', backupFile), {
+      generatedAt: new Date(nowMs).toISOString(),
+      criterion: this.oldIncidentsPreview(ownerUid, nowMs).criterion,
+      totalRecords: old.length,
+      sanitized: true,
+      records: sanitizeForExport(old),
+    });
+    const oldIds = new Set(old.map((r) => r.id));
+    this.records = this.records.filter((r) => !oldIds.has(r.id));
+    this.persist();
+    return { deleted: old.length, backupFile };
+  }
+
   clearNonCriticalInfo(): number {
     const before = this.records.length;
     this.records = this.records.filter((r) => r.severity !== 'info');

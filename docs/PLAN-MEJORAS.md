@@ -1220,3 +1220,16 @@ Remote `origin` normalizado como identidad canónica del `repo_scope` de leccion
   release con la versión subida a 5.3.0 en todo el repo, tag `v5.3.0` y
   release con las notas honestas. Pendiente solo el anuncio con
   capturas reales y texto aprobado.
+
+## Fase 61 · Doctor a la vista (local, sin publicar, 2027-01-01)
+
+- [x] Botón propio «Doctor» en System Intelligence y barra resumen del
+  semáforo visible al entrar (consulta determinista al montar, sin
+  cuota); vista Doctor propia con panel en `autoRun`. Fuera de
+  «Multilenguaje y Arquitecto DB». Suma del mismo día: «Limpiar
+  registros viejos» (conteo exacto, confirmación, respaldo previo;
+  viejo = sin verse hace más de 7 días) y señal de filtros activos.
+  Pruebas 10 (`tests/fase61DoctorVista.test.ts`), rutas 412 → 414.
+- [ ] Publicar con aprobación aparte de Josué. Cola 62–65 sin ejecutar:
+  proveedores sin clave no son un problema; preview que arranca sola;
+  avisos viejos que caducan; cierre verificable de la 5.3.0.

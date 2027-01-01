@@ -1,4 +1,4 @@
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Loader2, Stethoscope } from 'lucide-react';
 import type {
   DoctorCheckStatus,
@@ -17,6 +17,10 @@ import {
   writeOverride,
 } from '../utils/modelBadges';
 
+// Fase 61 · Doctor a la vista: botón propio y resumen del semáforo
+// visible al entrar en System Intelligence (antes escondido tras
+// «Multilenguaje y Arquitecto DB»). La barra consulta solo el
+// semáforo determinista al montar: cero cuota, cero claves.
 // Fase 55 · Doctor completo: suma Ollama local real e historial al
 // semáforo de la Fase 40, sin gastar cuota ni claves.
 // Fase 40 · Doctor en un clic: autodiagnóstico determinista sin gastar
@@ -40,7 +44,24 @@ const STATUS_CLASS: Record<DoctorCheckStatus, string> = {
   not_tested: 'border-slate-500/35 bg-slate-500/10 text-slate-300',
 };
 
-export function DoctorPanel({ activeProjectPath }: { activeProjectPath: string }) {
+async function fetchDoctorReport(activeProjectPath: string): Promise<DoctorReport> {
+  const params = new URLSearchParams();
+  if (activeProjectPath) params.set('projectPath', activeProjectPath);
+  const res = await apiFetch(`/api/intelligence/doctor?${params.toString()}`);
+  const data = await readJsonResponse<{ doctor: DoctorReport }>(
+    res,
+    'El Doctor no pudo completar el autodiagnóstico.'
+  );
+  return data.doctor;
+}
+
+export function DoctorPanel({
+  activeProjectPath,
+  autoRun = false,
+}: {
+  activeProjectPath: string;
+  autoRun?: boolean;
+}) {
   const [report, setReport] = useState<DoctorReport | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -56,20 +77,22 @@ export function DoctorPanel({ activeProjectPath }: { activeProjectPath: string }
     setBusy(true);
     setError('');
     try {
-      const params = new URLSearchParams();
-      if (activeProjectPath) params.set('projectPath', activeProjectPath);
-      const res = await apiFetch(`/api/intelligence/doctor?${params.toString()}`);
-      const data = await readJsonResponse<{ doctor: DoctorReport }>(
-        res,
-        'El Doctor no pudo completar el autodiagnóstico.'
-      );
-      setReport(data.doctor);
+      setReport(await fetchDoctorReport(activeProjectPath));
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
     } finally {
       setBusy(false);
     }
   };
+
+  // Fase 61: al abrir la vista Doctor corre solo, sin segundo clic.
+  const autoRanRef = useRef(false);
+  useEffect(() => {
+    if (!autoRun || autoRanRef.current) return;
+    autoRanRef.current = true;
+    void runDoctor();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [autoRun]);
 
   // Fase 44: pedir el plan no gasta cuota; solo cuenta y avisa.
   const loadRealProbePlan = async () => {
@@ -342,6 +365,72 @@ export function DoctorPanel({ activeProjectPath }: { activeProjectPath: string }
           <p className="text-[11px] text-slate-400">{report.declarations.join(' ')}</p>
         </div>
       )}
+    </section>
+  );
+}
+
+// Fase 61: resumen del semáforo visible al entrar en System
+// Intelligence. Consulta el Doctor determinista al montar (sin cuota
+// ni claves) y declara revisando/error sin fingir un estado.
+export function DoctorSummaryBar({
+  activeProjectPath,
+  onOpen,
+}: {
+  activeProjectPath: string;
+  onOpen: () => void;
+}) {
+  const [report, setReport] = useState<DoctorReport | null>(null);
+  const [error, setError] = useState('');
+
+  useEffect(() => {
+    let alive = true;
+    setError('');
+    fetchDoctorReport(activeProjectPath)
+      .then((doctor) => {
+        if (alive) setReport(doctor);
+      })
+      .catch((err) => {
+        if (alive) setError(err instanceof Error ? err.message : String(err));
+      });
+    return () => {
+      alive = false;
+    };
+  }, [activeProjectPath]);
+
+  return (
+    <section className="surface-panel flex flex-wrap items-center gap-2 rounded-xl border px-4 py-2.5 text-[12px]">
+      <span className="flex items-center gap-1.5 font-semibold text-slate-100">
+        <Stethoscope size={14} className="text-emerald-400" />
+        Doctor
+      </span>
+      {report ? (
+        <>
+          <span
+            className={`rounded border px-2 py-0.5 font-semibold ${STATUS_CLASS[report.overall]}`}
+          >
+            General: {STATUS_LABEL[report.overall]}
+          </span>
+          <span className="text-slate-400">
+            {report.counts.ok} ok · {report.counts.warning} aviso(s) · {report.counts.error}{' '}
+            error(es) · {report.counts.not_tested} no probado(s)
+          </span>
+        </>
+      ) : error ? (
+        <span className="text-rose-300">No se pudo revisar: {error}</span>
+      ) : (
+        <span className="flex items-center gap-1.5 text-slate-400">
+          <Loader2 size={12} className="animate-spin" />
+          Revisando proveedores, Ollama, historial, bóveda y preview…
+        </span>
+      )}
+      <button
+        type="button"
+        onClick={onOpen}
+        className="btn-base btn-primary ml-auto py-1.5 text-[12px]"
+      >
+        <Stethoscope size={12} />
+        Abrir Doctor
+      </button>
     </section>
   );
 }
