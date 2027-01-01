@@ -57,6 +57,16 @@ export interface PreviewProxyDeps {
   getState: () => string;
   /** Causa útil de la última caída, si los logs la traen. */
   getCause: () => string | null;
+  /**
+   * Fase 63: arranca el backend aislado si está detenido o en error.
+   * Se llama como máximo una vez por petición; sin esta dependencia el
+   * proxy conserva el 503 honesto de la Fase 41.
+   */
+  ensureStarted?: () => Promise<{
+    state: string;
+    port?: number;
+    error?: string;
+  }>;
 }
 
 export interface PreviewProxyOptions {
@@ -249,6 +259,24 @@ export async function forwardPreviewApiRequest(
 
   let attempts = 0;
   let lastFailure: { code: string; timedOut: boolean; message: string } | null = null;
+  // Fase 63: un solo autoarranque por petición, nunca en bucle.
+  let ensureUsed = false;
+  const tryEnsureStarted = async (): Promise<{
+    state: string;
+    port?: number;
+    error?: string;
+  } | null> => {
+    if (!deps.ensureStarted || ensureUsed) return null;
+    ensureUsed = true;
+    try {
+      return await deps.ensureStarted();
+    } catch (err) {
+      return {
+        state: 'error',
+        error: err instanceof Error ? err.message : String(err),
+      };
+    }
+  };
 
   for (;;) {
     // Esperar puerto si está arrancando/reiniciando (aún no se envió nada).
@@ -256,6 +284,43 @@ export async function forwardPreviewApiRequest(
     while (!port && deps.getState() === 'starting' && Date.now() < deadline) {
       await sleep(Math.min(portPollMs, Math.max(1, deadline - Date.now())));
       port = deps.getPort();
+    }
+    // Fase 63: detenido o en error ya no es 503 a secas: la primera llamada
+    // a la API de la preview arranca el backend solo y sigue con la misma
+    // petición, sin refrescar. Si no puede, 503 honesto con la causa.
+    if (!port && deps.ensureStarted && !ensureUsed && Date.now() < deadline) {
+      const stateBefore = deps.getState();
+      if (stateBefore === 'stopped' || stateBefore === 'error') {
+        const ensured = await tryEnsureStarted();
+        port =
+          deps.getPort() ??
+          (ensured?.state === 'running' && ensured.port ? ensured.port : null);
+        if (!port && ensured) {
+          const blocked = ensured.state === 'blocked';
+          const cause = ensured.error || deps.getCause();
+          sendJson(
+            res,
+            503,
+            {
+              error: cause
+                ? `El backend aislado no pudo arrancar solo: ${cause}`
+                : 'El backend aislado no pudo arrancar solo.',
+              category: blocked ? 'backend_blocked' : 'backend_connection_error',
+              retryable: !blocked,
+              suggestion: blocked
+                ? 'Revisa el proyecto en Live Studio: el autoarranque está bloqueado por la causa indicada.'
+                : 'La preview lo reintentará sola; si sigue cayendo, revisa el error en Live Studio.',
+            },
+            {
+              ...extra,
+              ...(!blocked
+                ? { 'Retry-After': '5', 'X-Minato-Preview-Retryable': '1' }
+                : {}),
+            }
+          );
+          return { attempts, status: 503 };
+        }
+      }
     }
     if (!port) {
       const starting = deps.getState() === 'starting';
@@ -307,6 +372,15 @@ export async function forwardPreviewApiRequest(
       Date.now() < deadline &&
       previewProxyFailureIsRetryable(method, outcome.code, outcome.timedOut);
     if (!mayRetry) break;
+    // Fase 63: si nadie escuchaba (ECONNREFUSED: la petición no se procesó)
+    // y el backend quedó detenido/en error, se autoarranca una vez antes de
+    // reenviar. Tras reset/timeout de un POST jamás se llega aquí.
+    if (outcome.code === 'ECONNREFUSED' && deps.ensureStarted && !ensureUsed) {
+      const stateNow = deps.getState();
+      if (stateNow === 'stopped' || stateNow === 'error' || stateNow === 'running') {
+        await tryEnsureStarted();
+      }
+    }
     // Pausa breve y re-resolver puerto en la siguiente vuelta: si el backend
     // cambió de puerto, el reintento va al nuevo sin refrescar la preview.
     await sleep(Math.min(retryDelayMs, Math.max(1, deadline - Date.now())));

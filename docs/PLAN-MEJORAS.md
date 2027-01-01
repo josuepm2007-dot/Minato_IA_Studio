@@ -1244,3 +1244,14 @@ Remote `origin` normalizado como identidad canónica del `repo_scope` de leccion
 - [ ] Publicar con aprobación aparte de Josué. Cola 63–65 sin ejecutar:
   preview que arranca sola; avisos viejos que caducan; cierre
   verificable de la 5.3.0.
+
+## Fase 63 · Preview que arranca sola (local, sin publicar, 2027-01-01)
+
+- [x] Backend aislado detenido/en error arranca solo con la primera
+  llamada a la API o al WebSocket de la preview, sin refrescar; un solo
+  arranque compartido, muerte silenciosa detectada por TCP, 503 honesto
+  con causa si no puede, enfriamiento de 15 s tras fallo (manual lo
+  salta) y Doctor sin aviso por detenido. Pruebas 7
+  (`tests/fase63PreviewAutoarranque.test.ts`), rutas 414 sin cambio.
+- [ ] Publicar con aprobación aparte de Josué. Cola 64–65 sin ejecutar:
+  avisos viejos que caducan; cierre verificable de la 5.3.0.

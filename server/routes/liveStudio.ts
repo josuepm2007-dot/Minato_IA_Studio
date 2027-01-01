@@ -3096,6 +3096,9 @@ export function createLivePreviewMiddleware(
             previewBackendRunner.getStatus(previewOwnerUid, activeRoot).state,
           getCause: () =>
             previewBackendRunner.getLastErrorCause(previewOwnerUid, activeRoot),
+          // Fase 63: detenido/en error arranca solo con esta misma llamada.
+          ensureStarted: () =>
+            previewBackendRunner.ensureStarted(previewOwnerUid, activeRoot),
         }
       );
       return;
@@ -3496,10 +3499,24 @@ export function attachPreviewBackendWsProxy(
       clientSocket.destroy();
       return;
     }
-    const targetPort = previewBackendRunner.getRunningPort(ownerUid, activeRoot);
+    // Fase 63: el WebSocket de la preview también arranca el backend solo
+    // si estaba detenido; si no puede, 503 honesto como antes.
+    void (async () => {
+    let targetPort = previewBackendRunner.getRunningPort(ownerUid, activeRoot);
     if (!targetPort) {
-      clientSocket.write('HTTP/1.1 503 Service Unavailable\r\n\r\n');
-      clientSocket.destroy();
+      const ensured = await previewBackendRunner
+        .ensureStarted(ownerUid, activeRoot)
+        .catch(() => null);
+      targetPort =
+        ensured?.state === 'running' && ensured.port
+          ? ensured.port
+          : previewBackendRunner.getRunningPort(ownerUid, activeRoot);
+    }
+    if (!targetPort || clientSocket.destroyed) {
+      if (!clientSocket.destroyed) {
+        clientSocket.write('HTTP/1.1 503 Service Unavailable\r\n\r\n');
+        clientSocket.destroy();
+      }
       return;
     }
 
@@ -3518,5 +3535,6 @@ export function attachPreviewBackendWsProxy(
     });
     upstreamSocket.on('error', () => clientSocket.destroy());
     clientSocket.on('error', () => upstreamSocket.destroy());
+    })();
   });
 }

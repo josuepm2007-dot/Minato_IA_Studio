@@ -5,6 +5,24 @@
 > en el README y en los informes del repositorio; no consta una fecha de
 > publicación verificable para cada una, por lo que no se les asigna fecha.
 
+## Fase 63 · Preview que arranca sola (2027-01-01)
+
+- **Fase 63 (local, sin publicar; versión 5.3.0)**: si el backend
+  aislado de la preview estaba detenido o en error (expiración por
+  inactividad, caída, MINATO reiniciado), el proxy respondía 503
+  «Inicia el backend desde Live Studio» y la preview quedaba muerta
+  hasta refrescar/arrancar a mano. Ahora la primera llamada a la API
+  (o al WebSocket) de la preview lo arranca solo y sigue con la misma
+  petición, sin refrescar; un solo arranque compartido aunque lleguen
+  varias llamadas a la vez, y si el proceso murió sin avisar el chequeo
+  TCP lo detecta y lo relanza. Si no puede arrancar, 503 honesto con la
+  causa (bloqueado = no reintentable; error = reintentable declarado).
+  Tras un autoarranque fallido hay enfriamiento de 15 s sin re-spawn
+  del proceso que cae en bucle; el arranque manual lo salta. El Doctor
+  ya no avisa «preview detenido»: detenido es estado sano porque
+  arranca solo al llamar la API. Pruebas
+  `tests/fase63PreviewAutoarranque.test.ts` (7). Sin rutas nuevas (414).
+
 ## Fase 62 · Proveedores sin clave no son un problema (2027-01-01)
 
 - **Fase 62 (local, sin publicar; versión 5.3.0)**: el Doctor listaba

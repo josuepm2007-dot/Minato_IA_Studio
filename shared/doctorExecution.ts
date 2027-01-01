@@ -431,21 +431,25 @@ export function buildDoctorReport(input: DoctorInput): DoctorReport {
       title: 'Preview / backend aislado',
       status: 'error',
       detail: redactDoctorText(
-        preview.error ||
-          `Backend aislado en estado «${preview.state}» sin causa registrada.`
+        (preview.error ||
+          `Backend aislado en estado «${preview.state}» sin causa registrada.`) +
+          ' La preview reintentará arrancarlo sola al llamar a su API.'
       ),
       checked: ['estado registrado del backend aislado', 'última causa registrada'],
       notChecked: ['si arrancaría ahora (el Doctor no arranca backends)'],
     });
   } else {
+    // Fase 63: detenido ya no es un problema: la primera llamada a la API
+    // (o al WebSocket) de la preview lo arranca solo, sin refrescar. El
+    // Doctor sigue sin arrancarlo en esta pasada.
     checks.push({
       id: 'preview.backend',
       area: 'preview',
       title: 'Preview / backend aislado',
-      status: 'warning',
+      status: 'ok',
       detail:
-        'Backend aislado detenido: la preview frontend puede abrir, pero las llamadas a su API ' +
-        'fallarán hasta arrancarlo desde Live Studio. El Doctor no lo arranca.',
+        'Backend aislado detenido, sin problema: arranca solo cuando la preview llame a su API, ' +
+        'sin refrescar ni arrancarlo a mano. El Doctor no lo arranca en esta pasada.',
       checked: ['estado registrado del backend aislado'],
       notChecked: ['si arrancaría bien ahora', 'puerto que usaría (se asigna al arrancar)'],
     });

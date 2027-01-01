@@ -67,6 +67,12 @@ const MAX_CONCURRENT_BACKENDS = 2;
 const MAX_LOG_LINES = 200;
 const IDLE_EVICT_MS = 10 * 60 * 1000;
 const STARTUP_TIMEOUT_MS = 12_000;
+/**
+ * Fase 63: tras un autoarranque fallido, la preview no vuelve a spawnear el
+ * proceso que cae en bucle hasta pasado este enfriamiento. El arranque
+ * manual desde Live Studio lo salta (Josué pudo arreglar el código).
+ */
+export const PREVIEW_AUTO_START_COOLDOWN_MS = 15_000;
 
 const SECRET_VALUE_REDACT_RE =
   /(?:AIza[0-9A-Za-z\-_]{20,}|sk-[A-Za-z0-9\-_]{16,}|ghp_[A-Za-z0-9]{20,}|eyJ[A-Za-z0-9\-_]+\.[A-Za-z0-9\-_]+\.[A-Za-z0-9\-_]+)/g;
@@ -151,6 +157,12 @@ export function buildSafeBackendEnv(
 
 class PreviewBackendRunner {
   private readonly instances = new Map<string, ManagedBackendInstance>();
+  /** Fase 63: un solo arranque en curso por proyecto, compartido. */
+  private readonly startInFlight = new Map<string, Promise<PreviewBackendStatus>>();
+  private readonly lastStartFailure = new Map<
+    string,
+    { at: number; status: PreviewBackendStatus }
+  >();
   private cleanupRegistered = false;
   private idleTimer: NodeJS.Timeout | null = null;
 
@@ -319,7 +331,84 @@ class PreviewBackendRunner {
     await Promise.all(keys.map((k) => this.stopByKey(k)));
   }
 
+  private recordStartOutcome(key: string, status: PreviewBackendStatus): void {
+    if (status.state === 'error' || status.state === 'blocked') {
+      this.lastStartFailure.set(key, { at: Date.now(), status });
+    } else if (status.state === 'running') {
+      this.lastStartFailure.delete(key);
+    }
+  }
+
+  /** Arranque deduplicado: llamadas simultáneas comparten el mismo proceso. */
+  private startDeduped(
+    ownerUid: string,
+    projectPath: string
+  ): Promise<PreviewBackendStatus> {
+    const key = makeInstanceKey(ownerUid, path.resolve(projectPath));
+    const inFlight = this.startInFlight.get(key);
+    if (inFlight) return inFlight;
+    const promise = this.startInternal(ownerUid, projectPath)
+      .then((status) => {
+        this.recordStartOutcome(key, status);
+        return status;
+      })
+      .finally(() => {
+        if (this.startInFlight.get(key) === promise) {
+          this.startInFlight.delete(key);
+        }
+      });
+    this.startInFlight.set(key, promise);
+    return promise;
+  }
+
+  /** Arranque manual (Live Studio): salta el enfriamiento del autoarranque. */
   async start(ownerUid: string, projectPath: string): Promise<PreviewBackendStatus> {
+    return this.startDeduped(ownerUid, projectPath);
+  }
+
+  /**
+   * Fase 63 · Preview que arranca sola: la primera llamada a la API (o al
+   * WebSocket) de la preview levanta el backend detenido/en error sin que
+   * Josué refresque ni pulse nada. Si ya corre y escucha, lo reutiliza; si
+   * el proceso murió sin avisar, el chequeo TCP de startInternal lo detecta
+   * y lo relanza. Tras un fallo, enfriamiento declarado sin re-spawn.
+   */
+  async ensureStarted(
+    ownerUid: string,
+    projectPath: string
+  ): Promise<PreviewBackendStatus> {
+    const key = makeInstanceKey(ownerUid, path.resolve(projectPath));
+    const inFlight = this.startInFlight.get(key);
+    if (inFlight) return inFlight;
+    const inst = this.instances.get(key);
+    if (inst && inst.state === 'running' && inst.listening && inst.proc) {
+      // Puede haber muerto sin que el evento exit llegara: startInternal
+      // verifica el puerto por TCP antes de reutilizarlo.
+      if (await checkTcpPortOpen(inst.port, 250)) {
+        inst.lastAccessAt = Date.now();
+        return this.toStatus(inst, inst.projectPath);
+      }
+    }
+    const failure = this.lastStartFailure.get(key);
+    if (failure) {
+      const remainingMs = PREVIEW_AUTO_START_COOLDOWN_MS - (Date.now() - failure.at);
+      if (remainingMs > 0) {
+        const seconds = Math.max(1, Math.ceil(remainingMs / 1000));
+        return {
+          ...failure.status,
+          error:
+            `${failure.status.error || 'El backend aislado no arrancó.'} ` +
+            `(Autoarranque en enfriamiento: reintenta en ${seconds}s o arráncalo desde Live Studio.)`,
+        };
+      }
+    }
+    return this.startDeduped(ownerUid, projectPath);
+  }
+
+  private async startInternal(
+    ownerUid: string,
+    projectPath: string
+  ): Promise<PreviewBackendStatus> {
     this.ensureLifecycleHooks();
     const resolvedRoot = path.resolve(projectPath);
     const hostRoot = path.resolve(process.cwd());

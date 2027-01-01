@@ -95,8 +95,9 @@ describe('Fase 40 · Doctor semáforo honesto', () => {
     expect(byId['vault.session'].status).toBe('warning');
     expect(byId['vault.session'].detail).toContain('bloqueada');
     expect(byId['vault.backup'].status).toBe('warning');
-    expect(byId['preview.backend'].status).toBe('warning');
-    expect(byId['preview.backend'].detail).toContain('no lo arranca');
+    // Fase 63: detenido ya no avisa; arranca solo al llamar la API.
+    expect(byId['preview.backend'].status).toBe('ok');
+    expect(byId['preview.backend'].detail).toContain('arranca solo');
   });
 
   it('sin proveedores configurados y preview en error = error general', () => {

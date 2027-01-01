@@ -268,7 +268,7 @@ srv.listen(Number(process.env.PORT), '127.0.0.1', () => console.log('ready'));
     expect(logs).toContain('envCheck=EMPTY');
   });
 
-  it('runs a full-stack project with isolated HTTP proxy, WebSocket proxy, CSP headers, 503 when stopped, and owner isolation', async () => {
+  it('runs a full-stack project with isolated HTTP proxy, WebSocket proxy, CSP headers, auto-start when stopped (Fase 63), and owner isolation', async () => {
     const dir = makeTempDir('minato-fullstack-e2e-');
     fs.writeFileSync(
       path.join(dir, 'package.json'),
@@ -339,11 +339,12 @@ server.listen(Number(process.env.PORT), '127.0.0.1', () => console.log('listenin
     expect(csp).toContain("connect-src");
     expect(csp).toContain("https://*.googleapis.com");
 
-    // 2. When backend is stopped, /__api proxy returns structured 503 backend_connection_error
+    // 2. Fase 63: backend detenido arranca solo con la primera llamada a
+    // /__api, sin refrescar ni pulsar «Iniciar» (antes: 503 a secas).
     const stoppedRes = await fetch(`http://127.0.0.1:${port}${tokenPrefix}__api/hello`);
-    expect(stoppedRes.status).toBe(503);
-    const stoppedJson = (await stoppedRes.json()) as { category?: string };
-    expect(stoppedJson.category).toBe('backend_connection_error');
+    expect(stoppedRes.status).toBe(200);
+    const stoppedJson = (await stoppedRes.json()) as { message?: string };
+    expect(stoppedJson.message).toBe('hola-desde-backend-aislado');
 
     // 3. Start backend via API
     const startRes = await fetch(`http://127.0.0.1:${port}/api/live-studio/backend/start`, {
