@@ -153,7 +153,17 @@ export function buildDoctorReport(input: DoctorInput): DoctorReport {
   const enabled = (providers ?? []).filter((p) => p.enabled !== false);
   const configured = enabled.filter((p) => p.configured);
   const isolated = enabled.filter((p) => p.isolatedKind);
-  const withIssue = enabled.filter((p) => p.configurationIssue);
+  // Fase 62 · Sin clave puesta = neutro, no problema. Solo avisa el
+  // proveedor que Josué intentó usar (clave puesta, respaldo, estado de
+  // credencial distinto de «sin credenciales» o local) y está mal.
+  const attempted = (p: DoctorProviderInput): boolean =>
+    Boolean(p.configured) ||
+    Boolean(p.hasKey) ||
+    (p.backupKeysCount ?? 0) > 0 ||
+    Boolean(p.isLocal) ||
+    Boolean(p.credentialState && p.credentialState !== 'no_credentials');
+  const withIssue = enabled.filter((p) => p.configurationIssue && attempted(p));
+  const withoutKey = enabled.filter((p) => !p.configured && !attempted(p));
 
   // --- Proveedores: configurados -------------------------------------------
   if (!providers) {
@@ -192,6 +202,9 @@ export function buildDoctorReport(input: DoctorInput): DoctorReport {
           : '.') +
         (withIssue.length > 0
           ? ` Con problema de configuración: ${withIssue.map((p) => p.name).join(', ')}.`
+          : '') +
+        (withoutKey.length > 0
+          ? ` ${withoutKey.length} sin clave puesta: estado neutro, no es un problema hasta que quieras usarlos.`
           : ''),
       checked: ['registro público de proveedores (sin secretos)', 'estado de credencial por proveedor'],
       notChecked: ['respuesta real de cada proveedor (sin gastar cuota)', 'saldo/cuota restante'],
@@ -211,7 +224,9 @@ export function buildDoctorReport(input: DoctorInput): DoctorReport {
     });
   } else {
     const counts = { local: 0, gratis: 0, paga: 0, invalido: 0, desconocido: 0 };
-    for (const p of enabled) counts[providerPricingLabel(p)] += 1;
+    // Fase 62: clasificar solo lo intentado/configurado; un proveedor sin
+    // clave nunca usado no ensucia el semáforo como «desconocido».
+    for (const p of enabled.filter(attempted)) counts[providerPricingLabel(p)] += 1;
     const status: DoctorCheckStatus =
       counts.invalido > 0 || counts.desconocido > 0 ? 'warning' : 'ok';
     checks.push({

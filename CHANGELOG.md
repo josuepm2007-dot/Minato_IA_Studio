@@ -5,6 +5,21 @@
 > en el README y en los informes del repositorio; no consta una fecha de
 > publicación verificable para cada una, por lo que no se les asigna fecha.
 
+## Fase 62 · Proveedores sin clave no son un problema (2027-01-01)
+
+- **Fase 62 (local, sin publicar; versión 5.3.0)**: el Doctor listaba
+  como «problema de configuración» a proveedores a los que nunca se les
+  puso clave (11 de 30 configurados en la laptop de Josué, el resto
+  listado como problema). Ahora sin clave puesta = estado neutro
+  declarado («N sin clave puesta: estado neutro, no es un problema
+  hasta que quieras usarlos»), sin aviso; solo avisa el proveedor
+  intentado (clave puesta, respaldo, credencial no vacía o local) que
+  está mal, nombrándolo. La clasificación Gratis/Paga/Inválido también
+  cuenta solo lo intentado/configurado: un sin-clave desconocido no
+  ensucia el semáforo. Si ninguno está configurado sigue siendo error.
+  Pruebas `tests/fase62ProveedoresSinClave.test.ts` (4). Sin rutas
+  nuevas (414).
+
 ## Fase 61 · Doctor a la vista (2027-01-01)
 
 - **Fase 61 (local, sin publicar; versión 5.3.0)**: el Doctor deja de

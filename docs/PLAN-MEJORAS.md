@@ -1233,3 +1233,14 @@ Remote `origin` normalizado como identidad canónica del `repo_scope` de leccion
 - [ ] Publicar con aprobación aparte de Josué. Cola 62–65 sin ejecutar:
   proveedores sin clave no son un problema; preview que arranca sola;
   avisos viejos que caducan; cierre verificable de la 5.3.0.
+
+## Fase 62 · Proveedores sin clave no son un problema (local, sin publicar, 2027-01-01)
+
+- [x] Doctor: sin clave puesta = neutro declarado, sin aviso ni listado
+  como problema; con clave pero mal = aviso nombrando el proveedor.
+  Clasificación solo sobre intentado/configurado. Ninguno configurado
+  sigue siendo error. Pruebas 4
+  (`tests/fase62ProveedoresSinClave.test.ts`), rutas 414 sin cambio.
+- [ ] Publicar con aprobación aparte de Josué. Cola 63–65 sin ejecutar:
+  preview que arranca sola; avisos viejos que caducan; cierre
+  verificable de la 5.3.0.
