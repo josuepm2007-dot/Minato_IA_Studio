@@ -1265,3 +1265,17 @@ Remote `origin` normalizado como identidad canónica del `repo_scope` de leccion
   (`tests/fase64AvisosCaducan.test.ts`), rutas 414 sin cambio.
 - [ ] Publicar con aprobación aparte de Josué. Cola 65 sin ejecutar:
   cierre verificable de la 5.3.0.
+
+## Fase 65 · Cierre verificable de la 5.3.0 (local, sin publicar, 2027-01-01)
+
+- Verificación documentada, sin cambios de código ni de workflow: los
+  runs de GitHub Actions (workflow `CI`) del commit de release 5.3.0 y
+  de los commits publicados de las Fases 56 a 64 están todos en verde
+  (`completed`/`success`, evento `push` a `main`): 56 `fd10576` run
+  75, 57 `bb6b97d` run 76, 58 `ff0bb2c` run 77, 59 `c30121d` run 78,
+  60 `0c6ea74` run 79, release 5.3.0 `0d7c38a` run 80, 61 `179c0f5`
+  run 81, 62 `972f592` run 82, 63 `1751d02` run 83, 64 `7d9f58e` run
+  84. Revisado contra la API pública de Actions el 2027-01-01
+  (America/Guayaquil); sin re-ejecutar runs ni revisar logs de runs
+  verdes. Plan 61–65 cerrado.
+- [ ] Publicar con aprobación aparte de Josué.

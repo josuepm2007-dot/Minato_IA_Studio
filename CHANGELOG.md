@@ -5,6 +5,23 @@
 > en el README y en los informes del repositorio; no consta una fecha de
 > publicación verificable para cada una, por lo que no se les asigna fecha.
 
+## Fase 65 · Cierre verificable de la 5.3.0 (2027-01-01)
+
+- **Fase 65 (local, sin publicar; versión 5.3.0)**: verificación
+  documentada, sin cambios de código. Se revisó el estado real de
+  GitHub Actions (workflow `CI`) del commit de release 5.3.0 y de los
+  commits publicados de las Fases 56 a 64 y **los 10 están en verde**
+  (`status: completed`, `conclusion: success`, evento `push` a
+  `main`): Fase 56 `fd10576` run 75, Fase 57 `bb6b97d` run 76, Fase 58
+  `ff0bb2c` run 77, Fase 59 `c30121d` run 78, Fase 60 `0c6ea74` run 79,
+  release 5.3.0 `0d7c38a` run 80, Fase 61 `179c0f5` run 81, Fase 62
+  `972f592` run 82, Fase 63 `1751d02` run 83 y Fase 64 `7d9f58e` run
+  84. Sin rojos que arreglar: no se tocó código ni el workflow. Con
+  esto el plan 61–65 queda cerrado y verificable. Limitación: la
+  verificación es del estado que reporta la API pública de Actions al
+  momento de revisar (2027-01-01, America/Guayaquil); no se
+  re-ejecutó ningún run ni se revisaron logs de runs verdes.
+
 ## Fase 64 · Avisos viejos que caducan (2027-01-01)
 
 - **Fase 64 (local, sin publicar; versión 5.3.0)**: el Doctor avisaba
