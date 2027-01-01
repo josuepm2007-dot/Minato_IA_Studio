@@ -2773,6 +2773,12 @@ export interface ExecutionHistorySummary {
   completedWithWarnings?: number;
   failed: number;
   blocked?: number;
+  /** Fase 64: vigentes (últimos 7 días) vs caducadas (>7 días). */
+  recentFailed?: number;
+  recentBlocked?: number;
+  expiredFailed?: number;
+  expiredBlocked?: number;
+  warningWindowDays?: number;
   cancelled: number;
   totalRetries: number;
   totalProviderSwitches: number;

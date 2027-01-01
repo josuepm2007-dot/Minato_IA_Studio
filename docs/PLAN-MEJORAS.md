@@ -1255,3 +1255,13 @@ Remote `origin` normalizado como identidad canónica del `repo_scope` de leccion
   (`tests/fase63PreviewAutoarranque.test.ts`), rutas 414 sin cambio.
 - [ ] Publicar con aprobación aparte de Josué. Cola 64–65 sin ejecutar:
   avisos viejos que caducan; cierre verificable de la 5.3.0.
+
+## Fase 64 · Avisos viejos que caducan (local, sin publicar, 2027-01-01)
+
+- [x] Doctor: solo avisa fallidas/bloqueadas vigentes (últimos 7 días,
+  mismo criterio de «viejo» que la Fase 61); caducadas declaradas como
+  conteo neutro sin aviso, sin borrar nada. Resumen del historial separa
+  vigentes/caducadas por dueño. Pruebas 5
+  (`tests/fase64AvisosCaducan.test.ts`), rutas 414 sin cambio.
+- [ ] Publicar con aprobación aparte de Josué. Cola 65 sin ejecutar:
+  cierre verificable de la 5.3.0.

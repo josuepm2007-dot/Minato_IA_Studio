@@ -165,6 +165,11 @@ export function createIntelligenceRouter(params: {
             retentionCap: historySummary.retention?.cap,
             retentionTotal: historySummary.retention?.total,
             evictedCount: historySummary.retention?.evictedCount,
+            recentFailed: historySummary.recentFailed,
+            recentBlocked: historySummary.recentBlocked,
+            expiredFailed: historySummary.expiredFailed,
+            expiredBlocked: historySummary.expiredBlocked,
+            warningWindowDays: historySummary.warningWindowDays,
           }
         : null,
       providers: publicProviders.map((p) => ({

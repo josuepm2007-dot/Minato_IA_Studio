@@ -1063,7 +1063,7 @@ export class ExecutionHistoryStore {
     };
   }
 
-  getSummary(ownerUid?: string): ExecutionHistorySummary {
+  getSummary(ownerUid?: string, nowMs: number = Date.now()): ExecutionHistorySummary {
     const items = this.scopeEntries(ownerUid);
     const total = items.length;
     const good = items.filter((e) => e.outcome === 'good').length;
@@ -1078,6 +1078,18 @@ export class ExecutionHistoryStore {
     ).length;
     const failed = items.filter((e) => e.status === 'failed').length;
     const blocked = items.filter((e) => e.status === 'blocked').length;
+    // Fase 64 · Avisos que caducan: vigente = últimos 7 días (mismo
+    // criterio de «viejo» que la Fase 61); más viejo = caducado, se
+    // declara como conteo neutro y ya no suena como problema actual.
+    // Fecha ilegible = vigente (no se caduca lo que no consta viejo).
+    const warningWindowDays = 7;
+    const cutoff = nowMs - warningWindowDays * 24 * 60 * 60 * 1000;
+    const isExpired = (e: (typeof items)[number]) => {
+      const t = Date.parse(e.finishedAt || e.timestamp);
+      return Number.isFinite(t) && t < cutoff;
+    };
+    const expiredFailed = items.filter((e) => e.status === 'failed' && isExpired(e)).length;
+    const expiredBlocked = items.filter((e) => e.status === 'blocked' && isExpired(e)).length;
     const cancelled = items.filter((e) => e.status === 'cancelled').length;
     const totalRetries = items.reduce((acc, e) => acc + (e.retries || 0), 0);
     const totalProviderSwitches = items.reduce(
@@ -1111,6 +1123,11 @@ export class ExecutionHistoryStore {
       completedWithWarnings,
       failed,
       blocked,
+      recentFailed: failed - expiredFailed,
+      recentBlocked: blocked - expiredBlocked,
+      expiredFailed,
+      expiredBlocked,
+      warningWindowDays,
       cancelled,
       totalRetries,
       totalProviderSwitches,

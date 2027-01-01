@@ -105,6 +105,12 @@ export interface DoctorHistoryInput {
   retentionCap?: number;
   retentionTotal?: number;
   evictedCount?: number;
+  /** Fase 64: vigentes vs caducadas; ausentes = sin desglose (antes). */
+  recentFailed?: number;
+  recentBlocked?: number;
+  expiredFailed?: number;
+  expiredBlocked?: number;
+  warningWindowDays?: number;
 }
 
 export interface DoctorInput {
@@ -548,10 +554,41 @@ export function buildDoctorReport(input: DoctorInput): DoctorReport {
     const retained = history.retentionTotal ?? history.total;
     const nearCap = cap > 0 && retained >= Math.floor(cap * 0.9);
     const evicted = history.evictedCount ?? 0;
+    // Fase 64 · Avisos que caducan: solo avisa lo vigente (últimos
+    // warningWindowDays días); lo caducado se declara neutro. Sin
+    // desglose por fecha se comporta como antes (compatibilidad).
+    const hasBreakdown =
+      typeof history.recentFailed === 'number' || typeof history.recentBlocked === 'number';
+    const windowDays = history.warningWindowDays ?? 7;
+    const recentFailed = hasBreakdown ? (history.recentFailed ?? 0) : failed;
+    const recentBlocked = hasBreakdown ? (history.recentBlocked ?? 0) : blocked;
+    const expiredFailed = history.expiredFailed ?? 0;
+    const expiredBlocked = history.expiredBlocked ?? 0;
+    const expiredNote =
+      expiredFailed + expiredBlocked > 0
+        ? ` Caducadas (más de ${windowDays} días, ya no son aviso): ` +
+          [
+            expiredFailed > 0 ? `${expiredFailed} fallida(s) caducada(s)` : '',
+            expiredBlocked > 0 ? `${expiredBlocked} bloqueada(s) caducada(s)` : '',
+          ]
+            .filter(Boolean)
+            .join('; ') +
+          '. Siguen en Historial; nada se borró.'
+        : '';
     const problems: string[] = [];
     if (history.total === 0) problems.push('historial vacío: aún no hay ejecuciones registradas');
-    if (blocked > 0) problems.push(`${blocked} bloqueada(s) en el historial`);
-    if (failed > 0) problems.push(`${failed} fallida(s) en el historial`);
+    if (recentBlocked > 0)
+      problems.push(
+        hasBreakdown
+          ? `${recentBlocked} bloqueada(s) en los últimos ${windowDays} días`
+          : `${recentBlocked} bloqueada(s) en el historial`
+      );
+    if (recentFailed > 0)
+      problems.push(
+        hasBreakdown
+          ? `${recentFailed} fallida(s) en los últimos ${windowDays} días`
+          : `${recentFailed} fallida(s) en el historial`
+      );
     if (nearCap) problems.push(`retención ${retained}/${cap}: cerca del tope, lo más viejo saldrá`);
     checks.push({
       id: 'history.execution',
@@ -564,7 +601,8 @@ export function buildDoctorReport(input: DoctorInput): DoctorReport {
           `${evicted > 0 ? `, ${evicted} expulsada(s) por retención` : ''}.` +
           (problems.length > 0
             ? ` Aviso: ${problems.join('; ')}. Son registros pasados, no un fallo actual del Doctor.`
-            : ' Sin bloqueos ni fallos registrados.')
+            : ' Sin bloqueos ni fallos vigentes.') +
+          expiredNote
       ),
       checked: ['conteos del historial del dueño', 'retención y expulsiones declaradas'],
       notChecked: ['causa de cada bloqueo pasado (eso se ve en Historial, vista por corrida)'],

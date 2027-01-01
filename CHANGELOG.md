@@ -5,6 +5,17 @@
 > en el README y en los informes del repositorio; no consta una fecha de
 > publicación verificable para cada una, por lo que no se les asigna fecha.
 
+## Fase 64 · Avisos viejos que caducan (2027-01-01)
+
+- **Fase 64 (local, sin publicar; versión 5.3.0)**: el Doctor avisaba
+  para siempre por fallidas/bloqueadas viejas del historial. Criterio
+  declarado, el mismo «viejo» de la Fase 61: vigente = últimos 7 días
+  (eso sí avisa); más viejo = caducado, declarado como conteo neutro
+  («N fallida(s) caducada(s)… ya no son aviso») sin degradar el
+  semáforo. Nada se borra: siguen en Historial y se pueden limpiar con
+  el botón de registros viejos. Fecha ilegible cuenta como vigente.
+  Pruebas `tests/fase64AvisosCaducan.test.ts` (5). Sin rutas nuevas (414).
+
 ## Fase 63 · Preview que arranca sola (2027-01-01)
 
 - **Fase 63 (local, sin publicar; versión 5.3.0)**: si el backend
